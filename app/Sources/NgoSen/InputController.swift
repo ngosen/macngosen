@@ -13,15 +13,19 @@ private let backspace: UInt16 = 51
 final class InputController: IMKInputController {
     // One per input session: the word being typed and whether edits are banned.
     private let field = mnf_new()
+    // For terminals that give nothing to read.
+    private let console = mnf_console_new()
 
     deinit {
         passwordWatch?.invalidate()
         mnf_free(field)
+        mnf_console_free(console)
     }
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         mnf_activated(field)
+        mnf_console_forget(console)
         lastRefusal = 0
         shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
         // Keys must arrive as Latin letters whatever layout was in use.
@@ -66,7 +70,16 @@ final class InputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
+        if Self.consoles.contains(client.bundleIdentifier() ?? "") {
+            return typeInConsole(event, client: client)
+        }
         guard let key = typedKey(event) else {
+            if shapes {
+                // Which modifiers and how many characters, never which key.
+                log.notice(
+                    "untyped: flags \(event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue, privacy: .public) characters \(event.characters?.unicodeScalars.count ?? -1, privacy: .public)"
+                )
+            }
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
             if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
@@ -75,9 +88,9 @@ final class InputController: IMKInputController {
         return type(key, in: client)
     }
 
-    // Applications whose answers do not describe the text at the caret.
-    // iTerm2 returns the same text whatever is typed (measured 2026-12-22).
-    private static let distrusted: Set<String> = ["com.googlecode.iterm2"]
+    // Applications whose answers do not describe the text at the caret and
+    // that have no other way to type. None at present.
+    private static let distrusted: Set<String> = []
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
@@ -110,6 +123,32 @@ final class InputController: IMKInputController {
         if CharacterSet.newlines.contains(last) { return "newline" }
         if CharacterSet.whitespaces.contains(last) { return "space" }
         return "other"
+    }
+
+    // Terminals whose answers about their text cannot be used, and that take
+    // an erase character handed over as text for a Backspace. iTerm2 3.7.2
+    // ignores the range of an edit. Warp is not here: it drops the erase
+    // characters, so a rewrite would leave both spellings on the line.
+    private static let consoles: Set<String> = ["com.googlecode.iterm2"]
+
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
+        guard case .char(let scalar)? = typedKey(event), passwordSignal() == 0 else {
+            // Enter, Tab, arrows and shortcuts change the line in ways the
+            // memory cannot follow. Backspace only shortens it.
+            if event.keyCode == backspace, passwordSignal() == 0 {
+                mnf_console_erased(console)
+            } else {
+                mnf_console_forget(console)
+            }
+            return false
+        }
+        var out = MnfText()
+        guard mnf_console_key(console, scalar.value, &out) == MNF_REPLACE else { return false }
+        defer { mnf_edit_free(out.text, out.len) }
+        // Erase characters, then the new end of the word, typed as if by hand.
+        client.insertText(
+            String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
+        return true
     }
 
     private enum TypedKey {

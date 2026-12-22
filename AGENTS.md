@@ -5,7 +5,9 @@ Delta on top of the workspace `AGENTS.md`. macOS input method for Ngó Sen.
 ## Status
 
 An input method that rewrites the word before the caret in place where the field allows it, and
-passes keys through everywhere else. Telex only, no settings. The one password signal is the application in front holding Secure
+passes keys through everywhere else. Telex only, no settings. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
+and a rewrite is erase characters followed by the new tail. Warp takes neither path and types
+without marks. The one password signal is the application in front holding Secure
 Input; it has not been measured in browsers. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.

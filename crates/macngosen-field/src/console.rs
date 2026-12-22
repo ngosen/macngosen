@@ -1,0 +1,174 @@
+//! Typing in a terminal that gives an input method nothing to read. The
+//! word before the caret is the one remembered from the keys typed, and a
+//! rewrite is sent as erase characters followed by the new tail, as
+//! wingosen does for consoles.
+
+use crate::Answer;
+use wingosen_typing::{ConsoleErase, ConsoleTail, Word, console_rewrite, is_word_char};
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Sent {
+    /// The key goes to the terminal untouched.
+    Pass,
+    /// The key is swallowed and this text is handed to the terminal instead.
+    Text(String),
+}
+
+#[derive(Default)]
+pub struct Console {
+    tail: ConsoleTail,
+    word: Word,
+}
+
+impl Console {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Anything the memory cannot follow: Enter, Tab, an arrow key, a
+    /// shortcut, a click, the session starting again.
+    pub fn forget(&mut self) {
+        self.tail.reset();
+        self.word.reset();
+    }
+
+    /// Backspace, typed by the terminal.
+    pub fn erased(&mut self) {
+        self.tail.back();
+    }
+
+    /// One key that types a character. `hides_input` is asked only when the
+    /// key would rewrite the word: anything but a clear "no" forgets the
+    /// word and passes the key.
+    pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
+        let before = self.tail.word().to_owned();
+        if before.is_empty() {
+            self.word.reset();
+        } else {
+            self.word.sync(&before);
+        }
+        let changes = if is_word_char(ch) || self.word.composes_with(ch) {
+            self.word.would_change(ch)
+        } else {
+            !before.is_empty() && self.word.is_word_end(ch) && self.word.end_changes(ch)
+        };
+        if !changes {
+            self.tail.push(ch);
+            return Sent::Pass;
+        }
+        if hides_input() != Answer::No {
+            self.forget();
+            return Sent::Pass;
+        }
+        let new = self.word.type_key(ch, &before).to_owned();
+        if self.word.take_reach() > 0 {
+            // A key moved back across a space: not offered here.
+            self.forget();
+            return Sent::Pass;
+        }
+        self.tail.replace_word(&new);
+        Sent::Text(console_rewrite(&before, &new, ConsoleErase::Del))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A command line that understands DEL.
+    #[derive(Default)]
+    struct Line(String);
+
+    impl Line {
+        fn take(&mut self, text: &str) {
+            for c in text.chars() {
+                if c == '\u{7f}' {
+                    self.0.pop();
+                } else {
+                    self.0.push(c);
+                }
+            }
+        }
+    }
+
+    fn typed_with(keys: &str, hides: Answer) -> String {
+        let (mut console, mut line) = (Console::new(), Line::default());
+        for c in keys.chars() {
+            match console.key(c, || hides) {
+                Sent::Pass => line.take(c.encode_utf8(&mut [0; 4])),
+                Sent::Text(text) => line.take(&text),
+            }
+        }
+        line.0
+    }
+
+    #[test]
+    fn telex_words() {
+        assert_eq!(typed_with("echo xin chaof banj", Answer::No), "echo xin chào bạn");
+        assert_eq!(typed_with("vieejt", Answer::No), "việt");
+    }
+
+    #[test]
+    fn english_word_comes_back_at_its_end() {
+        assert_eq!(typed_with("issue", Answer::No), "isue");
+        assert_eq!(typed_with("issue ", Answer::No), "issue ");
+    }
+
+    #[test]
+    fn rewrite_is_erase_characters_then_the_new_tail() {
+        let mut console = Console::new();
+        for c in "vie".chars() {
+            assert_eq!(console.key(c, || Answer::No), Sent::Pass);
+        }
+        assert_eq!(console.key('e', || Answer::No), Sent::Text("\u{7f}ê".to_owned()));
+    }
+
+    #[test]
+    fn hidden_input_is_never_rewritten() {
+        for hides in [Answer::Yes, Answer::Unknown] {
+            assert_eq!(typed_with("banj as dd", hides), "banj as dd");
+        }
+    }
+
+    #[test]
+    fn terminal_is_not_asked_for_keys_that_only_append() {
+        let mut console = Console::new();
+        for c in "ab ".chars() {
+            assert_eq!(console.key(c, || panic!("asked")), Sent::Pass);
+        }
+    }
+
+    #[test]
+    fn backspace_shortens_the_remembered_word() {
+        let (mut console, mut line) = (Console::new(), Line::default());
+        for c in "vieet".chars() {
+            match console.key(c, || Answer::No) {
+                Sent::Pass => line.take(c.encode_utf8(&mut [0; 4])),
+                Sent::Text(text) => line.take(&text),
+            }
+        }
+        assert_eq!(line.0, "viêt");
+        for _ in 0..2 {
+            console.erased();
+            line.0.pop();
+        }
+        for c in "eejt".chars() {
+            match console.key(c, || Answer::No) {
+                Sent::Pass => line.take(c.encode_utf8(&mut [0; 4])),
+                Sent::Text(text) => line.take(&text),
+            }
+        }
+        assert_eq!(line.0, "việt");
+    }
+
+    #[test]
+    fn forgotten_word_is_not_rewritten() {
+        let (mut console, mut line) = (Console::new(), Line::default());
+        console.key('a', || Answer::No);
+        line.take("a");
+        // Tab completed the word to something the memory does not hold.
+        console.forget();
+        line.0 = "about".to_owned();
+        assert_eq!(console.key('s', || Answer::No), Sent::Pass);
+    }
+}

@@ -1,10 +1,11 @@
 //! The C interface the Swift shell calls. Text crosses as UTF-16, the units
 //! macOS counts in. Every call for one field comes from one thread.
 
-use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written};
+use crate::console::{Console, Sent};
+use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -239,6 +240,78 @@ pub unsafe extern "C" fn mnf_settle(field: *mut Field, read_back: *const u16, le
     guard(|| {
         let back = unsafe { text(read_back, len) };
         field.settle(back.as_deref(), (has_caret != 0).then_some(caret)) as i32
+    })
+}
+
+/// Text for a terminal, owned by this library: give it back with
+/// [`mnf_edit_free`].
+#[repr(C)]
+pub struct MnfText {
+    pub text: *mut u16,
+    pub len: usize,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_console_new() -> *mut Console {
+    catch_unwind(|| Box::into_raw(Box::new(Console::new()))).unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `console` is null or came from [`mnf_console_new`] and was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_free(console: *mut Console) {
+    if !console.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(console) })));
+    }
+}
+
+/// # Safety
+/// As [`mnf_console_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_forget(console: *mut Console) {
+    if let Some(console) = unsafe { console.as_mut() } {
+        guard(|| {
+            console.forget();
+            0
+        });
+    }
+}
+
+/// # Safety
+/// As [`mnf_console_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_erased(console: *mut Console) {
+    if let Some(console) = unsafe { console.as_mut() } {
+        guard(|| {
+            console.erased();
+            0
+        });
+    }
+}
+
+/// One key that types `key`. [`REPLACE`]: swallow the key and hand `out` to
+/// the terminal. The terminal devices are asked here whether one hides input.
+///
+/// # Safety
+/// As [`mnf_console_free`]. `out` points to an `MnfText`, written only when
+/// [`REPLACE`] is returned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let Some(ch) = char::from_u32(key) else { return ERROR };
+        match console.key(ch, tty::any_hides_input) {
+            Sent::Pass => PASS,
+            Sent::Text(text) => {
+                let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+                let len = units.len();
+                unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+                REPLACE
+            }
+        }
     })
 }
 

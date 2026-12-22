@@ -4,7 +4,9 @@
 //! Nothing here touches macOS: the shell reads the field and passes what it
 //! read as a [`Reading`].
 
+pub mod console;
 pub mod ffi;
+pub mod tty;
 
 use wingosen_typing::{LEAD_CHARS, Word, is_word_char, joins_word, suffix_edit, trailing_word};
 

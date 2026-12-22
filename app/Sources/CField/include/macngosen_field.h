@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 2
+#define MNF_ABI_VERSION 3
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -58,5 +58,20 @@ void mnf_edit_free(uint16_t *insert, size_t len);
 int32_t mnf_written(MnfField *field, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
 // 1 shown or settled already, 0 not shown (banned).
 int32_t mnf_settle(MnfField *field, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
+
+// Terminals that give an input method nothing to read: the word is the one
+// remembered from the keys typed.
+typedef struct MnfConsole MnfConsole;
+typedef struct {
+    uint16_t *text;
+    size_t len;
+} MnfText;
+
+MnfConsole *mnf_console_new(void);
+void mnf_console_free(MnfConsole *console);
+void mnf_console_forget(MnfConsole *console);
+void mnf_console_erased(MnfConsole *console);
+// MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
+int32_t mnf_console_key(MnfConsole *console, uint32_t key, MnfText *out);
 
 #endif

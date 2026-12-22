@@ -114,6 +114,18 @@ pub unsafe extern "C" fn mnf_moved(field: *mut Field) {
 }
 
 /// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_password_seen(field: *mut Field) {
+    if let Some(field) = unsafe { field.as_mut() } {
+        guard(|| {
+            field.password_seen();
+            0
+        });
+    }
+}
+
+/// # Safety
 /// As [`mnf_free`]. `reading.before` points to `before_len` units or is
 /// null. `out` points to an `MnfEdit`, written only when [`REPLACE`] is
 /// returned.

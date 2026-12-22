@@ -23,6 +23,7 @@ final class InputController: IMKInputController {
         super.activateServer(sender)
         mnf_activated(field)
         lastRefusal = 0
+        shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -80,6 +81,9 @@ final class InputController: IMKInputController {
     ]
     private var lastRefusal: UInt32 = 0
 
+    /// `defaults write <bundle id> DebugShapes -bool true`, read when a session is activated.
+    private var shapes = false
+
     /// Logs the row of the decision table that stopped a key, once per change.
     private func noteRefusal(in client: IMKTextInput) {
         let refusal = mnf_refusal(field)
@@ -135,6 +139,12 @@ final class InputController: IMKInputController {
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
+        if shapes {
+            // Counts and yes/no answers only, behind a switch that is off by default.
+            log.notice(
+                "shape: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(after.state, privacy: .public) access \(client.supportsProperty(access), privacy: .public) length \(client.length(), privacy: .public) verdict \(verdict, privacy: .public)"
+            )
+        }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
 
@@ -149,6 +159,12 @@ final class InputController: IMKInputController {
             mnf_written(field, units, count, nowHasCaret ? 1 : 0, UInt64(nowHasCaret ? now.location : 0))
         }
         if written != 1 { log.notice("edit not confirmed, session banned") }
+        if shapes {
+            let wantCaret = caret - edit.delete_utf16 + edit.insert_len
+            log.notice(
+                "shape after edit: delete \(edit.delete_utf16, privacy: .public) insert \(edit.insert_len, privacy: .public) caret \(nowHasCaret ? now.location : -1, privacy: .public) want \(wantCaret, privacy: .public) read \(back?.utf16.count ?? -1, privacy: .public) want \(edit.read_back_utf16, privacy: .public) unchanged \(back == before, privacy: .public) confirmed \(written, privacy: .public)"
+            )
+        }
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0
     }

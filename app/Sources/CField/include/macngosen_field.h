@@ -70,6 +70,10 @@ typedef struct {
 MnfConsole *mnf_console_new(void);
 void mnf_console_free(MnfConsole *console);
 void mnf_console_forget(MnfConsole *console);
+
+// Diagnostics: how many terminal devices gave each answer (not ours, shows,
+// hides, unreadable). `out` holds four counters. Returns 0 when unavailable.
+uint8_t mnf_tty_census(uint32_t *out);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, MnfText *out);

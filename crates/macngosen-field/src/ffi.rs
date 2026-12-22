@@ -265,6 +265,24 @@ pub unsafe extern "C" fn mnf_console_free(console: *mut Console) {
     }
 }
 
+/// Writes how many terminal devices gave each answer (not ours, shows,
+/// hides, unreadable) into four counters. Returns 0 when the devices cannot
+/// be listed.
+///
+/// # Safety
+/// `out` is null or points to four writable `u32`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_tty_census(out: *mut u32) -> u8 {
+    catch_unwind(|| match (tty::census(), out.is_null()) {
+        (Some(counts), false) => {
+            unsafe { std::ptr::copy_nonoverlapping(counts.as_ptr(), out, 4) };
+            1
+        }
+        _ => 0,
+    })
+    .unwrap_or(0)
+}
+
 /// # Safety
 /// As [`mnf_console_free`].
 #[unsafe(no_mangle)]

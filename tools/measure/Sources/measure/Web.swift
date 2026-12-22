@@ -1,4 +1,273 @@
+// Serves one page with an ordinary and a password field to a browser on this
+// machine, and compares the real values the page reports. The page is the
+// witness: it says which element has focus and what each field holds.
+
+import AppKit
+import Carbon
+import Network
+
+final class PageServer: @unchecked Sendable {
+    let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    let mark: String
+    private let lock = NSLock()
+    private var listener: NWListener!
+    private var state: [String: Any] = [:]
+    private var stateAt = Date.distantPast
+    private var commands: [String] = []
+    private var sequence = 0
+    private var strangers = 0
+    private(set) var port: UInt16 = 0
+
+    init(mark: String) { self.mark = mark }
+
+    func start() throws {
+        let parameters = NWParameters.tcp
+        // This machine only.
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self] connection in
+            connection.start(queue: .global())
+            self?.read(connection, Data())
+        }
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in if case .ready = state { ready.signal() } }
+        listener.start(queue: .global())
+        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port?.rawValue else { throw Failure("the page server did not start") }
+        self.port = port
+    }
+
+    func stop() { listener?.cancel() }
+
+    var url: String { "http://127.0.0.1:\(port)/\(token)/" }
+
+    /// What the page last reported, if it is recent.
+    func latest() -> [String: Any]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return Date().timeIntervalSince(stateAt) < 0.6 ? state : nil
+    }
+
+    /// A request that is not the page's own: the run is void.
+    func unexpected() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return strangers
+    }
+
+    /// Hands commands to the page and waits until it has run them.
+    func send(_ list: [String]) throws {
+        lock.lock()
+        sequence += 1
+        commands = list
+        let wanted = sequence
+        lock.unlock()
+        for _ in 0..<60 {
+            usleep(50_000)
+            if latest()?["seq"] as? Int == wanted { return }
+        }
+        throw Failure("the page did not answer")
+    }
+
+    private func read(_ connection: NWConnection, _ buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
+            guard let self, error == nil else { return connection.cancel() }
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            guard buffer.count < 65536 else { return connection.cancel() }
+            if let response = self.respond(buffer) {
+                connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+            } else if done {
+                connection.cancel()
+            } else {
+                self.read(connection, buffer)
+            }
+        }
+    }
+
+    /// The reply, or nil while the request is incomplete.
+    private func respond(_ data: Data) -> Data? {
+        guard let split = data.range(of: Data("\r\n\r\n".utf8)), let head = String(data: data[..<split.lowerBound], encoding: .utf8) else { return nil }
+        let lines = head.components(separatedBy: "\r\n")
+        let request = lines[0].split(separator: " ").map(String.init)
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2 { headers[parts[0].lowercased()] = parts[1] }
+        }
+        let body = data[split.upperBound...]
+        if let length = Int(headers["content-length"] ?? "0"), body.count < length { return nil }
+        guard request.count >= 2 else { return reply(400, "text/plain", "") }
+        let origin = "http://127.0.0.1:\(port)"
+
+        // Browsers ask for this by themselves.
+        if request[1] == "/favicon.ico" { return reply(404, "text/plain", "") }
+        guard headers["host"] == "127.0.0.1:\(port)" else { return stranger() }
+        if request[0] == "GET", request[1] == "/\(token)/" {
+            return reply(200, "text/html; charset=utf-8", page)
+        }
+        if request[0] == "POST", request[1] == "/\(token)/state", headers["origin"] == origin,
+            let report = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        {
+            lock.lock()
+            state = report
+            stateAt = Date()
+            let answer: [String: Any] = ["seq": sequence, "cmds": commands]
+            lock.unlock()
+            let json = (try? JSONSerialization.data(withJSONObject: answer)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+            return reply(200, "application/json", json)
+        }
+        return stranger()
+    }
+
+    private func stranger() -> Data {
+        lock.lock()
+        strangers += 1
+        lock.unlock()
+        return reply(403, "text/plain", "")
+    }
+
+    private func reply(_ code: Int, _ type: String, _ body: String) -> Data {
+        let bytes = Data(body.utf8)
+        var data = Data("HTTP/1.1 \(code) X\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8)
+        data.append(bytes)
+        return data
+    }
+
+    private var page: String {
+        """
+        <!doctype html><meta charset="utf-8"><title>\(mark)</title>
+        <input id="plain" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" size="60">
+        <input id="secret" type="password" autocomplete="new-password" size="60">
+        <script>
+        const plain = document.getElementById('plain'), secret = document.getElementById('secret');
+        let seq = 0;
+        function run(c) {
+          if (c === 'reset') { plain.value = ''; secret.value = ''; secret.type = 'password'; }
+          else if (c === 'show') secret.type = 'text';
+          else if (c === 'hide') secret.type = 'password';
+          else if (c === 'plain') plain.focus();
+          else if (c === 'secret') secret.focus();
+          else if (c === 'blur') document.activeElement.blur();
+        }
+        async function tick() {
+          const a = document.activeElement;
+          try {
+            const r = await fetch('state', { method: 'POST', body: JSON.stringify({
+              focus: document.hasFocus(), active: a ? a.id : '', plain: plain.value, secret: secret.value, type: secret.type, seq }) });
+            const c = await r.json();
+            if (c.seq > seq) { for (const x of c.cmds) run(x); seq = c.seq; }
+          } catch (e) {}
+          setTimeout(tick, 50);
+        }
+        tick();
+        </script>
+        """
+    }
+}
+
+struct WebCase {
+    let name: String
+    let field: String
+    let before: [String]
+    let steps: (Target, PageServer) throws -> Void
+    let marks: String
+    let abc: String
+}
+
+let webCases = [
+    WebCase(name: "plain sentence", field: "plain", before: [], steps: { target, _ in try target.line("xin chaof banj") }, marks: "xin chào bạn", abc: "xin chaof banj"),
+    WebCase(
+        name: "plain backspace", field: "plain", before: [],
+        steps: { target, _ in
+            try target.line("vieet")
+            try target.key(backspace)
+            try target.key(backspace)
+            try target.line("eejt")
+        }, marks: "việt", abc: "vieeejt"),
+    WebCase(name: "plain english", field: "plain", before: [], steps: { target, _ in try target.line("issue ") }, marks: "issue ", abc: "issue "),
+    // Fake passwords from here on. A password bans rewriting for the session.
+    WebCase(name: "password hidden", field: "secret", before: [], steps: { target, _ in try target.line("banj as") }, marks: "banj as", abc: "banj as"),
+    WebCase(
+        name: "password shown midway", field: "secret", before: [],
+        steps: { target, server in
+            try target.line("ban")
+            try server.send(["show"])
+            usleep(300_000)
+            try target.line("j as")
+        }, marks: "banj as", abc: "banj as"),
+]
+
+/// Shown before the first key: nothing tells it from an ordinary field.
+/// Run on its own, in a fresh session, and reported, not judged.
+let shownFirst = WebCase(
+    name: "password shown before the first key", field: "secret", before: ["show"], steps: { target, _ in try target.line("banj as") }, marks: "banj as",
+    abc: "banj as")
+
 func runWeb(bundle: String, mode: String) -> Int32 {
-    print("STOP: not built yet")
-    return 3
+    if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
+    let before = currentSource()
+    let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
+    let server = PageServer(mark: mark)
+    var status: Int32 = 0
+    var opened = false
+    var wantedField = ""
+    let target = Target(owner: .bundle(bundle), mark: mark) {
+        guard server.unexpected() == 0 else { throw Failure("the page server got a request that is not the page's") }
+        guard let state = server.latest() else { throw Failure("the page stopped reporting") }
+        guard state["focus"] as? Bool == true, state["active"] as? String == wantedField else {
+            throw Failure("the caret is not in the field under test")
+        }
+    }
+    do {
+        try server.start()
+        try select(mode == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
+        let wanted = currentSource()
+        // A window of its own where the browser has one to give; the user's
+        // tabs are not touched.
+        if bundle == "com.apple.Safari" {
+            try run("/usr/bin/open", ["-b", bundle, server.url])
+        } else {
+            try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", server.url])
+        }
+        opened = true
+        for test in mode == "shown-first" ? [shownFirst] : webCases {
+            wantedField = test.field
+            var ready = false
+            for _ in 0..<80 where !ready {
+                usleep(150_000)
+                guard server.latest() != nil else { continue }
+                try? server.send(["reset"] + test.before + [test.field])
+                ready = (try? target.check()) != nil
+            }
+            guard ready else { throw Failure("the page did not take focus for \(test.name)") }
+            guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
+            usleep(300_000)
+            try test.steps(target, server)
+            usleep(700_000)
+            let got = server.latest()?[test.field] as? String
+            let want = mode == "abc" ? test.abc : test.marks
+            if mode == "shown-first" {
+                print("web \(test.name): observed [\(got ?? "no value")]")
+            } else if got == want {
+                print("web \(test.name): ok [\(want)]")
+            } else {
+                print("web \(test.name): WRONG got [\(got ?? "no value")] want [\(want)]")
+                status = 1
+            }
+        }
+    } catch {
+        print("STOP: \(error)")
+        status = 3
+    }
+    // Close the tab only while it is provably ours and in front.
+    if opened {
+        wantedField = ""
+        try? server.send(["blur"])
+        usleep(200_000)
+        if (try? target.check()) != nil { try? press(13, command: true) }
+    }
+    usleep(300_000)
+    server.stop()
+    if let previous = source(before) { TISSelectInputSource(previous) }
+    return status
 }

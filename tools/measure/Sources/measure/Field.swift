@@ -37,10 +37,7 @@ func fixtureState(_ folder: URL) -> [String: Any]? {
 }
 
 func runField(marks: Bool) -> Int32 {
-    guard AXIsProcessTrusted() else {
-        print("STOP: the program hosting this run has no Accessibility permission")
-        return 77
-    }
+    if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
     let before = currentSource()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
     let mark = "mn" + UUID().uuidString.prefix(8).lowercased()

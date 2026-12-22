@@ -21,6 +21,10 @@ func source(_ id: String) -> TISInputSource? {
 }
 
 func currentSource() -> String {
+    // The answer is a copy kept current by the run loop, which this tool
+    // otherwise never runs: unspun, it kept reporting a source that another
+    // window had already replaced.
+    RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
     guard let raw = TISGetInputSourceProperty(current, kTISPropertyInputSourceID) else { return "" }
     return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
@@ -185,10 +189,14 @@ let cases = [
 func usage() -> Never {
     print(
         """
-        usage: measure terminal <bundle id> marks|passive [--gap-ms N]
-               measure field marks|abc [--gap-ms N]
-               measure web <bundle id> marks|abc|shown-first [--gap-ms N]
+        usage: measure terminal <bundle id> marks|passive|abc
+               measure field marks|abc
+               measure web <bundle id> marks|abc|shown-first
                measure focus <seconds>
+        options: --gap-ms N          pause after each key (default 60)
+                 --allow-other-tools run although another typing tool is running
+        modes: marks: the input method, marks expected; passive: the input
+               method, no marks expected; abc: the plain keyboard
         """)
     exit(64)
 }
@@ -215,17 +223,14 @@ if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(argu
 if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
     exit(runWeb(bundle: arguments[2], mode: arguments[3]))
 }
-guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive"].contains(arguments[3]) else { usage() }
+guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive", "abc"].contains(arguments[3]) else { usage() }
 let bundle = arguments[2]
 let expectMarks = arguments[3] == "marks"
 if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
     keyGap = gap * 1000
 }
 
-guard AXIsProcessTrusted() else {
-    print("STOP: the program hosting this run has no Accessibility permission")
-    exit(77)
-}
+if let stop = preflight(allowOtherTools: arguments.contains("--allow-other-tools")) { exit(stop) }
 
 let before = currentSource()
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
@@ -275,7 +280,8 @@ do {
 
     // The input source is chosen before the window exists: chosen after it
     // has focus, some runs never reach the input method.
-    try select(inputMethod)
+    try select(arguments[3] == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
+    let wantedSource = currentSource()
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -291,7 +297,7 @@ do {
         ready = FileManager.default.fileExists(atPath: folder.appendingPathComponent("ready").path) && (try? target.check()) != nil
     }
     guard ready else { throw Failure("the window under test did not open or cannot be recognised") }
-    guard currentSource() == inputMethod else { throw Failure("input source changed to \(currentSource()) when the window opened") }
+    guard currentSource() == wantedSource else { throw Failure("input source changed to \(currentSource()) when the window opened") }
     usleep(500_000)
 
     for test in cases {

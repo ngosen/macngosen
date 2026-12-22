@@ -17,12 +17,14 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
 - `tools/check.sh` runs the Rust tests, builds `build/NgoSenDev.app` and verifies the bundle. Run it before a merge.
 - `tools/install.sh` and `tools/uninstall.sh` change the input sources of the account they run
   in. Use a separate macOS account or a VM, not the maintainer's own account, unless told to.
-- `tools/measure` drives a terminal through the installed input method and checks what the shell
-  received: `swift build -c release --package-path tools/measure`, then
-  `tools/measure/.build/release/measure terminal <bundle id> marks|passive`. It takes over the
-  keyboard for about twenty seconds, opens a window of its own, and needs Accessibility permission
-  for the program it runs in. It is not part of `tools/check.sh`. Exit 0: all cases as expected;
-  1: a case differs; 3: stopped, nothing can be concluded.
+- `tools/measure` types through the installed input method into a window it opens itself and
+  compares real values: `swift build -c release --package-path tools/measure`, then
+  `tools/measure/.build/release/measure` with `terminal <bundle id>`, `field` (a fixture window with
+  an ordinary, a password and a read-only field) or `web <bundle id>` (a page served to a browser
+  on this machine), and a mode: `marks`, `passive` or `abc`. It takes over the keyboard while it
+  runs, needs Accessibility permission for the program it runs in, and refuses to start while
+  another typing tool such as OpenKey is running. It is not part of `tools/check.sh`. Exit 0: all
+  cases as expected; 1: a case differs; 3: stopped, nothing can be concluded.
 - Core tests on this Mac: `cargo test` in `ngosen/ngosen`'s `bamboo-rs/`, and
   `cargo test -p wingosen-typing` in `ngosen/wingosen`. Both pass on `aarch64-apple-darwin`.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.

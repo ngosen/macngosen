@@ -1,6 +1,8 @@
-//! Asks the terminal devices of this user whether one hides typed input, as
-//! at a password prompt. A terminal shows nothing there, so an input method
-//! rewriting what it remembers would change a password unseen.
+//! Asks terminal devices whether one hides typed input, as at a password
+//! prompt. A terminal shows nothing there, so an input method rewriting what
+//! it remembers would change a password unseen. Only the terminals held by
+//! the application being typed into are asked: build tools and agents of
+//! other sessions keep terminals in the same mode for hours.
 
 use crate::Answer;
 use std::ffi::CString;
@@ -63,29 +65,93 @@ pub fn verdict(probes: impl IntoIterator<Item = Probe>) -> Answer {
     answer
 }
 
-fn probes() -> Option<impl Iterator<Item = Probe>> {
-    // Pseudo-terminals are /dev/ttysNNN on macOS and /dev/pts/N on Linux.
-    let (dir, prefix) = if cfg!(target_os = "macos") { ("/dev", "ttys") } else { ("/dev/pts", "") };
-    let entries = std::fs::read_dir(dir).ok()?;
-    Some(entries.map(move |entry| match entry {
-        Ok(entry) if entry.file_name().as_bytes().starts_with(prefix.as_bytes()) => probe(&entry.path()),
-        Ok(_) => Probe::NotOurs,
-        Err(_) => Probe::Unreadable,
-    }))
+/// The numbers of the pseudo-terminals whose controlling end `pid` holds
+/// open. `None` when its open files cannot be listed.
+#[cfg(target_os = "macos")]
+pub fn held_by(pid: i32) -> Option<Vec<u32>> {
+    // Not in the libc crate: <sys/proc_info.h>.
+    const PROC_PIDFDVNODEINFO: libc::c_int = 1;
+    #[repr(C)]
+    struct FileInfo {
+        open_flags: u32,
+        status: u32,
+        offset: i64,
+        kind: i32,
+        guard_flags: u32,
+    }
+    #[repr(C)]
+    struct VnodeFdInfo {
+        file: FileInfo,
+        stat: libc::vinfo_stat,
+        kind: i32,
+        pad: i32,
+        fsid: [i32; 2],
+    }
+    unsafe {
+        let mut ptmx: libc::stat = std::mem::zeroed();
+        if libc::stat(c"/dev/ptmx".as_ptr(), &mut ptmx) != 0 {
+            return None;
+        }
+        let each = size_of::<libc::proc_fdinfo>() as libc::c_int;
+        let need = libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0);
+        if need <= 0 {
+            return None;
+        }
+        // Room for files opened between the two calls.
+        let mut fds: Vec<libc::proc_fdinfo> = Vec::with_capacity((need / each) as usize + 16);
+        let got = libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, fds.as_mut_ptr().cast(), fds.capacity() as libc::c_int * each);
+        if got <= 0 {
+            return None;
+        }
+        fds.set_len((got / each) as usize);
+        let mut held = Vec::new();
+        for fd in fds.iter().filter(|fd| fd.proc_fdtype == libc::PROX_FDTYPE_VNODE as u32) {
+            let mut info: VnodeFdInfo = std::mem::zeroed();
+            let size = size_of::<VnodeFdInfo>() as libc::c_int;
+            if libc::proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEINFO, (&raw mut info).cast(), size) != size {
+                // Closed meanwhile, or not a file with a path.
+                continue;
+            }
+            let rdev = info.stat.vst_rdev as libc::dev_t;
+            if info.stat.vst_mode & libc::S_IFMT == libc::S_IFCHR && libc::major(rdev) == libc::major(ptmx.st_rdev) {
+                held.push(libc::minor(rdev) as u32);
+            }
+        }
+        Some(held)
+    }
 }
 
-/// Whether any terminal of this user hides typed input. `Unknown` when the
-/// devices cannot be listed or one of them would not answer.
-pub fn any_hides_input() -> Answer {
-    probes().map_or(Answer::Unknown, verdict)
+#[cfg(not(target_os = "macos"))]
+pub fn held_by(_pid: i32) -> Option<Vec<u32>> {
+    None
 }
 
-/// How many devices gave each answer, for diagnostics: not ours, shows,
-/// hides, unreadable. `None` when the devices cannot be listed.
-pub fn census() -> Option<[u32; 4]> {
+/// The device of pseudo-terminal `number`, the end a shell reads from.
+fn device(number: u32) -> std::path::PathBuf {
+    if cfg!(target_os = "macos") { format!("/dev/ttys{number:03}") } else { format!("/dev/pts/{number}") }.into()
+}
+
+/// Whether one of the given pseudo-terminals hides typed input.
+pub fn hides_among(numbers: &[u32]) -> Answer {
+    verdict(numbers.iter().map(|&number| probe(&device(number))))
+}
+
+/// Whether a terminal held by application `pid` hides typed input. `Unknown`
+/// when its terminals cannot be found: an application that keeps them in
+/// another process gets no rewriting.
+pub fn app_hides_input(pid: i32) -> Answer {
+    match held_by(pid) {
+        Some(held) if !held.is_empty() => hides_among(&held),
+        _ => Answer::Unknown,
+    }
+}
+
+/// How many of the terminals held by `pid` gave each answer, for
+/// diagnostics: not ours, shows, hides, unreadable.
+pub fn census(pid: i32) -> Option<[u32; 4]> {
     let mut counts = [0; 4];
-    for probe in probes()? {
-        counts[probe as usize] += 1;
+    for number in held_by(pid)? {
+        counts[probe(&device(number)) as usize] += 1;
     }
     Some(counts)
 }
@@ -100,8 +166,11 @@ mod tests {
     fn pty() -> (i32, i32, PathBuf) {
         unsafe {
             let (mut master, mut slave) = (0, 0);
-            assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()), 0);
-            let name = CStr::from_ptr(libc::ttyname(slave)).to_str().unwrap().to_owned();
+            // The name comes back in our own buffer: ttyname() shares one
+            // between threads and tests run in parallel.
+            let mut name = [0 as libc::c_char; 128];
+            assert_eq!(libc::openpty(&mut master, &mut slave, name.as_mut_ptr(), std::ptr::null_mut(), std::ptr::null_mut()), 0);
+            let name = CStr::from_ptr(name.as_ptr()).to_str().unwrap().to_owned();
             (master, slave, PathBuf::from(name))
         }
     }
@@ -123,7 +192,6 @@ mod tests {
         assert_eq!(probe(&path), Probe::Shows);
         set_echo(slave, false);
         assert_eq!(probe(&path), Probe::Hides);
-        assert_eq!(any_hides_input(), Answer::Yes);
         set_echo(slave, true);
         assert_eq!(probe(&path), Probe::Shows);
         unsafe {
@@ -174,5 +242,36 @@ mod tests {
         assert_eq!(verdict([Shows, Unreadable, Shows]), Answer::Unknown);
         assert_eq!(verdict([Unreadable, Hides]), Answer::Yes);
         assert_eq!(verdict([]), Answer::No);
+    }
+
+    fn number(path: &Path) -> u32 {
+        path.to_str().unwrap().trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap()
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn only_the_terminals_an_application_holds_are_asked() {
+        let (master_a, slave_a, hiding) = pty();
+        let (master_b, slave_b, showing) = pty();
+        set_echo(slave_a, false);
+        set_echo(slave_b, true);
+        let held = held_by(std::process::id() as i32).unwrap();
+        assert!(held.contains(&number(&hiding)) && held.contains(&number(&showing)), "{held:?}");
+        // A hidden prompt in a terminal that is not asked changes nothing.
+        assert_eq!(hides_among(&[number(&showing)]), Answer::No);
+        assert_eq!(hides_among(&[number(&showing), number(&hiding)]), Answer::Yes);
+        assert_eq!(app_hides_input(std::process::id() as i32), Answer::Yes);
+        unsafe {
+            for fd in [slave_a, master_a, slave_b, master_b] {
+                libc::close(fd);
+            }
+        }
+    }
+
+    #[test]
+    fn an_application_whose_terminals_cannot_be_found_is_unknown() {
+        // No such process.
+        assert_eq!(app_hides_input(0x3fff_fff0), Answer::Unknown);
+        assert_eq!(app_hides_input(0), Answer::Unknown);
     }
 }

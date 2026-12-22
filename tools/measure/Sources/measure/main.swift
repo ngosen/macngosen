@@ -50,13 +50,14 @@ let backspace: CGKeyCode = 51
 
 var keyGap: useconds_t = 60_000
 
-func press(_ code: CGKeyCode, shift: Bool = false) throws {
+func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
     else { throw Failure("a key event could not be made") }
     // Set outright, so a modifier held by an earlier event does not leak in.
-    down.flags = shift ? .maskShift : []
-    up.flags = shift ? .maskShift : []
+    let flags: CGEventFlags = shift ? .maskShift : command ? .maskCommand : []
+    down.flags = flags
+    up.flags = flags
     down.post(tap: .cghidEventTap)
     usleep(8_000)
     up.post(tap: .cghidEventTap)
@@ -99,15 +100,28 @@ func run(_ tool: String, _ arguments: [String]) throws {
     guard process.terminationStatus == 0 else { throw Failure("\(tool) failed") }
 }
 
+enum Owner {
+    case bundle(String)
+    case process(pid_t)
+}
+
 struct Target {
-    let bundle: String
+    let owner: Owner
     let mark: String
+    /// A further proof that the right field has focus, where one exists.
+    var also: () throws -> Void = {}
 
     /// Keys go nowhere unless the window in front is the one opened here.
     func check() throws {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
-        guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
+        switch owner {
+        case .bundle(let bundle):
+            guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
+        case .process(let pid):
+            guard front.pid == pid else { throw Failure("another application has focus, not the fixture") }
+        }
         guard focusedTitle(of: front.pid).contains(mark) else { throw Failure("the focused window is not the one opened for this run") }
+        try also()
     }
 
     /// Checked before every key: a window that takes focus in the middle
@@ -125,9 +139,9 @@ struct Target {
         }
     }
 
-    func key(_ code: CGKeyCode) throws {
+    func key(_ code: CGKeyCode, command: Bool = false) throws {
         try check()
-        try press(code)
+        try press(code, command: command)
     }
 }
 
@@ -169,7 +183,13 @@ let cases = [
 // MARK: Run
 
 func usage() -> Never {
-    print("usage: measure terminal <bundle id> marks|passive [--gap-ms N]\n       measure focus <seconds>")
+    print(
+        """
+        usage: measure terminal <bundle id> marks|passive [--gap-ms N]
+               measure field marks|abc [--gap-ms N]
+               measure web <bundle id> marks|abc|shown-first [--gap-ms N]
+               measure focus <seconds>
+        """)
     exit(64)
 }
 
@@ -184,6 +204,16 @@ if arguments.count == 3, arguments[1] == "focus", let seconds = Double(arguments
         usleep(100_000)
     }
     exit(0)
+}
+if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
+    keyGap = gap * 1000
+}
+if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
+if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {
+    exit(runField(marks: arguments[2] == "marks"))
+}
+if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
+    exit(runWeb(bundle: arguments[2], mode: arguments[3]))
 }
 guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive"].contains(arguments[3]) else { usage() }
 let bundle = arguments[2]
@@ -254,7 +284,7 @@ do {
     } else {
         try run("/usr/bin/open", ["-b", bundle, script.path])
     }
-    let target = Target(bundle: bundle, mark: mark)
+    let target = Target(owner: .bundle(bundle), mark: mark)
     var ready = false
     for _ in 0..<50 where !ready {
         usleep(200_000)

@@ -53,6 +53,15 @@ let enter: CGKeyCode = 36
 let backspace: CGKeyCode = 51
 
 var keyGap: useconds_t = 60_000
+/// Fast typists press the next key before letting go of the last one.
+var overlap = false
+var heldUp: CGEvent?
+
+/// Lets go of a key still held in overlapping mode.
+func release() {
+    heldUp?.post(tap: .cghidEventTap)
+    heldUp = nil
+}
 
 func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
@@ -64,7 +73,14 @@ func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws
     up.flags = flags
     down.post(tap: .cghidEventTap)
     usleep(8_000)
-    up.post(tap: .cghidEventTap)
+    if overlap && !command {
+        // The key before goes up only now, after this one went down.
+        release()
+        heldUp = up
+    } else {
+        release()
+        up.post(tap: .cghidEventTap)
+    }
     usleep(keyGap)
 }
 
@@ -141,6 +157,8 @@ struct Target {
                 throw Failure("no key for \(character)")
             }
         }
+        // No key stays down across a pause.
+        release()
     }
 
     func key(_ code: CGKeyCode, command: Bool = false) throws {
@@ -275,8 +293,10 @@ func usage() -> Never {
         usage: measure terminal <bundle id> marks|passive|abc
                measure field marks|abc
                measure web <bundle id> marks|abc|shown-first
+               measure document <bundle id> marks|abc
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)
+                 --overlap           press each key before releasing the one before
                  --allow-other-tools run although another typing tool is running
         modes: marks: the input method, marks expected; passive: the input
                method, no marks expected; abc: the plain keyboard
@@ -299,9 +319,14 @@ if arguments.count == 3, arguments[1] == "focus", let seconds = Double(arguments
 if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
     keyGap = gap * 1000
 }
+overlap = arguments.contains("--overlap")
+atexit { release() }
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {
     exit(runField(marks: arguments[2] == "marks"))
+}
+if arguments.count >= 4, arguments[1] == "document", ["marks", "abc"].contains(arguments[3]) {
+    exit(runDocument(bundle: arguments[2], marks: arguments[3] == "marks"))
 }
 if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
     exit(runWeb(bundle: arguments[2], mode: arguments[3]))

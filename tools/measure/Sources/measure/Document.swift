@@ -1,0 +1,118 @@
+// Types into a document of this tool's own, opened in a real application,
+// and reads the result from the file the application saves.
+
+import AppKit
+import Carbon
+
+struct DocumentCase {
+    let name: String
+    let steps: (Target) throws -> Void
+    let marks: String
+    let abc: String
+}
+
+let documentCases = [
+    DocumentCase(name: "sentence", steps: { try $0.line("xin chaof banj") }, marks: "xin chào bạn", abc: "xin chaof banj"),
+    DocumentCase(
+        name: "backspace",
+        steps: {
+            try $0.line("vieet")
+            try $0.key(backspace)
+            try $0.key(backspace)
+            try $0.line("eejt")
+        }, marks: "việt", abc: "vieeejt"),
+    DocumentCase(name: "english", steps: { try $0.line("issue ") }, marks: "issue ", abc: "issue "),
+]
+
+/// The text of the saved document, without the line end an application adds.
+func saved(_ file: URL) -> String? {
+    var text: String?
+    if file.pathExtension == "docx" {
+        let convert = Process()
+        let pipe = Pipe()
+        convert.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+        convert.arguments = ["-convert", "txt", "-stdout", file.path]
+        convert.standardOutput = pipe
+        convert.standardError = FileHandle.nullDevice
+        guard (try? convert.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        convert.waitUntilExit()
+        text = String(data: data, encoding: .utf8)
+    } else {
+        text = try? String(contentsOf: file, encoding: .utf8)
+    }
+    while text?.last?.isNewline == true { text?.removeLast() }
+    return text
+}
+
+func modified(_ file: URL) -> Date? {
+    (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+}
+
+func runDocument(bundle: String, marks: Bool) -> Int32 {
+    if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
+    let before = currentSource()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+    let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
+    let word = bundle == "com.microsoft.Word"
+    let file = folder.appendingPathComponent(mark + (word ? ".docx" : ".txt"))
+    let target = Target(owner: .bundle(bundle), mark: mark)
+    var status: Int32 = 0
+    var opened = false
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        if word {
+            let empty = folder.appendingPathComponent("empty.txt")
+            try "".write(to: empty, atomically: true, encoding: .utf8)
+            try run("/usr/bin/textutil", ["-convert", "docx", "-output", file.path, empty.path])
+        } else {
+            try "".write(to: file, atomically: true, encoding: .utf8)
+        }
+        try select(marks ? inputMethod : "com.apple.keylayout.ABC")
+        let wanted = currentSource()
+        try run("/usr/bin/open", ["-b", bundle, file.path])
+        opened = true
+        var ready = false
+        for _ in 0..<200 where !ready {
+            usleep(200_000)
+            ready = (try? target.check()) != nil
+        }
+        guard ready else { throw Failure("the document did not open in front, or a dialog is in the way") }
+        usleep(1_500_000)
+        for test in documentCases {
+            guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
+            // Empty the document: select all, erase. Both go only to the
+            // window carrying this run's mark.
+            try target.key(0, command: true)
+            try target.key(backspace)
+            usleep(300_000)
+            try test.steps(target)
+            usleep(700_000)
+            let stamp = modified(file)
+            try target.key(1, command: true)
+            for _ in 0..<30 where modified(file) == stamp { usleep(100_000) }
+            usleep(300_000)
+            // Saving may put a dialog up; nothing more is typed if so.
+            try target.check()
+            let got = saved(file)
+            let want = marks ? test.marks : test.abc
+            if got == want {
+                print("document \(test.name): ok [\(want)]")
+            } else {
+                print("document \(test.name): WRONG got [\(got ?? "unreadable")] want [\(want)]")
+                status = 1
+            }
+        }
+    } catch {
+        print("STOP: \(error)")
+        status = 3
+    }
+    // Close only a window that is provably this run's and in front.
+    if opened, (try? target.check()) != nil {
+        try? press(13, command: true)
+        usleep(800_000)
+    }
+    if let previous = source(before) { TISSelectInputSource(previous) }
+    try? FileManager.default.removeItem(at: folder)
+    return status
+}

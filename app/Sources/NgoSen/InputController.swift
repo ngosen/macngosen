@@ -74,6 +74,12 @@ final class InputController: IMKInputController {
             return typeInConsole(event, client: client)
         }
         guard let key = typedKey(event) else {
+            if shapes {
+                // Which modifiers and how many characters, never which key.
+                log.notice(
+                    "untyped: flags \(event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue, privacy: .public) characters \(event.characters?.unicodeScalars.count ?? -1, privacy: .public)"
+                )
+            }
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
             if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
@@ -119,11 +125,11 @@ final class InputController: IMKInputController {
         return "other"
     }
 
-    // Terminals whose answers about their text cannot be used: Warp always
-    // describes an empty field, iTerm2 3.7.2 ignores the range of an edit.
-    private static let consoles: Set<String> = [
-        "dev.warp.Warp-Stable", "dev.warp.Warp", "dev.warp.Warp-Preview", "com.googlecode.iterm2",
-    ]
+    // Terminals whose answers about their text cannot be used, and that take
+    // an erase character handed over as text for a Backspace. iTerm2 3.7.2
+    // ignores the range of an edit. Warp is not here: it drops the erase
+    // characters, so a rewrite would leave both spellings on the line.
+    private static let consoles: Set<String> = ["com.googlecode.iterm2"]
 
     private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
         guard case .char(let scalar)? = typedKey(event), passwordSignal() == 0 else {

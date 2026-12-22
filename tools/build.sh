@@ -12,8 +12,9 @@ swift build --package-path app -c release --arch arm64
 bin=$(swift build --package-path app -c release --arch arm64 --show-bin-path)/NgoSen
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
+cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
 codesign --force --sign - "$app"
 echo "built: $app"

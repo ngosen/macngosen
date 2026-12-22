@@ -1,5 +1,6 @@
 import Cocoa
 import InputMethodKit
+import os
 
 guard let bundleID = Bundle.main.bundleIdentifier,
     let connection = Bundle.main.infoDictionary?["InputMethodConnectionName"] as? String
@@ -38,4 +39,6 @@ case .none:
 
 // Kept alive for the life of the process: it owns the connection applications talk to.
 let server = IMKServer(name: connection, bundleIdentifier: bundleID)
+Logger(subsystem: "io.github.ngosen.inputmethod", category: "server")
+    .notice("server started: \(server == nil ? "no" : "yes", privacy: .public)")
 NSApplication.shared.run()

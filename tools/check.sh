@@ -30,8 +30,9 @@ check "input source id is the bundle id" test "$(value TISInputSourceID)" = "$id
 has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^[0-9a-f]+ 0x[0-9a-f]+ _OBJC_CLASS_\\\$_$1\$"; }
 check "controller class is in the binary's class list" has_class "$class"
 check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(value CFBundleExecutable)"
+check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(value tsInputMethodIconFileKey)"
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 
-echo "$((8 - fails))/8 checks passed"
+echo "$((9 - fails))/9 checks passed"
 [ "$fails" -eq 0 ]

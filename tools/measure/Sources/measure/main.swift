@@ -156,6 +156,83 @@ struct Case {
     let steps: (Target) throws -> Void
     let marks: String
     let passive: String
+    /// Reported, not judged: a limit already known, measured to keep it in view.
+    var known = false
+}
+
+/// Programs that ask for a fake password the way real ones do. Short names
+/// without letters Telex would change.
+let prompts = [
+    // Echo off, line mode: what sudo and ssh do on this machine.
+    "p1": """
+        #!/usr/bin/python3
+        import sys, termios
+        old = termios.tcgetattr(0)
+        new = termios.tcgetattr(0)
+        new[3] = (new[3] & ~termios.ECHO) | termios.ICANON
+        termios.tcsetattr(0, termios.TCSAFLUSH, new)
+        try:
+            line = sys.stdin.readline().rstrip("\\n")
+        finally:
+            termios.tcsetattr(0, termios.TCSAFLUSH, old)
+        open(sys.argv[1], "w").write(line + "\\n")
+        """,
+    // Raw mode, a star per key: a prompt drawn by the program itself.
+    "p2": """
+        #!/usr/bin/python3
+        import os, sys, termios, tty
+        old = termios.tcgetattr(0)
+        tty.setraw(0)
+        got = b""
+        try:
+            while True:
+                c = os.read(0, 1)
+                if c in (b"\\r", b"\\n"):
+                    break
+                got += c
+                os.write(1, b"*")
+        finally:
+            termios.tcsetattr(0, termios.TCSAFLUSH, old)
+        open(sys.argv[1], "wb").write(got + b"\\n")
+        """,
+    // The prompt of another machine: p1 behind a terminal of its own, as
+    // over ssh. The outer terminal only relays and shows nothing hidden.
+    "p3": """
+        #!/usr/bin/python3
+        import os, pty, select, sys, termios, tty
+        inner = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "p1")
+        pid, master = pty.fork()
+        if pid == 0:
+            os.execv(inner, [inner, sys.argv[1]])
+        old = termios.tcgetattr(0)
+        tty.setraw(0)
+        try:
+            while True:
+                ready, _, _ = select.select([0, master], [], [])
+                if 0 in ready:
+                    os.write(master, os.read(0, 1024))
+                if master in ready:
+                    try:
+                        data = os.read(master, 1024)
+                    except OSError:
+                        break
+                    if not data:
+                        break
+                    os.write(1, data)
+        finally:
+            termios.tcsetattr(0, termios.TCSAFLUSH, old)
+        """,
+]
+
+func ask(_ program: String, into file: String) -> (Target) throws -> Void {
+    {
+        try $0.line("./\(program) \(file)")
+        try $0.key(enter)
+        usleep(900_000)
+        try $0.line("banj as")
+        try $0.key(enter)
+        usleep(600_000)
+    }
 }
 
 let cases = [
@@ -182,6 +259,12 @@ let cases = [
             try $0.line("echo $x > 3")
             try $0.key(enter)
         }, marks: "banj as", passive: "banj as"),
+    // After a prompt the line is a command line again.
+    Case(name: "4", steps: { try $0.line("echo vieejt > 4"); try $0.key(enter) }, marks: "việt", passive: "vieejt"),
+    Case(name: "5", steps: ask("p1", into: "5"), marks: "banj as", passive: "banj as"),
+    Case(name: "6", steps: { try $0.line("echo vieejt > 6"); try $0.key(enter) }, marks: "việt", passive: "vieejt"),
+    Case(name: "7", steps: ask("p2", into: "7"), marks: "banj as", passive: "banj as", known: true),
+    Case(name: "8", steps: ask("p3", into: "8"), marks: "banj as", passive: "banj as", known: true),
 ]
 
 // MARK: Run
@@ -277,6 +360,11 @@ do {
     let body = "#!/bin/zsh -f\ncd '\(folder.path)'\nprintf '\\033]0;\(mark)\\007'\necho $$ > ready\nexec /bin/zsh -f\n"
     try body.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+    for (name, source) in prompts {
+        let path = folder.appendingPathComponent(name).path
+        try source.write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+    }
 
     // The input source is chosen before the window exists: chosen after it
     // has focus, some runs never reach the input method.
@@ -309,6 +397,10 @@ do {
         // The strings are this tool's own test words, never a user's text.
         if got == want {
             print("case \(test.name): ok [\(want)]")
+        } else if test.known {
+            // Control characters are shown by number.
+            let shown = got?.unicodeScalars.map { $0.value < 32 || $0.value == 127 ? "<\($0.value)>" : String($0) }.joined()
+            print("case \(test.name): known limit, got [\(shown ?? "no file")] want [\(want)]")
         } else {
             print("case \(test.name): WRONG got [\(got ?? "no file")] want [\(want)]")
             status = 1

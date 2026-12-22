@@ -21,6 +21,8 @@ struct Fake {
     after: Option<Option<char>>,
     selected: u64,
     distrusted: bool,
+    terminal: bool,
+    hidden_input: Answer,
     /// Text a late application has yet to show.
     coming: Option<String>,
     /// The next key arrives before the application shows a late edit and
@@ -39,6 +41,8 @@ impl Fake {
             after: Some(None),
             selected: 0,
             distrusted: false,
+            terminal: false,
+            hidden_input: Answer::No,
             coming: None,
             fast_keys: false,
         }
@@ -73,6 +77,8 @@ impl Fake {
             before: Some(&before),
             after: self.after,
             distrusted: self.distrusted,
+            terminal: self.terminal,
+            hidden_input: self.hidden_input,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -239,6 +245,8 @@ fn unreadable_field_passes_keys() {
         before: Some("a"),
         after: Some(None),
         distrusted: false,
+        terminal: false,
+        hidden_input: Answer::No,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -409,4 +417,84 @@ fn backspace_before_the_timer_does_not_ban_a_late_edit() {
     field.erased();
     fake.time_passes(&mut field, 1);
     assert!(!field.banned());
+}
+
+/// A terminal at a password prompt: Secure Input held by the terminal.
+fn prompt(fake: &mut Fake, on: bool) {
+    fake.secure_input = if on { Answer::Yes } else { Answer::No };
+    fake.password = fake.secure_input;
+    fake.text.clear();
+}
+
+#[test]
+fn in_a_terminal_the_password_ban_ends_with_the_prompt() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.terminal = true;
+    prompt(&mut fake, true);
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert!(field.banned());
+    // The prompt is answered; the next line is a command line.
+    prompt(&mut fake, false);
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "á");
+    assert!(!field.banned());
+}
+
+#[test]
+fn in_a_terminal_a_prompt_seen_between_keys_ends_the_same_way() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.terminal = true;
+    field.password_seen();
+    assert!(field.banned());
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "á");
+}
+
+#[test]
+fn outside_a_terminal_a_prompt_seen_between_keys_stays() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    field.password_seen();
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert!(field.banned());
+}
+
+#[test]
+fn in_a_terminal_an_unconfirmed_edit_still_bans_for_the_session() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.terminal = true;
+    fake.takes = Takes::Nothing;
+    fake.keys(&mut field, "as");
+    assert!(field.banned());
+    // A prompt that comes and goes lifts only its own ban.
+    fake.takes = Takes::Edits;
+    prompt(&mut fake, true);
+    fake.keys(&mut field, "a");
+    prompt(&mut fake, false);
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert!(field.banned());
+}
+
+#[test]
+fn a_terminal_hiding_input_is_left_alone_without_a_ban() {
+    for hidden in [Answer::Yes, Answer::Unknown] {
+        let mut field = Field::new();
+        let mut fake = Fake::new("");
+        fake.terminal = true;
+        fake.hidden_input = hidden;
+        fake.keys(&mut field, "as");
+        assert_eq!(fake.text, "as");
+        assert_eq!(field.refusal(), Some(Refusal::HiddenInput));
+        assert!(!field.banned());
+        fake.hidden_input = Answer::No;
+        fake.text.clear();
+        fake.keys(&mut field, "as");
+        assert_eq!(fake.text, "á");
+    }
 }

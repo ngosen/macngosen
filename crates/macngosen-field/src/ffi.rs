@@ -6,7 +6,7 @@ use crate::memory::PasswordMemory;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -36,6 +36,11 @@ pub struct MnfReading {
     pub after: u32,
     /// Not 0 when the application is known to describe its text wrongly.
     pub distrusted: u8,
+    /// Not 0 when the application is a terminal.
+    pub terminal: u8,
+    /// Whether a terminal of the application hides typed input: 0 no, 1 yes,
+    /// anything else unknown.
+    pub hidden_input: u8,
 }
 
 #[repr(C)]
@@ -187,6 +192,8 @@ pub unsafe extern "C" fn mnf_key(
             before: before.as_deref(),
             after,
             distrusted: r.distrusted != 0,
+            terminal: r.terminal != 0,
+            hidden_input: answer(r.hidden_input),
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -335,6 +342,18 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
     })
 }
 
+/// Whether a terminal held by application `app` hides typed input: 0 no,
+/// 1 yes, 2 unknown.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_app_hides_input(app: i32) -> u8 {
+    catch_unwind(|| match tty::app_hides_input(app) {
+        Answer::No => 0,
+        Answer::Yes => 1,
+        Answer::Unknown => 2,
+    })
+    .unwrap_or(2)
+}
+
 /// A memory of password prompts for the whole process. Free with
 /// [`mnf_memory_free`].
 #[unsafe(no_mangle)]
@@ -407,6 +426,8 @@ mod tests {
             after_state: 1,
             after: 0,
             distrusted: 0,
+            terminal: 0,
+            hidden_input: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

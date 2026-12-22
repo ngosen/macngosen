@@ -1,10 +1,10 @@
 //! The C interface the Swift shell calls. Text crosses as UTF-16, the units
 //! macOS counts in. Every call for one field comes from one thread.
 
-use crate::{Answer, Edit, Field, Key, Outcome, Reading};
+use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -32,6 +32,8 @@ pub struct MnfReading {
     /// 0: cannot be read. 1: nothing after the caret. 2: `after` holds it.
     pub after_state: u8,
     pub after: u32,
+    /// Not 0 when the application is known to describe its text wrongly.
+    pub distrusted: u8,
 }
 
 #[repr(C)]
@@ -170,6 +172,7 @@ pub unsafe extern "C" fn mnf_key(
             selection: (r.has_selection != 0).then_some((r.caret, r.selection_len)),
             before: before.as_deref(),
             after,
+            distrusted: r.distrusted != 0,
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -194,7 +197,9 @@ pub unsafe extern "C" fn mnf_edit_free(insert: *mut u16, len: usize) {
     }
 }
 
-/// 1 when the edit is confirmed, 0 when it is not (the field is then banned).
+/// 1 when the edit is confirmed, 0 when it is not (the field is then
+/// banned), 2 when the text is as it was: read again a little later and call
+/// [`mnf_settle`].
 ///
 /// # Safety
 /// As [`mnf_free`]. `read_back` points to `len` units or is null.
@@ -203,7 +208,25 @@ pub unsafe extern "C" fn mnf_written(field: *mut Field, read_back: *const u16, l
     let Some(field) = (unsafe { field.as_mut() }) else { return ERROR };
     guard(|| {
         let back = unsafe { text(read_back, len) };
-        field.written(back.as_deref(), (has_caret != 0).then_some(caret)) as i32
+        match field.written(back.as_deref(), (has_caret != 0).then_some(caret)) {
+            Written::Unconfirmed => 0,
+            Written::Confirmed => 1,
+            Written::Late => 2,
+        }
+    })
+}
+
+/// The second read of a late edit: 1 when it shows or was settled already,
+/// 0 when it does not (the field is then banned).
+///
+/// # Safety
+/// As [`mnf_written`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_settle(field: *mut Field, read_back: *const u16, len: usize, has_caret: u8, caret: u64) -> i32 {
+    let Some(field) = (unsafe { field.as_mut() }) else { return ERROR };
+    guard(|| {
+        let back = unsafe { text(read_back, len) };
+        field.settle(back.as_deref(), (has_caret != 0).then_some(caret)) as i32
     })
 }
 
@@ -230,6 +253,7 @@ mod tests {
             before_len: before.len(),
             after_state: 1,
             after: 0,
+            distrusted: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

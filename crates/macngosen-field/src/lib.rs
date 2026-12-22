@@ -35,6 +35,8 @@ pub struct Reading<'a> {
     /// The character after the caret: `None` when it cannot be read,
     /// `Some(None)` at the end of the text.
     pub after: Option<Option<char>>,
+    /// The application is known to describe its text wrongly.
+    pub distrusted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -63,9 +65,26 @@ pub enum Outcome {
     Replace(Edit),
 }
 
+/// What [`Field::written`] found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Written {
+    Confirmed,
+    /// The text is as it was before the edit: the application may still
+    /// show it. The shell reads again a little later and calls
+    /// [`Field::settle`].
+    Late,
+    /// The field shows something else, or cannot be read. Banned.
+    Unconfirmed,
+}
+
 struct Pending {
     expect: String,
     caret: u64,
+    /// The text and caret before the edit.
+    was: String,
+    was_caret: u64,
+    /// The first read-back found the text as it was.
+    late: bool,
     /// The word a line end replaces: typed into the engine once written.
     line_end: Option<String>,
 }
@@ -116,8 +135,20 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
-        self.pending = None;
         self.refusal = None;
+        if let Some(pending) = self.pending.take() {
+            let shown = reading.selection.map(|s| s.0) == Some(pending.caret)
+                && reading.before.is_some_and(|b| b.ends_with(&pending.expect) || pending.expect.ends_with(b));
+            if pending.late && !shown {
+                // Not shown yet: nothing more is edited until the shell's
+                // second read settles it.
+                self.pending = Some(pending);
+                return self.refuse(Refusal::EditPending);
+            }
+            if pending.late {
+                self.confirm(pending);
+            }
+        }
         let (text, caret) = match self.may_edit(reading) {
             Ok(read) => read,
             Err(refusal) => return self.refuse(refusal),
@@ -180,28 +211,59 @@ impl Field {
             read_back_utf16: expect.encode_utf16().count(),
             pass_key: line_end.is_some(),
         };
-        self.pending = Some(Pending { expect, caret: caret - delete_utf16 as u64 + grown, line_end });
+        self.pending = Some(Pending {
+            expect,
+            caret: caret - delete_utf16 as u64 + grown,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end,
+        });
         Outcome::Replace(edit)
     }
 
-    /// Checks an edit against what the shell read back. True when the field
-    /// shows exactly the text the edit should leave, with the caret after
-    /// it. Anything else, text left as it was included, raises the ban: an
-    /// application may apply the edit late, so the key must not be typed
-    /// again by anyone.
-    pub fn written(&mut self, read_back: Option<&str>, caret: Option<u64>) -> bool {
-        let Some(pending) = self.pending.take() else {
+    /// Checks an edit against what the shell read back right after making
+    /// it. Confirmed only when the field shows exactly the text the edit
+    /// should leave, with the caret after it. Whatever this returns, the key
+    /// must not be typed again by anyone: an edit can still land.
+    pub fn written(&mut self, read_back: Option<&str>, caret: Option<u64>) -> Written {
+        let Some(mut pending) = self.pending.take() else {
             self.ban();
-            return false;
+            return Written::Unconfirmed;
         };
-        if read_back != Some(pending.expect.as_str()) || caret != Some(pending.caret) {
-            self.ban();
-            return false;
+        if read_back == Some(pending.expect.as_str()) && caret == Some(pending.caret) {
+            self.confirm(pending);
+            return Written::Confirmed;
         }
+        let as_it_was = caret == Some(pending.was_caret)
+            && read_back.is_some_and(|b| pending.was.ends_with(b) || b.ends_with(&pending.was));
+        if !as_it_was {
+            self.ban();
+            return Written::Unconfirmed;
+        }
+        pending.late = true;
+        self.pending = Some(pending);
+        Written::Late
+    }
+
+    /// The shell's second read of a late edit, the last word on it: true
+    /// when it shows, banned when it does not. Does nothing when a key
+    /// settled the edit meanwhile.
+    pub fn settle(&mut self, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let Some(pending) = self.pending.take_if(|p| p.late) else { return true };
+        if read_back == Some(pending.expect.as_str()) && caret == Some(pending.caret) {
+            self.confirm(pending);
+            true
+        } else {
+            self.ban();
+            false
+        }
+    }
+
+    fn confirm(&mut self, pending: Pending) {
         if let Some(before) = pending.line_end {
             self.word.type_line_end(&before);
         }
-        true
     }
 
     /// Why the last key was not considered for an edit, `None` when the
@@ -231,6 +293,9 @@ impl Field {
         }
         if self.banned {
             return Err(Refusal::Banned);
+        }
+        if r.distrusted {
+            return Err(Refusal::Distrusted);
         }
         if r.secure_input != Answer::No {
             return Err(Refusal::SecureInput);
@@ -273,6 +338,8 @@ pub enum Refusal {
     InsideWord = 9,
     WordTooLong = 10,
     DetachedMark = 11,
+    EditPending = 12,
+    Distrusted = 13,
 }
 
 fn is_combining(c: char) -> bool {

@@ -75,9 +75,14 @@ final class InputController: IMKInputController {
         return type(key, in: client)
     }
 
+    // Applications whose answers do not describe the text at the caret.
+    // iTerm2 returns the same text whatever is typed (measured 2026-12-22).
+    private static let distrusted: Set<String> = ["com.googlecode.iterm2"]
+
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
-        "text after unreadable", "selection", "inside a word", "word too long", "detached mark",
+        "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
+        "distrusted application",
     ]
     private var lastRefusal: UInt32 = 0
 
@@ -149,7 +154,8 @@ final class InputController: IMKInputController {
                 before: units,
                 before_len: count,
                 after_state: after.state,
-                after: after.value)
+                after: after.value,
+                distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -172,14 +178,28 @@ final class InputController: IMKInputController {
         let written = withUnits(back) { units, count in
             mnf_written(field, units, count, nowHasCaret ? 1 : 0, UInt64(nowHasCaret ? now.location : 0))
         }
-        if written != 1 { log.notice("edit not confirmed, session banned") }
+        if written == 0 { log.notice("edit not confirmed, session banned") }
+        if written == 2 {
+            // The text is as it was: some applications show an edit a moment later.
+            let want = edit.read_back_utf16
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(MNF_SETTLE_MS))) { [weak self] in
+                guard let self else { return }
+                let at = client.selectedRange()
+                let has = at.location != NSNotFound
+                let late = has ? self.textBefore(at.location, units: want, in: client) : nil
+                let shown = self.withUnits(late) { units, count in
+                    mnf_settle(self.field, units, count, has ? 1 : 0, UInt64(has ? at.location : 0))
+                }
+                if shown != 1 { log.notice("late edit never showed, session banned") }
+            }
+        }
         if shapes {
             let wantCaret = caret - edit.delete_utf16 + edit.insert_len
             log.notice(
                 "shape after edit: delete \(edit.delete_utf16, privacy: .public) insert \(edit.insert_len, privacy: .public) caret \(nowHasCaret ? now.location : -1, privacy: .public) want \(wantCaret, privacy: .public) read \(back?.utf16.count ?? -1, privacy: .public) want \(edit.read_back_utf16, privacy: .public) unchanged \(back == before, privacy: .public) confirmed \(written, privacy: .public)"
             )
         }
-        if shapes, written != 1, let before {
+        if shapes, written == 2, let before {
             // How long the application takes to show an edit it applies late.
             let expected = String(utf16CodeUnits: Array(before.utf16.dropLast(edit.delete_utf16)), count: before.utf16.count - edit.delete_utf16) + insert
             let want = edit.read_back_utf16

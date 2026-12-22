@@ -21,6 +21,10 @@ func source(_ id: String) -> TISInputSource? {
 }
 
 func currentSource() -> String {
+    // The answer is a copy kept current by the run loop, which this tool
+    // otherwise never runs: unspun, it kept reporting a source that another
+    // window had already replaced.
+    RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
     guard let raw = TISGetInputSourceProperty(current, kTISPropertyInputSourceID) else { return "" }
     return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
@@ -50,13 +54,14 @@ let backspace: CGKeyCode = 51
 
 var keyGap: useconds_t = 60_000
 
-func press(_ code: CGKeyCode, shift: Bool = false) throws {
+func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
     else { throw Failure("a key event could not be made") }
     // Set outright, so a modifier held by an earlier event does not leak in.
-    down.flags = shift ? .maskShift : []
-    up.flags = shift ? .maskShift : []
+    let flags: CGEventFlags = shift ? .maskShift : command ? .maskCommand : []
+    down.flags = flags
+    up.flags = flags
     down.post(tap: .cghidEventTap)
     usleep(8_000)
     up.post(tap: .cghidEventTap)
@@ -99,15 +104,28 @@ func run(_ tool: String, _ arguments: [String]) throws {
     guard process.terminationStatus == 0 else { throw Failure("\(tool) failed") }
 }
 
+enum Owner {
+    case bundle(String)
+    case process(pid_t)
+}
+
 struct Target {
-    let bundle: String
+    let owner: Owner
     let mark: String
+    /// A further proof that the right field has focus, where one exists.
+    var also: () throws -> Void = {}
 
     /// Keys go nowhere unless the window in front is the one opened here.
     func check() throws {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
-        guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
+        switch owner {
+        case .bundle(let bundle):
+            guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
+        case .process(let pid):
+            guard front.pid == pid else { throw Failure("another application has focus, not the fixture") }
+        }
         guard focusedTitle(of: front.pid).contains(mark) else { throw Failure("the focused window is not the one opened for this run") }
+        try also()
     }
 
     /// Checked before every key: a window that takes focus in the middle
@@ -125,9 +143,9 @@ struct Target {
         }
     }
 
-    func key(_ code: CGKeyCode) throws {
+    func key(_ code: CGKeyCode, command: Bool = false) throws {
         try check()
-        try press(code)
+        try press(code, command: command)
     }
 }
 
@@ -169,7 +187,17 @@ let cases = [
 // MARK: Run
 
 func usage() -> Never {
-    print("usage: measure terminal <bundle id> marks|passive [--gap-ms N]\n       measure focus <seconds>")
+    print(
+        """
+        usage: measure terminal <bundle id> marks|passive|abc
+               measure field marks|abc
+               measure web <bundle id> marks|abc|shown-first
+               measure focus <seconds>
+        options: --gap-ms N          pause after each key (default 60)
+                 --allow-other-tools run although another typing tool is running
+        modes: marks: the input method, marks expected; passive: the input
+               method, no marks expected; abc: the plain keyboard
+        """)
     exit(64)
 }
 
@@ -185,17 +213,24 @@ if arguments.count == 3, arguments[1] == "focus", let seconds = Double(arguments
     }
     exit(0)
 }
-guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive"].contains(arguments[3]) else { usage() }
+if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
+    keyGap = gap * 1000
+}
+if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
+if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {
+    exit(runField(marks: arguments[2] == "marks"))
+}
+if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
+    exit(runWeb(bundle: arguments[2], mode: arguments[3]))
+}
+guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive", "abc"].contains(arguments[3]) else { usage() }
 let bundle = arguments[2]
 let expectMarks = arguments[3] == "marks"
 if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
     keyGap = gap * 1000
 }
 
-guard AXIsProcessTrusted() else {
-    print("STOP: the program hosting this run has no Accessibility permission")
-    exit(77)
-}
+if let stop = preflight(allowOtherTools: arguments.contains("--allow-other-tools")) { exit(stop) }
 
 let before = currentSource()
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
@@ -245,7 +280,8 @@ do {
 
     // The input source is chosen before the window exists: chosen after it
     // has focus, some runs never reach the input method.
-    try select(inputMethod)
+    try select(arguments[3] == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
+    let wantedSource = currentSource()
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -254,14 +290,14 @@ do {
     } else {
         try run("/usr/bin/open", ["-b", bundle, script.path])
     }
-    let target = Target(bundle: bundle, mark: mark)
+    let target = Target(owner: .bundle(bundle), mark: mark)
     var ready = false
     for _ in 0..<50 where !ready {
         usleep(200_000)
         ready = FileManager.default.fileExists(atPath: folder.appendingPathComponent("ready").path) && (try? target.check()) != nil
     }
     guard ready else { throw Failure("the window under test did not open or cannot be recognised") }
-    guard currentSource() == inputMethod else { throw Failure("input source changed to \(currentSource()) when the window opened") }
+    guard currentSource() == wantedSource else { throw Failure("input source changed to \(currentSource()) when the window opened") }
     usleep(500_000)
 
     for test in cases {

@@ -63,27 +63,25 @@ func press(_ code: CGKeyCode, shift: Bool = false) throws {
     usleep(keyGap)
 }
 
-func type(_ text: String) throws {
-    for character in text {
-        if let code = plain[character] {
-            try press(code)
-        } else if let code = shifted[character] {
-            try press(code, shift: true)
-        } else {
-            throw Failure("no key for \(character)")
-        }
-    }
-}
-
 // MARK: The window under test
 
-func frontBundle() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
+/// The application owning the frontmost ordinary window, read from the window
+/// server each time. NSWorkspace answers from a copy that only a running
+/// event loop keeps current, which this tool does not have: it went on
+/// typing into another application.
+func focusedApplication() -> (pid: pid_t, bundle: String)? {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+    // Front to back; layer 0 leaves out the menu bar, the Dock and overlays.
+    guard let front = windows.first(where: { $0[kCGWindowLayer as String] as? Int == 0 }),
+        let pid = front[kCGWindowOwnerPID as String] as? pid_t
+    else { return nil }
+    return (pid, NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
+}
 
-func focusedTitle() -> String {
-    guard let app = NSWorkspace.shared.frontmostApplication else { return "" }
-    let element = AXUIElementCreateApplication(app.processIdentifier)
+func focusedTitle(of pid: pid_t) -> String {
     var window: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) == .success,
+    guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute as CFString, &window) == .success,
         let window, CFGetTypeID(window) == AXUIElementGetTypeID()
     else { return "" }
     var title: CFTypeRef?
@@ -107,14 +105,24 @@ struct Target {
 
     /// Keys go nowhere unless the window in front is the one opened here.
     func check() throws {
-        guard frontBundle() == bundle, focusedTitle().contains(mark) else {
-            throw Failure("the window under test is not in front (\(frontBundle()), title without the mark)")
-        }
+        guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
+        guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
+        guard focusedTitle(of: front.pid).contains(mark) else { throw Failure("the focused window is not the one opened for this run") }
     }
 
+    /// Checked before every key: a window that takes focus in the middle
+    /// of a line must not receive the rest of it.
     func line(_ text: String) throws {
-        try check()
-        try type(text)
+        for character in text {
+            try check()
+            if let code = plain[character] {
+                try press(code)
+            } else if let code = shifted[character] {
+                try press(code, shift: true)
+            } else {
+                throw Failure("no key for \(character)")
+            }
+        }
     }
 
     func key(_ code: CGKeyCode) throws {
@@ -161,11 +169,22 @@ let cases = [
 // MARK: Run
 
 func usage() -> Never {
-    print("usage: measure terminal <bundle id> marks|passive [--gap-ms N]")
+    print("usage: measure terminal <bundle id> marks|passive [--gap-ms N]\n       measure focus <seconds>")
     exit(64)
 }
 
 let arguments = CommandLine.arguments
+// `measure focus <seconds>` prints which application has focus, typing nothing.
+if arguments.count == 3, arguments[1] == "focus", let seconds = Double(arguments[2]) {
+    var last = ""
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        let now = focusedApplication()?.bundle ?? "unknown"
+        if now != last { print(now); fflush(stdout); last = now }
+        usleep(100_000)
+    }
+    exit(0)
+}
 guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive"].contains(arguments[3]) else { usage() }
 let bundle = arguments[2]
 let expectMarks = arguments[3] == "marks"
@@ -184,6 +203,28 @@ let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
 
 func restore() {
     if let previous = source(before) { TISSelectInputSource(previous) }
+    // After a stop the shell of this run is still waiting: end it, by the
+    // process number it wrote down itself.
+    let ready = folder.appendingPathComponent("ready").path
+    if let shell = (try? String(contentsOfFile: ready, encoding: .utf8)).flatMap({ pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }), shell > 1 {
+        kill(shell, SIGHUP)
+    }
+    if bundle == "com.apple.Terminal" {
+        // Terminal keeps the window of a shell that has ended.
+        usleep(500_000)
+        // One window at a time: a filter over all windows fails as soon as
+        // one of them has no name.
+        let script = """
+            tell application id "\(bundle)"
+                repeat with w in (get every window)
+                    try
+                        if name of w contains "\(mark)" then close w saving no
+                    end try
+                end repeat
+            end tell
+            """
+        try? run("/usr/bin/osascript", ["-e", script])
+    }
     try? FileManager.default.removeItem(at: folder)
 }
 for number in [SIGINT, SIGTERM, SIGHUP] {
@@ -198,7 +239,7 @@ do {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let script = folder.appendingPathComponent("session.command")
     // A bare shell: no prompt theme, no completion, nothing of the user's.
-    let body = "#!/bin/zsh -f\ncd '\(folder.path)'\nprintf '\\033]0;\(mark)\\007'\necho ready > ready\nexec /bin/zsh -f\n"
+    let body = "#!/bin/zsh -f\ncd '\(folder.path)'\nprintf '\\033]0;\(mark)\\007'\necho $$ > ready\nexec /bin/zsh -f\n"
     try body.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
 
@@ -239,11 +280,6 @@ do {
     }
     try target.line("exit")
     try target.key(enter)
-    if bundle == "com.apple.Terminal" {
-        // Terminal keeps the window of a shell that has ended.
-        usleep(500_000)
-        try? run("/usr/bin/osascript", ["-e", "tell application id \"\(bundle)\" to close (every window whose name contains \"\(mark)\")"])
-    }
 } catch {
     print("STOP: \(error)")
     status = 3

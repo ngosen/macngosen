@@ -93,6 +93,20 @@ final class InputController: IMKInputController {
         log.notice("refusal: \(name, privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
     }
 
+    private static func trailingLetters(_ text: String?) -> Int {
+        guard let text else { return -1 }
+        return text.unicodeScalars.reversed().prefix { CharacterSet.letters.contains($0) }.count
+    }
+
+    /// What kind of character ends the text, never the character itself.
+    private static func lastClass(_ text: String?) -> String {
+        guard let last = text?.unicodeScalars.last else { return "none" }
+        if CharacterSet.letters.contains(last) { return "letter" }
+        if CharacterSet.newlines.contains(last) { return "newline" }
+        if CharacterSet.whitespaces.contains(last) { return "space" }
+        return "other"
+    }
+
     private enum TypedKey {
         case char(Unicode.Scalar)
         case enter
@@ -142,7 +156,7 @@ final class InputController: IMKInputController {
         if shapes {
             // Counts and yes/no answers only, behind a switch that is off by default.
             log.notice(
-                "shape: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(after.state, privacy: .public) access \(client.supportsProperty(access), privacy: .public) length \(client.length(), privacy: .public) verdict \(verdict, privacy: .public)"
+                "shape: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(after.state, privacy: .public) word \(Self.trailingLetters(before), privacy: .public) last \(Self.lastClass(before), privacy: .public) access \(client.supportsProperty(access), privacy: .public) length \(client.length(), privacy: .public) verdict \(verdict, privacy: .public)"
             )
         }
         guard verdict == MNF_REPLACE else { return false }
@@ -164,6 +178,19 @@ final class InputController: IMKInputController {
             log.notice(
                 "shape after edit: delete \(edit.delete_utf16, privacy: .public) insert \(edit.insert_len, privacy: .public) caret \(nowHasCaret ? now.location : -1, privacy: .public) want \(wantCaret, privacy: .public) read \(back?.utf16.count ?? -1, privacy: .public) want \(edit.read_back_utf16, privacy: .public) unchanged \(back == before, privacy: .public) confirmed \(written, privacy: .public)"
             )
+        }
+        if shapes, written != 1, let before {
+            // How long the application takes to show an edit it applies late.
+            let expected = String(utf16CodeUnits: Array(before.utf16.dropLast(edit.delete_utf16)), count: before.utf16.count - edit.delete_utf16) + insert
+            let want = edit.read_back_utf16
+            for delay in [5, 20, 60, 200] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
+                    guard let self else { return }
+                    let at = client.selectedRange()
+                    let late = at.location == NSNotFound ? nil : self.textBefore(at.location, units: want, in: client)
+                    log.notice("late read after \(delay, privacy: .public) ms: as expected \(late == expected, privacy: .public)")
+                }
+            }
         }
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0

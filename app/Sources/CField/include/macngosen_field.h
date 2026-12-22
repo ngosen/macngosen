@@ -45,6 +45,8 @@ void mnf_free(MnfField *field);
 void mnf_activated(MnfField *field);
 void mnf_moved(MnfField *field);
 void mnf_password_seen(MnfField *field);
+// The row of the decision table that refused the last key, 0 for none.
+uint32_t mnf_refusal(const MnfField *field);
 int32_t mnf_key(MnfField *field, uint8_t key_kind, uint32_t key, const MnfReading *reading, MnfEdit *out);
 void mnf_edit_free(uint16_t *insert, size_t len);
 int32_t mnf_written(MnfField *field, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);

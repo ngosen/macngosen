@@ -75,6 +75,7 @@ pub struct Field {
     word: Word,
     banned: bool,
     pending: Option<Pending>,
+    refusal: Option<Refusal>,
 }
 
 impl Default for Field {
@@ -85,7 +86,7 @@ impl Default for Field {
 
 impl Field {
     pub fn new() -> Self {
-        Self { word: Word::new(), banned: false, pending: None }
+        Self { word: Word::new(), banned: false, pending: None, refusal: None }
     }
 
     /// The session was activated: the only thing that lifts a ban.
@@ -116,20 +117,19 @@ impl Field {
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
         self.pending = None;
-        let Some((text, caret)) = self.may_edit(reading) else {
-            self.word.reset();
-            return Outcome::Pass;
+        self.refusal = None;
+        let (text, caret) = match self.may_edit(reading) {
+            Ok(read) => read,
+            Err(refusal) => return self.refuse(refusal),
         };
         let Some(before) = trailing_word(text) else {
             // Longer than the engine holds.
-            self.word.reset();
-            return Outcome::Pass;
+            return self.refuse(Refusal::WordTooLong);
         };
         let lead = &text[..text.len() - before.len()];
         if lead.chars().next_back().is_some_and(is_combining) && !before.is_empty() {
             // A mark with no letter of the word under it.
-            self.word.reset();
-            return Outcome::Pass;
+            return self.refuse(Refusal::DetachedMark);
         }
         let (new, line_end) = match key {
             Key::Char(ch) if is_word_char(ch) || self.word.composes_with(ch) => {
@@ -204,6 +204,18 @@ impl Field {
         true
     }
 
+    /// Why the last key was not considered for an edit, `None` when the
+    /// field allowed one.
+    pub fn refusal(&self) -> Option<Refusal> {
+        self.refusal
+    }
+
+    fn refuse(&mut self, refusal: Refusal) -> Outcome {
+        self.refusal = Some(refusal);
+        self.word.reset();
+        Outcome::Pass
+    }
+
     fn ban(&mut self) {
         self.banned = true;
         self.word.reset();
@@ -211,29 +223,56 @@ impl Field {
 
     /// The decision table: the text before the caret and the caret position
     /// when every question has a clear answer that allows an edit.
-    fn may_edit<'a>(&mut self, r: &Reading<'a>) -> Option<(&'a str, u64)> {
+    fn may_edit<'a>(&mut self, r: &Reading<'a>) -> Result<(&'a str, u64), Refusal> {
         // Asked first: a password field usually holds Secure Input itself,
         // and must stay banned after "show password" lets go of it.
         if r.password == Answer::Yes {
             self.banned = true;
         }
-        if self.banned || r.secure_input != Answer::No || r.password != Answer::No {
-            return None;
+        if self.banned {
+            return Err(Refusal::Banned);
+        }
+        if r.secure_input != Answer::No {
+            return Err(Refusal::SecureInput);
+        }
+        if r.password != Answer::No {
+            return Err(Refusal::Password);
         }
         if r.document_access != Answer::Yes {
-            return None;
+            return Err(Refusal::NoDocumentAccess);
         }
-        let (caret, selected) = r.selection?;
-        let text = r.before?;
-        let after = r.after?;
-        if selected > 0 || after.is_some_and(joins_word) {
-            return None;
+        let (caret, selected) = r.selection.ok_or(Refusal::NoCaret)?;
+        let text = r.before.ok_or(Refusal::TextBeforeUnreadable)?;
+        let after = r.after.ok_or(Refusal::TextAfterUnreadable)?;
+        if selected > 0 {
+            return Err(Refusal::Selection);
+        }
+        if after.is_some_and(joins_word) {
+            return Err(Refusal::InsideWord);
         }
         if (text.encode_utf16().count() as u64) > caret {
-            return None;
+            return Err(Refusal::TextBeforeUnreadable);
         }
-        Some((text, caret))
+        Ok((text, caret))
     }
+}
+
+/// The row of the decision table that kept the last key from being
+/// considered for an edit. Says nothing about the key or the text.
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refusal {
+    Banned = 1,
+    SecureInput = 2,
+    Password = 3,
+    NoDocumentAccess = 4,
+    NoCaret = 5,
+    TextBeforeUnreadable = 6,
+    TextAfterUnreadable = 7,
+    Selection = 8,
+    InsideWord = 9,
+    WordTooLong = 10,
+    DetachedMark = 11,
 }
 
 fn is_combining(c: char) -> bool {

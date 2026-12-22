@@ -113,6 +113,16 @@ pub unsafe extern "C" fn mnf_moved(field: *mut Field) {
     }
 }
 
+/// The row of the decision table that refused the last key, 0 for none.
+/// Numbers are those of [`crate::Refusal`].
+///
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_refusal(field: *const Field) -> u32 {
+    unsafe { field.as_ref() }.and_then(Field::refusal).map_or(0, |r| r as u32)
+}
+
 /// # Safety
 /// As [`mnf_free`].
 #[unsafe(no_mangle)]

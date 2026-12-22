@@ -283,3 +283,21 @@ fn password_seen_between_keys_bans() {
     fake.keys(&mut field, " as");
     assert_eq!(fake.text, "as á");
 }
+
+#[test]
+fn refusal_names_the_row_that_stopped_the_key() {
+    let (mut field, mut fake) = (Field::new(), Fake::new("a"));
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), None);
+    fake.document_access = Answer::No;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::NoDocumentAccess));
+    fake.document_access = Answer::Yes;
+    fake.secure_input = Answer::Yes;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::SecureInput));
+    fake.after = None;
+    fake.secure_input = Answer::No;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::TextAfterUnreadable));
+}

@@ -22,6 +22,7 @@ final class InputController: IMKInputController {
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         mnf_activated(field)
+        lastRefusal = 0
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -73,6 +74,21 @@ final class InputController: IMKInputController {
         return type(key, in: client)
     }
 
+    private static let refusals = [
+        "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
+        "text after unreadable", "selection", "inside a word", "word too long", "detached mark",
+    ]
+    private var lastRefusal: UInt32 = 0
+
+    /// Logs the row of the decision table that stopped a key, once per change.
+    private func noteRefusal(in client: IMKTextInput) {
+        let refusal = mnf_refusal(field)
+        guard refusal != lastRefusal else { return }
+        lastRefusal = refusal
+        let name = Int(refusal) < Self.refusals.count ? Self.refusals[Int(refusal)] : "unknown"
+        log.notice("refusal: \(name, privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
+    }
+
     private enum TypedKey {
         case char(Unicode.Scalar)
         case enter
@@ -118,6 +134,7 @@ final class InputController: IMKInputController {
                 after: after.value)
             return mnf_key(field, kind, value, &reading, &edit)
         }
+        noteRefusal(in: client)
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
 

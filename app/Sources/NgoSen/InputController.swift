@@ -150,15 +150,18 @@ final class InputController: IMKInputController {
             }
             return false
         }
+        // Keys go to the application in front; only its terminals can be at
+        // a hidden prompt for them.
+        let app = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         if shapes {
             var counts = [UInt32](repeating: 0, count: 4)
-            let listed = mnf_tty_census(&counts)
+            let listed = mnf_tty_census(app, &counts)
             log.notice(
                 "terminals: listed \(listed, privacy: .public) other \(counts[0], privacy: .public) showing \(counts[1], privacy: .public) hiding \(counts[2], privacy: .public) unreadable \(counts[3], privacy: .public)"
             )
         }
         var out = MnfText()
-        let verdict = mnf_console_key(console, scalar.value, &out)
+        let verdict = mnf_console_key(console, scalar.value, app, &out)
         if shapes { log.notice("console key: verdict \(verdict, privacy: .public)") }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }

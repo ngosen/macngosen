@@ -5,7 +5,7 @@ use crate::console::{Console, Sent};
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -265,15 +265,15 @@ pub unsafe extern "C" fn mnf_console_free(console: *mut Console) {
     }
 }
 
-/// Writes how many terminal devices gave each answer (not ours, shows,
-/// hides, unreadable) into four counters. Returns 0 when the devices cannot
-/// be listed.
+/// Writes how many of the terminals held by application `app` gave each
+/// answer (not ours, shows, hides, unreadable) into four counters. Returns 0
+/// when they cannot be listed.
 ///
 /// # Safety
 /// `out` is null or points to four writable `u32`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_tty_census(out: *mut u32) -> u8 {
-    catch_unwind(|| match (tty::census(), out.is_null()) {
+pub unsafe extern "C" fn mnf_tty_census(app: i32, out: *mut u32) -> u8 {
+    catch_unwind(|| match (tty::census(app), out.is_null()) {
         (Some(counts), false) => {
             unsafe { std::ptr::copy_nonoverlapping(counts.as_ptr(), out, 4) };
             1
@@ -308,20 +308,21 @@ pub unsafe extern "C" fn mnf_console_erased(console: *mut Console) {
 }
 
 /// One key that types `key`. [`REPLACE`]: swallow the key and hand `out` to
-/// the terminal. The terminal devices are asked here whether one hides input.
+/// the terminal. The terminals held by process `app` are asked here whether
+/// one hides input.
 ///
 /// # Safety
 /// As [`mnf_console_free`]. `out` points to an `MnfText`, written only when
 /// [`REPLACE`] is returned.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i32, out: *mut MnfText) -> i32 {
     let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
     if out.is_null() {
         return ERROR;
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.key(ch, tty::any_hides_input) {
+        match console.key(ch, || tty::app_hides_input(app)) {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();

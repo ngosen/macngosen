@@ -1,0 +1,37 @@
+#!/bin/bash
+# The one check to run before merging: builds the app and verifies the bundle.
+#
+#   tools/check.sh
+#
+# Each bundle check guards a way macOS is reported to refuse an input method
+# without saying why.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+tools/build.sh
+app=build/NgoSenDev.app
+plist=$app/Contents/Info.plist
+fails=0
+check() { # name, command...
+    local name=$1
+    shift
+    if "$@" > /dev/null 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; fails=$((fails + 1)); fi
+}
+value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+
+id=$(value CFBundleIdentifier)
+class=$(value InputMethodServerControllerClass)
+
+check "Info.plist parses" plutil -lint "$plist"
+check "bundle id has an inputmethod segment" grep -q '\.inputmethod\.' <<< "$id"
+check "connection name is <bundle id>_Connection" test "$(value InputMethodConnectionName)" = "${id}_Connection"
+check "input source id is the bundle id" test "$(value TISInputSourceID)" = "$id"
+# The class list is what the Objective-C runtime looks names up in.
+has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^[0-9a-f]+ 0x[0-9a-f]+ _OBJC_CLASS_\\\$_$1\$"; }
+check "controller class is in the binary's class list" has_class "$class"
+check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(value CFBundleExecutable)"
+check "signature verifies" codesign --verify --strict "$app"
+check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
+
+echo "$((8 - fails))/8 checks passed"
+[ "$fails" -eq 0 ]

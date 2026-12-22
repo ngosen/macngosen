@@ -1,0 +1,41 @@
+import Cocoa
+import InputMethodKit
+
+guard let bundleID = Bundle.main.bundleIdentifier,
+    let connection = Bundle.main.infoDictionary?["InputMethodConnectionName"] as? String
+else {
+    FileHandle.standardError.write(Data("NgoSen: not running from its application bundle\n".utf8))
+    exit(2)
+}
+
+// The commands exist for the install scripts and the registration probe.
+// Without one, the process serves input sessions.
+switch CommandLine.arguments.dropFirst().first {
+case "--status":
+    printStatus(bundleID: bundleID)
+    exit(0)
+case "--register":
+    let status = register(bundle: Bundle.main)
+    print("register: \(status)")
+    printStatus(bundleID: bundleID)
+    exit(status == noErr ? 0 : 1)
+case "--enable":
+    let results = setEnabled(true, bundleID: bundleID)
+    print("enable: \(results)")
+    printStatus(bundleID: bundleID)
+    exit(!results.isEmpty && results.allSatisfy { $0 == noErr } ? 0 : 1)
+case "--disable":
+    let results = setEnabled(false, bundleID: bundleID)
+    print("disable: \(results)")
+    printStatus(bundleID: bundleID)
+    exit(results.allSatisfy { $0 == noErr } ? 0 : 1)
+case .some(let other):
+    FileHandle.standardError.write(Data("NgoSen: unknown command \(other)\n".utf8))
+    exit(2)
+case .none:
+    break
+}
+
+// Kept alive for the life of the process: it owns the connection applications talk to.
+let server = IMKServer(name: connection, bundleIdentifier: bundleID)
+NSApplication.shared.run()

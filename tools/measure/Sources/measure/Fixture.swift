@@ -40,7 +40,26 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         try? "\(getpid())".write(to: folder.appendingPathComponent("ready"), atomically: true, encoding: .utf8)
     }
 
+    /// What an application does for "show password": the password field is
+    /// replaced by an ordinary one holding the same text.
+    func showPassword() {
+        guard let old = fields["secure"], old is NSSecureTextField else { return }
+        let shown = NSTextField(frame: old.frame)
+        shown.stringValue = old.stringValue
+        swap(old, for: shown)
+        window.makeFirstResponder(shown)
+        shown.currentEditor()?.selectedRange = NSRange(location: shown.stringValue.utf16.count, length: 0)
+    }
+
+    func swap(_ old: NSTextField, for new: NSTextField) {
+        new.isAutomaticTextCompletionEnabled = false
+        old.removeFromSuperview()
+        window.contentView?.addSubview(new)
+        fields["secure"] = new
+    }
+
     func reset() {
+        if let shown = fields["secure"], !(shown is NSSecureTextField) { swap(shown, for: NSSecureTextField(frame: shown.frame)) }
         fields["plain"]?.stringValue = ""
         fields["secure"]?.stringValue = ""
         readOnly.string = "chi doc"
@@ -59,9 +78,13 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         if let text = try? String(contentsOf: command, encoding: .utf8) {
             try? FileManager.default.removeItem(at: command)
             // "reset <field>": empty the fields and put the caret in one.
+            // "show": turn the password field into an ordinary one.
             let words = text.split(separator: " ").map(String.init)
             if words.first == "reset" { reset() }
-            if let name = words.last { window.makeFirstResponder(name == "readonly" ? readOnly : fields[name]) }
+            if words.first == "show" { showPassword() }
+            if let name = words.last, name == "readonly" || fields[name] != nil {
+                window.makeFirstResponder(name == "readonly" ? readOnly : fields[name])
+            }
         }
         let state: [String: Any] = [
             "at": Date().timeIntervalSince1970, "key": window.isKeyWindow && NSApp.isActive, "focus": focused(),

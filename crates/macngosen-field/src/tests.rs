@@ -8,6 +8,8 @@ enum Takes {
     Nothing,
     /// Ignores the range and inserts at the caret.
     InsertOnly,
+    /// Makes the edit, but shows it only after the read-back.
+    Late,
 }
 
 struct Fake {
@@ -18,6 +20,12 @@ struct Fake {
     document_access: Answer,
     after: Option<Option<char>>,
     selected: u64,
+    distrusted: bool,
+    /// Text a late application has yet to show.
+    coming: Option<String>,
+    /// The next key arrives before the application shows a late edit and
+    /// before the shell's timer.
+    fast_keys: bool,
 }
 
 impl Fake {
@@ -30,7 +38,19 @@ impl Fake {
             document_access: Answer::Yes,
             after: Some(None),
             selected: 0,
+            distrusted: false,
+            coming: None,
+            fast_keys: false,
         }
+    }
+
+    /// The application shows a late edit, then the shell's timer reads back.
+    fn time_passes(&mut self, field: &mut Field, read_back: usize) {
+        if let Some(text) = self.coming.take() {
+            self.text = text;
+        }
+        let back = self.last_utf16(read_back);
+        field.settle(Some(&back), Some(self.caret()));
     }
 
     fn caret(&self) -> u64 {
@@ -52,6 +72,7 @@ impl Fake {
             selection: Some((self.caret(), self.selected)),
             before: Some(&before),
             after: self.after,
+            distrusted: self.distrusted,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -69,9 +90,18 @@ impl Fake {
                     }
                     Takes::Nothing => {}
                     Takes::InsertOnly => self.text.push_str(&edit.insert),
+                    Takes::Late => {
+                        let all: Vec<u16> = self.text.encode_utf16().collect();
+                        let mut new = String::from_utf16(&all[..all.len() - edit.delete_utf16]).unwrap();
+                        new.push_str(&edit.insert);
+                        self.coming = Some(new);
+                    }
                 }
                 let back = self.last_utf16(edit.read_back_utf16);
-                field.written(Some(&back), Some(self.caret()));
+                let written = field.written(Some(&back), Some(self.caret()));
+                if written == Written::Late && !self.fast_keys {
+                    self.time_passes(field, edit.read_back_utf16);
+                }
                 if edit.pass_key {
                     self.text.push(typed);
                 }
@@ -208,6 +238,7 @@ fn unreadable_field_passes_keys() {
         selection: Some((1, 0)),
         before: Some("a"),
         after: Some(None),
+        distrusted: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -254,7 +285,7 @@ fn enter_brings_an_english_word_back_and_still_reaches_the_application() {
 #[test]
 fn written_without_an_edit_pending_bans() {
     let mut field = Field::new();
-    assert!(!field.written(Some("a"), Some(1)));
+    assert_eq!(field.written(Some("a"), Some(1)), Written::Unconfirmed);
     assert!(field.banned());
 }
 
@@ -282,4 +313,100 @@ fn password_seen_between_keys_bans() {
     field.activated();
     fake.keys(&mut field, " as");
     assert_eq!(fake.text, "as á");
+}
+
+#[test]
+fn refusal_names_the_row_that_stopped_the_key() {
+    let (mut field, mut fake) = (Field::new(), Fake::new("a"));
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), None);
+    fake.document_access = Answer::No;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::NoDocumentAccess));
+    fake.document_access = Answer::Yes;
+    fake.secure_input = Answer::Yes;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::SecureInput));
+    fake.after = None;
+    fake.secure_input = Answer::No;
+    fake.key(&mut field, Key::Char('s'));
+    assert_eq!(field.refusal(), Some(Refusal::TextAfterUnreadable));
+}
+
+#[test]
+fn late_application_is_confirmed_by_the_timer() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.keys(&mut field, "vieejt as");
+    assert_eq!(fake.text, "việt á");
+    assert!(!field.banned());
+}
+
+#[test]
+fn late_application_is_confirmed_by_the_next_key() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    // Shown by the time the next key comes, with no timer in between.
+    fake.text = fake.coming.take().unwrap();
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.coming.take().as_deref(), Some("á á"));
+    assert!(!field.banned());
+}
+
+#[test]
+fn key_before_a_late_edit_shows_is_passed_and_nothing_is_typed_twice() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "a");
+    assert_eq!(fake.key(&mut field, Key::Char('s')), Outcome::Pass);
+    assert_eq!(field.refusal(), Some(Refusal::EditPending));
+    assert!(!field.banned());
+}
+
+#[test]
+fn edit_that_never_shows_bans_when_the_timer_reads_back() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Nothing;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    assert!(!field.banned());
+    fake.time_passes(&mut field, 1);
+    assert!(field.banned());
+    assert_eq!(fake.text, "a");
+}
+
+#[test]
+fn timer_after_the_edit_was_confirmed_changes_nothing() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.keys(&mut field, "as");
+    field.settle(Some("something else"), Some(9));
+    assert!(!field.banned());
+}
+
+#[test]
+fn distrusted_application_gets_no_edit() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.distrusted = true;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert_eq!(field.refusal(), Some(Refusal::Distrusted));
+    assert!(!field.banned());
+}
+
+#[test]
+fn backspace_before_the_timer_does_not_ban_a_late_edit() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    fake.text = fake.coming.take().unwrap();
+    // Backspace is typed by the application, then the timer reads back.
+    fake.text.pop();
+    field.erased();
+    fake.time_passes(&mut field, 1);
+    assert!(!field.banned());
 }

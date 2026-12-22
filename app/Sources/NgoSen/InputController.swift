@@ -22,6 +22,8 @@ final class InputController: IMKInputController {
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         mnf_activated(field)
+        lastRefusal = 0
+        shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -67,10 +69,47 @@ final class InputController: IMKInputController {
         guard let key = typedKey(event) else {
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
-            if event.keyCode != backspace { mnf_moved(field) }
+            if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
             return false
         }
         return type(key, in: client)
+    }
+
+    // Applications whose answers do not describe the text at the caret.
+    // iTerm2 returns the same text whatever is typed (measured 2026-12-22).
+    private static let distrusted: Set<String> = ["com.googlecode.iterm2"]
+
+    private static let refusals = [
+        "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
+        "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
+        "distrusted application",
+    ]
+    private var lastRefusal: UInt32 = 0
+
+    /// `defaults write <bundle id> DebugShapes -bool true`, read when a session is activated.
+    private var shapes = false
+
+    /// Logs the row of the decision table that stopped a key, once per change.
+    private func noteRefusal(in client: IMKTextInput) {
+        let refusal = mnf_refusal(field)
+        guard refusal != lastRefusal else { return }
+        lastRefusal = refusal
+        let name = Int(refusal) < Self.refusals.count ? Self.refusals[Int(refusal)] : "unknown"
+        log.notice("refusal: \(name, privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
+    }
+
+    private static func trailingLetters(_ text: String?) -> Int {
+        guard let text else { return -1 }
+        return text.unicodeScalars.reversed().prefix { CharacterSet.letters.contains($0) }.count
+    }
+
+    /// What kind of character ends the text, never the character itself.
+    private static func lastClass(_ text: String?) -> String {
+        guard let last = text?.unicodeScalars.last else { return "none" }
+        if CharacterSet.letters.contains(last) { return "letter" }
+        if CharacterSet.newlines.contains(last) { return "newline" }
+        if CharacterSet.whitespaces.contains(last) { return "space" }
+        return "other"
     }
 
     private enum TypedKey {
@@ -115,8 +154,16 @@ final class InputController: IMKInputController {
                 before: units,
                 before_len: count,
                 after_state: after.state,
-                after: after.value)
+                after: after.value,
+                distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
+        }
+        noteRefusal(in: client)
+        if shapes {
+            // Counts and yes/no answers only, behind a switch that is off by default.
+            log.notice(
+                "shape: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(after.state, privacy: .public) word \(Self.trailingLetters(before), privacy: .public) last \(Self.lastClass(before), privacy: .public) access \(client.supportsProperty(access), privacy: .public) length \(client.length(), privacy: .public) verdict \(verdict, privacy: .public)"
+            )
         }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
@@ -131,7 +178,40 @@ final class InputController: IMKInputController {
         let written = withUnits(back) { units, count in
             mnf_written(field, units, count, nowHasCaret ? 1 : 0, UInt64(nowHasCaret ? now.location : 0))
         }
-        if written != 1 { log.notice("edit not confirmed, session banned") }
+        if written == 0 { log.notice("edit not confirmed, session banned") }
+        if written == 2 {
+            // The text is as it was: some applications show an edit a moment later.
+            let want = edit.read_back_utf16
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(MNF_SETTLE_MS))) { [weak self] in
+                guard let self else { return }
+                let at = client.selectedRange()
+                let has = at.location != NSNotFound
+                let late = has ? self.textBefore(at.location, units: want, in: client) : nil
+                let shown = self.withUnits(late) { units, count in
+                    mnf_settle(self.field, units, count, has ? 1 : 0, UInt64(has ? at.location : 0))
+                }
+                if shown != 1 { log.notice("late edit never showed, session banned") }
+            }
+        }
+        if shapes {
+            let wantCaret = caret - edit.delete_utf16 + edit.insert_len
+            log.notice(
+                "shape after edit: delete \(edit.delete_utf16, privacy: .public) insert \(edit.insert_len, privacy: .public) caret \(nowHasCaret ? now.location : -1, privacy: .public) want \(wantCaret, privacy: .public) read \(back?.utf16.count ?? -1, privacy: .public) want \(edit.read_back_utf16, privacy: .public) unchanged \(back == before, privacy: .public) confirmed \(written, privacy: .public)"
+            )
+        }
+        if shapes, written == 2, let before {
+            // How long the application takes to show an edit it applies late.
+            let expected = String(utf16CodeUnits: Array(before.utf16.dropLast(edit.delete_utf16)), count: before.utf16.count - edit.delete_utf16) + insert
+            let want = edit.read_back_utf16
+            for delay in [5, 20, 60, 200] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
+                    guard let self else { return }
+                    let at = client.selectedRange()
+                    let late = at.location == NSNotFound ? nil : self.textBefore(at.location, units: want, in: client)
+                    log.notice("late read after \(delay, privacy: .public) ms: as expected \(late == expected, privacy: .public)")
+                }
+            }
+        }
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0
     }

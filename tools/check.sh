@@ -27,8 +27,9 @@ check "Info.plist parses" plutil -lint "$plist"
 check "bundle id has an inputmethod segment" grep -q '\.inputmethod\.' <<< "$id"
 check "connection name is <bundle id>_Connection" test "$(value InputMethodConnectionName)" = "${id}_Connection"
 check "input source id is the bundle id" test "$(value TISInputSourceID)" = "$id"
-# The class list is what the Objective-C runtime looks names up in.
-has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^[0-9a-f]+ 0x[0-9a-f]+ _OBJC_CLASS_\\\$_$1\$"; }
+# The name in the class data is what the Objective-C runtime looks up; the
+# symbol next to the class list entry is not always printed.
+has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^ +name +0x[0-9a-f]+ $1\$"; }
 check "controller class is in the binary's class list" has_class "$class"
 check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(value CFBundleExecutable)"
 check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(value tsInputMethodIconFileKey)"

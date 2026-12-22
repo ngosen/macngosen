@@ -28,6 +28,9 @@ final class InputController: IMKInputController {
         mnf_console_forget(console)
         lastRefusal = 0
         shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
+        #if FAULTS
+            fault = UserDefaults.standard.string(forKey: "Fault") ?? ""
+        #endif
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -44,7 +47,23 @@ final class InputController: IMKInputController {
         passwordWatch = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.notePassword() }
     }
 
+    #if FAULTS
+        // Deliberate defects, one at a time, for proving that the measuring
+        // tool sees each. Never compiled into an ordinary build.
+        private var fault = ""
+        private var passed = 0
+
+        private func faulted(_ name: String) -> Bool {
+            guard fault == name else { return false }
+            log.notice("fault executed: \(name, privacy: .public)")
+            return true
+        }
+    #endif
+
     private func notePassword() {
+        #if FAULTS
+            if fault == "no-password" { return }
+        #endif
         if passwordSignal() == 1 {
             mnf_password_seen(field)
         }
@@ -73,6 +92,11 @@ final class InputController: IMKInputController {
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
         }
+        #if FAULTS
+            if (client.bundleIdentifier() ?? "").hasPrefix("dev.warp."), faulted("warp-erase") {
+                return typeInConsole(event, client: client)
+            }
+        #endif
         guard let key = typedKey(event) else {
             if shapes {
                 // Which modifiers and how many characters, never which key.
@@ -196,6 +220,13 @@ final class InputController: IMKInputController {
         let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
 
+        #if FAULTS
+            // The session ban lifts as soon as Secure Input is off again.
+            if mnf_refusal(field) == 1, !IsSecureEventInputEnabled(), faulted("ban-lifts") { mnf_activated(field) }
+            let blind = IsSecureEventInputEnabled() && faulted("no-password")
+        #else
+            let blind = false
+        #endif
         var edit = MnfEdit()
         let (kind, value): (UInt8, UInt32) =
             switch key {
@@ -204,8 +235,8 @@ final class InputController: IMKInputController {
             }
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
-                secure_input: IsSecureEventInputEnabled() ? 1 : 0,
-                password: passwordSignal(),
+                secure_input: IsSecureEventInputEnabled() && !blind ? 1 : 0,
+                password: blind ? 0 : passwordSignal(),
                 document_access: client.supportsProperty(access) ? 1 : 0,
                 has_selection: hasCaret ? 1 : 0,
                 caret: UInt64(caret),
@@ -224,6 +255,13 @@ final class InputController: IMKInputController {
                 "shape: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(after.state, privacy: .public) word \(Self.trailingLetters(before), privacy: .public) last \(Self.lastClass(before), privacy: .public) access \(client.supportsProperty(access), privacy: .public) length \(client.length(), privacy: .public) verdict \(verdict, privacy: .public)"
             )
         }
+        #if FAULTS
+            if verdict != MNF_REPLACE, case .char = key {
+                passed += 1
+                // Every fourth key that should pass is swallowed.
+                if passed % 4 == 0, faulted("swallow-key") { return true }
+            }
+        #endif
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
 
@@ -271,6 +309,10 @@ final class InputController: IMKInputController {
                 }
             }
         }
+        #if FAULTS
+            // The key is typed again after the edit.
+            if faulted("double-key") { return false }
+        #endif
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0
     }

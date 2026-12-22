@@ -35,6 +35,8 @@ check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(val
 check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(value tsInputMethodIconFileKey)"
 # A second definition of a name the core also exports would be picked silently.
 check "binary defines each mnf_ function once" test "$(nm "$app/Contents/MacOS/NgoSen" | grep -c ' T _mnf_key$')" = 1
+no_faults() { ! grep -q 'fault executed' "$app/Contents/MacOS/NgoSen"; }
+check "no deliberate defect is compiled in" no_faults
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 

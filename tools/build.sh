@@ -2,6 +2,7 @@
 # Builds build/NgoSenDev.app for Apple silicon and signs it ad hoc.
 #
 #   tools/build.sh
+#   FAULTS=1 tools/build.sh
 #
 # An ad-hoc signature is enough to run locally. Release signing is not done here.
 set -euo pipefail
@@ -10,8 +11,12 @@ cd "$(dirname "$0")/.."
 app=build/NgoSenDev.app
 cargo build --release -p macngosen-field --target aarch64-apple-darwin
 lib=$PWD/target/aarch64-apple-darwin/release
-swift build --package-path app -c release --arch arm64 -Xlinker -L"$lib"
-bin=$(swift build --package-path app -c release --arch arm64 -Xlinker -L"$lib" --show-bin-path)/NgoSen
+# FAULTS=1 compiles in the deliberate defects that prove the measuring tool
+# sees them. Such a build is for a control run only and is never released.
+flags=(-Xlinker -L"$lib")
+[ "${FAULTS:-}" = 1 ] && flags+=(-Xswiftc -DFAULTS)
+swift build --package-path app -c release --arch arm64 "${flags[@]}"
+bin=$(swift build --package-path app -c release --arch arm64 "${flags[@]}" --show-bin-path)/NgoSen
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

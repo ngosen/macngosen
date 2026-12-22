@@ -25,6 +25,15 @@ final class InputController: IMKInputController {
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         mnf_activated(field)
+        // A native password field ends the session; shown as text, the
+        // password is in the field of a new one.
+        // Not in a terminal: its prompts come and go on one line, and the
+        // line after a prompt is an ordinary command line.
+        let client = (sender as? IMKTextInput)?.bundleIdentifier() ?? ""
+        if !Self.terminals.contains(client), PasswordWatch.shared.tainted() {
+            mnf_password_seen(field)
+            log.notice("session starts banned: password prompt seen in this application")
+        }
         mnf_console_forget(console)
         lastRefusal = 0
         shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
@@ -67,17 +76,6 @@ final class InputController: IMKInputController {
         if passwordSignal() == 1 {
             mnf_password_seen(field)
         }
-    }
-
-    /// 1 when the application in front holds Secure Input, 0 when nobody or
-    /// another process does, 2 when the holder cannot be told.
-    private func passwordSignal() -> UInt8 {
-        guard IsSecureEventInputEnabled() else { return 0 }
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
-            let holder = session["kCGSSessionSecureInputPID"] as? Int,
-            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        else { return 2 }
-        return holder == Int(front) ? 1 : 0
     }
 
     override func deactivateServer(_ sender: Any!) {
@@ -154,6 +152,9 @@ final class InputController: IMKInputController {
     // ignores the range of an edit. Warp is not here: it drops the erase
     // characters, so a rewrite would leave both spellings on the line.
     private static let consoles: Set<String> = ["com.googlecode.iterm2"]
+
+    // Applications that are terminals, whichever way they are typed into.
+    private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
     private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
@@ -344,5 +345,41 @@ final class InputController: IMKInputController {
         guard let text else { return body(nil, 0) }
         let units = Array(text.utf16)
         return units.withUnsafeBufferPointer { body($0.baseAddress ?? UnsafePointer(bitPattern: 1), units.count) }
+    }
+}
+
+    /// 1 when the application in front holds Secure Input, 0 when nobody or
+    /// another process does, 2 when the holder cannot be told.
+func passwordSignal() -> UInt8 {
+        guard IsSecureEventInputEnabled() else { return 0 }
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+            let holder = session["kCGSSessionSecureInputPID"] as? Int,
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        else { return 2 }
+        return holder == Int(front) ? 1 : 0
+    }
+
+/// Watches for password prompts whether or not a session is active.
+final class PasswordWatch {
+    static let shared = PasswordWatch()
+    private let memory = mnf_memory_new()
+    private var timer: Timer?
+
+    func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
+    }
+
+    /// The application in front, after one more look at it.
+    @discardableResult
+    func look() -> pid_t {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        mnf_memory_sample(memory, front, passwordSignal())
+        return front
+    }
+
+    /// Whether the application in front showed a password prompt and has
+    /// not been left since.
+    func tainted() -> Bool {
+        mnf_memory_tainted(memory, look()) == 1
     }
 }

@@ -2,10 +2,11 @@
 //! macOS counts in. Every call for one field comes from one thread.
 
 use crate::console::{Console, Sent};
+use crate::memory::PasswordMemory;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -332,6 +333,54 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
             }
         }
     })
+}
+
+/// A memory of password prompts for the whole process. Free with
+/// [`mnf_memory_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_memory_new() -> *mut PasswordMemory {
+    catch_unwind(|| Box::into_raw(Box::new(PasswordMemory::new()))).unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `memory` is null or came from [`mnf_memory_new`] and is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_memory_free(memory: *mut PasswordMemory) {
+    if !memory.is_null() {
+        drop(unsafe { Box::from_raw(memory) });
+    }
+}
+
+/// One look at the machine: the application in front and whether it holds
+/// Secure Input (0 no, 1 yes, anything else: cannot be told).
+///
+/// # Safety
+/// As [`mnf_memory_free`], and no other call uses `memory` at the same time.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_memory_sample(memory: *mut PasswordMemory, front: i32, holds: u8) {
+    if let Some(memory) = unsafe { memory.as_mut() } {
+        guard(|| {
+            memory.sample(front, match holds {
+                0 => Answer::No,
+                1 => Answer::Yes,
+                _ => Answer::Unknown,
+            });
+            0
+        });
+    }
+}
+
+/// 1 when a session starting in application `app` must start banned. A null
+/// memory answers 1.
+///
+/// # Safety
+/// As [`mnf_memory_sample`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_memory_tainted(memory: *const PasswordMemory, app: i32) -> u8 {
+    match unsafe { memory.as_ref() } {
+        Some(memory) => catch_unwind(AssertUnwindSafe(|| memory.tainted(app) as u8)).unwrap_or(1),
+        None => 1,
+    }
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 4
+#define MNF_ABI_VERSION 5
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -78,5 +78,15 @@ uint8_t mnf_tty_census(int32_t app, uint32_t *out);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+
+// A memory of password prompts for the whole process: a native password
+// field ends the session, and a ban kept in the session would end with it.
+typedef struct MnfMemory MnfMemory;
+MnfMemory *mnf_memory_new(void);
+void mnf_memory_free(MnfMemory *memory);
+// `holds`: whether application `front` holds Secure Input (0 no, 1 yes, 2 cannot be told).
+void mnf_memory_sample(MnfMemory *memory, int32_t front, uint8_t holds);
+// 1 when a session starting in application `app` must start banned.
+uint8_t mnf_memory_tainted(const MnfMemory *memory, int32_t app);
 
 #endif

@@ -13,9 +13,11 @@ tools/build.sh
 app=build/NgoSenDev.app
 plist=$app/Contents/Info.plist
 fails=0
+total=0
 check() { # name, command...
     local name=$1
     shift
+    total=$((total + 1))
     if "$@" > /dev/null 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; fails=$((fails + 1)); fi
 }
 value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
@@ -40,5 +42,5 @@ check "no deliberate defect is compiled in" no_faults
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 
-echo "$((10 - fails))/10 checks passed"
+echo "$((total - fails))/$total checks passed"
 [ "$fails" -eq 0 ]

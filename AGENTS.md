@@ -23,8 +23,10 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
 - `tools/measure` types through the installed input method into a window it opens itself and
   compares real values: `swift build -c release --package-path tools/measure`, then
   `tools/measure/.build/release/measure` with `terminal <bundle id>`, `field` (a fixture window with
-  an ordinary, a password and a read-only field) or `web <bundle id>` (a page served to a browser
-  on this machine), and a mode: `marks`, `passive` or `abc`. It takes over the keyboard while it
+  an ordinary, a password and a read-only field), `web <bundle id>` (a page served to a browser
+  on this machine) or `document <bundle id>` (a file of its own opened in a real application), and
+  a mode: `marks`, `passive` or `abc`. `tools/measure/controls/` holds the fault controls and the
+  repeated matrix. It takes over the keyboard while it
   runs, needs Accessibility permission for the program it runs in, and refuses to start while
   another typing tool such as OpenKey is running. It is not part of `tools/check.sh`. Exit 0: all
   cases as expected; 1: a case differs; 3: stopped, nothing can be concluded.

@@ -122,7 +122,7 @@ final class InputController: IMKInputController {
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
         "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
-        "distrusted application",
+        "distrusted application", "hidden input",
     ]
     private var lastRefusal: UInt32 = 0
 
@@ -233,6 +233,11 @@ final class InputController: IMKInputController {
         #else
             let blind = false
         #endif
+        // A terminal read in place is asked about hidden prompts as well:
+        // a local prompt turns echo off before any other signal shows.
+        let terminal = Self.terminals.contains(client.bundleIdentifier() ?? "")
+        let hidden: UInt8 =
+            terminal ? mnf_app_hides_input(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0) : 0
         var edit = MnfEdit()
         let (kind, value): (UInt8, UInt32) =
             switch key {
@@ -251,7 +256,9 @@ final class InputController: IMKInputController {
                 before_len: count,
                 after_state: after.state,
                 after: after.value,
-                distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
+                distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                terminal: terminal ? 1 : 0,
+                hidden_input: hidden)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)

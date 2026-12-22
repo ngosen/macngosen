@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 5
+#define MNF_ABI_VERSION 6
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -33,6 +33,12 @@ typedef struct {
     uint32_t after;
     // Not 0 when the application is known to describe its text wrongly.
     uint8_t distrusted;
+    // Not 0 when the application is a terminal: a password ban ends there
+    // with the prompt.
+    uint8_t terminal;
+    // Whether a terminal of the application hides typed input: 0 no, 1 yes,
+    // 2 unknown. 0 outside terminals.
+    uint8_t hidden_input;
 } MnfReading;
 
 typedef struct {
@@ -75,6 +81,8 @@ void mnf_console_forget(MnfConsole *console);
 // answer (not ours, shows, hides, unreadable). `out` holds four counters.
 // Returns 0 when unavailable.
 uint8_t mnf_tty_census(int32_t app, uint32_t *out);
+// Whether a terminal held by process `app` hides typed input: 0 no, 1 yes, 2 unknown.
+uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);

@@ -40,6 +40,12 @@ pub struct Reading<'a> {
     pub after: Option<Option<char>>,
     /// The application is known to describe its text wrongly.
     pub distrusted: bool,
+    /// The application is a terminal: a password prompt there ends, and the
+    /// line after it is an ordinary one.
+    pub terminal: bool,
+    /// A terminal of the application hides what is typed. `No` outside
+    /// terminals.
+    pub hidden_input: Answer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,7 +101,10 @@ struct Pending {
 /// One input session: the word being typed and whether rewriting is banned.
 pub struct Field {
     word: Word,
-    banned: bool,
+    /// A password field was seen. Lifts in a terminal when the prompt ends.
+    password_ban: bool,
+    /// An edit could not be confirmed. Lifts only with a new session.
+    edit_ban: bool,
     pending: Option<Pending>,
     refusal: Option<Refusal>,
 }
@@ -108,12 +117,13 @@ impl Default for Field {
 
 impl Field {
     pub fn new() -> Self {
-        Self { word: Word::new(), banned: false, pending: None, refusal: None }
+        Self { word: Word::new(), password_ban: false, edit_ban: false, pending: None, refusal: None }
     }
 
     /// The session was activated: the only thing that lifts a ban.
     pub fn activated(&mut self) {
-        self.banned = false;
+        self.password_ban = false;
+        self.edit_ban = false;
         self.pending = None;
         self.word.reset();
     }
@@ -128,7 +138,8 @@ impl Field {
     /// password field while keys do not reach the input method at all.
     pub fn password_seen(&mut self) {
         self.pending = None;
-        self.ban();
+        self.password_ban = true;
+        self.word.reset();
     }
 
     /// The application erased a character (Backspace). The next read shows
@@ -139,7 +150,7 @@ impl Field {
     }
 
     pub fn banned(&self) -> bool {
-        self.banned
+        self.password_ban || self.edit_ban
     }
 
     /// Decides what one key does. Asked afresh for every key: only a ban is
@@ -289,7 +300,7 @@ impl Field {
     }
 
     fn ban(&mut self) {
-        self.banned = true;
+        self.edit_ban = true;
         self.word.reset();
     }
 
@@ -299,9 +310,14 @@ impl Field {
         // Asked first: a password field usually holds Secure Input itself,
         // and must stay banned after "show password" lets go of it.
         if r.password == Answer::Yes {
-            self.banned = true;
+            self.password_ban = true;
+        } else if r.terminal && r.password == Answer::No && r.secure_input == Answer::No {
+            // A prompt in a terminal is over once nothing signals it: the
+            // line after it is not a password. An ordinary field stays
+            // banned, because "show password" looks the same from here.
+            self.password_ban = false;
         }
-        if self.banned {
+        if self.banned() {
             return Err(Refusal::Banned);
         }
         if r.distrusted {
@@ -312,6 +328,9 @@ impl Field {
         }
         if r.password != Answer::No {
             return Err(Refusal::Password);
+        }
+        if r.hidden_input != Answer::No {
+            return Err(Refusal::HiddenInput);
         }
         if r.document_access != Answer::Yes {
             return Err(Refusal::NoDocumentAccess);
@@ -350,6 +369,7 @@ pub enum Refusal {
     DetachedMark = 11,
     EditPending = 12,
     Distrusted = 13,
+    HiddenInput = 14,
 }
 
 fn is_combining(c: char) -> bool {

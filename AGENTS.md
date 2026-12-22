@@ -9,7 +9,9 @@ passes keys through everywhere else. Telex only, no settings. iTerm2 gives nothi
 and a rewrite is erase characters followed by the new tail. Warp takes neither path and types
 without marks. The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
-activates a new session; terminals are exempt. It has not been measured in browsers. The plan is in the notes repository
+activates a new session. In a terminal the password ban ends with the prompt, and a terminal
+read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
+or asked by a remote machine is not recognised: the password is rewritten there. It has not been measured in browsers. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.
 

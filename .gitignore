@@ -1,0 +1,14 @@
+.DS_Store
+target/
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Signing material never enters the repository.
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile

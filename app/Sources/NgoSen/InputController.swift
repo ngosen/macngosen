@@ -1,13 +1,26 @@
+import CField
+import Carbon
 import InputMethodKit
 import os
 
 // Events only: an input method sees passwords, so no key or text is ever logged.
 private let log = Logger(subsystem: "io.github.ngosen.inputmethod", category: "session")
 
+private let returnKeys: Set<UInt16> = [36, 76]
+private let backspace: UInt16 = 51
+
 @objc(NgoSenInputController)
 final class InputController: IMKInputController {
+    // One per input session: the word being typed and whether edits are banned.
+    private let field = mnf_new()
+
+    deinit { mnf_free(field) }
+
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
+        mnf_activated(field)
+        // Keys must arrive as Latin letters whatever layout was in use.
+        (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
     }
 
@@ -16,6 +29,107 @@ final class InputController: IMKInputController {
         super.deactivateServer(sender)
     }
 
-    // Every key goes back to the application untouched.
-    override func handle(_ event: NSEvent!, client sender: Any!) -> Bool { false }
+    override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
+        guard let key = typedKey(event) else {
+            // Backspace shortens the word, which the next read shows. Any
+            // other key may move the caret.
+            if event.keyCode != backspace { mnf_moved(field) }
+            return false
+        }
+        return type(key, in: client)
+    }
+
+    private enum TypedKey {
+        case char(Unicode.Scalar)
+        case enter
+    }
+
+    /// The key as the engine sees it, nil for shortcuts and keys that type nothing.
+    private func typedKey(_ event: NSEvent) -> TypedKey? {
+        if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty { return nil }
+        if returnKeys.contains(event.keyCode) { return .enter }
+        guard let scalars = event.characters?.unicodeScalars, scalars.count == 1, let scalar = scalars.first,
+            scalar.value >= 0x20, scalar.value != 0x7F,
+            // Arrow and function keys arrive as private-use characters.
+            !(0xF700...0xF8FF).contains(scalar.value)
+        else { return nil }
+        return .char(scalar)
+    }
+
+    private func type(_ key: TypedKey, in client: IMKTextInput) -> Bool {
+        let selection = client.selectedRange()
+        let hasCaret = selection.location != NSNotFound
+        let caret = hasCaret ? selection.location : 0
+        let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
+        let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
+        let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
+
+        var edit = MnfEdit()
+        let (kind, value): (UInt8, UInt32) =
+            switch key {
+            case .char(let scalar): (UInt8(MNF_KEY_CHAR), scalar.value)
+            case .enter: (UInt8(MNF_KEY_ENTER), 0)
+            }
+        let verdict = withUnits(before) { units, count in
+            var reading = MnfReading(
+                secure_input: IsSecureEventInputEnabled() ? 1 : 0,
+                // No password signal is read yet beyond Secure Input.
+                password: 0,
+                document_access: client.supportsProperty(access) ? 1 : 0,
+                has_selection: hasCaret ? 1 : 0,
+                caret: UInt64(caret),
+                selection_len: UInt64(hasCaret ? selection.length : 0),
+                before: units,
+                before_len: count,
+                after_state: after.state,
+                after: after.value)
+            return mnf_key(field, kind, value, &reading, &edit)
+        }
+        guard verdict == MNF_REPLACE else { return false }
+        defer { mnf_edit_free(edit.insert, edit.insert_len) }
+
+        let insert = String(utf16CodeUnits: edit.insert, count: edit.insert_len)
+        client.insertText(insert, replacementRange: NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16))
+
+        // insertText returns nothing: reading back is the only way to know.
+        let now = client.selectedRange()
+        let nowHasCaret = now.location != NSNotFound
+        let back = nowHasCaret ? textBefore(now.location, units: edit.read_back_utf16, in: client) : nil
+        let written = withUnits(back) { units, count in
+            mnf_written(field, units, count, nowHasCaret ? 1 : 0, UInt64(nowHasCaret ? now.location : 0))
+        }
+        if written != 1 { log.notice("edit not confirmed, session banned") }
+        // An edit that cannot be confirmed may still land late: the key is not typed again.
+        return edit.pass_key == 0
+    }
+
+    /// The text ending at `caret`, nil when the field does not return exactly that.
+    private func textBefore(_ caret: Int, units: Int, in client: IMKTextInput) -> String? {
+        let start = max(0, caret - units)
+        if start == caret { return "" }
+        var actual = NSRange(location: NSNotFound, length: 0)
+        guard let text = client.string(from: NSRange(location: start, length: caret - start), actualRange: &actual),
+            actual.location != NSNotFound, actual.location + actual.length == caret,
+            text.utf16.count == actual.length
+        else { return nil }
+        return text
+    }
+
+    private func charAfter(_ caret: Int, in client: IMKTextInput) -> (state: UInt8, value: UInt32) {
+        var actual = NSRange(location: NSNotFound, length: 0)
+        if let text = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual),
+            actual.location == caret, let scalar = text.unicodeScalars.first
+        {
+            return (2, scalar.value)
+        }
+        // Nothing came back: the end of the text only if the field says so.
+        return client.length() == caret ? (1, 0) : (0, 0)
+    }
+
+    private func withUnits(_ text: String?, _ body: (UnsafePointer<UInt16>?, Int) -> Int32) -> Int32 {
+        guard let text else { return body(nil, 0) }
+        let units = Array(text.utf16)
+        return units.withUnsafeBufferPointer { body($0.baseAddress ?? UnsafePointer(bitPattern: 1), units.count) }
+    }
 }

@@ -1,0 +1,14 @@
+[package]
+name = "macngosen-field"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Decides, key by key, whether Ngó Sen may rewrite the word before the caret"
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# Word tracking shared with Ngó Sen on Windows. Pinned to a commit on wingosen's main.
+wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "69275d5cf6ee38c3726e960b7eb55e5f8582e87c" }

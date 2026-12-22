@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/macngosen-field"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[profile.release]
+panic = "unwind"

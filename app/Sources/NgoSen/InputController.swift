@@ -132,18 +132,35 @@ final class InputController: IMKInputController {
     private static let consoles: Set<String> = ["com.googlecode.iterm2"]
 
     private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
-        guard case .char(let scalar)? = typedKey(event), passwordSignal() == 0 else {
+        // Secure Input held by anyone stops this path: who holds it is not
+        // reported reliably, and nothing here can be read back to check.
+        let open = !IsSecureEventInputEnabled()
+        guard case .char(let scalar)? = typedKey(event), open else {
+            if shapes {
+                log.notice(
+                    "console pass: secure \(!open, privacy: .public) flags \(event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue, privacy: .public) characters \(event.characters?.unicodeScalars.count ?? -1, privacy: .public)"
+                )
+            }
             // Enter, Tab, arrows and shortcuts change the line in ways the
             // memory cannot follow. Backspace only shortens it.
-            if event.keyCode == backspace, passwordSignal() == 0 {
+            if event.keyCode == backspace, open {
                 mnf_console_erased(console)
             } else {
                 mnf_console_forget(console)
             }
             return false
         }
+        if shapes {
+            var counts = [UInt32](repeating: 0, count: 4)
+            let listed = mnf_tty_census(&counts)
+            log.notice(
+                "terminals: listed \(listed, privacy: .public) other \(counts[0], privacy: .public) showing \(counts[1], privacy: .public) hiding \(counts[2], privacy: .public) unreadable \(counts[3], privacy: .public)"
+            )
+        }
         var out = MnfText()
-        guard mnf_console_key(console, scalar.value, &out) == MNF_REPLACE else { return false }
+        let verdict = mnf_console_key(console, scalar.value, &out)
+        if shapes { log.notice("console key: verdict \(verdict, privacy: .public)") }
+        guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }
         // Erase characters, then the new end of the word, typed as if by hand.
         client.insertText(

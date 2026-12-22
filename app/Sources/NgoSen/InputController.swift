@@ -28,8 +28,8 @@ final class InputController: IMKInputController {
             fault = UserDefaults.standard.string(forKey: "Fault") ?? ""
         #endif
         mnf_activated(field)
-        // A native password field ends the session; shown as text, the
-        // password is in the field of a new one.
+        // "Show password" activates a session with the password under the
+        // caret; the ban of the session before it would be gone.
         // Not in a terminal: its prompts come and go on one line, and the
         // line after a prompt is an ordinary command line.
         let client = (sender as? IMKTextInput)?.bundleIdentifier() ?? ""

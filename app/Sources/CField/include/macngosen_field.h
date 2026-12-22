@@ -79,8 +79,8 @@ void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
 
-// A memory of password prompts for the whole process: a native password
-// field ends the session, and a ban kept in the session would end with it.
+// A memory of password prompts for the whole process: "show password"
+// activates a session, and activation lifts the ban of the one before.
 typedef struct MnfMemory MnfMemory;
 MnfMemory *mnf_memory_new(void);
 void mnf_memory_free(MnfMemory *memory);

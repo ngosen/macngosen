@@ -1,9 +1,8 @@
-//! Remembers a password prompt after its session has ended.
+//! Remembers a password prompt across sessions.
 //!
-//! Inside a native password field macOS switches to a Latin keyboard, which
-//! ends the input method's session. When the application then shows the
-//! password in an ordinary field, a new session begins, and a ban that lived
-//! in the old session is gone while the password is still under the caret.
+//! When an application shows a password by putting an ordinary field in
+//! place of the password field, a session is activated, and activation lifts
+//! a ban. The password is then under the caret of an unbanned session.
 
 use crate::Answer;
 

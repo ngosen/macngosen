@@ -1,0 +1,252 @@
+// Drives a terminal through the input method and compares what the shell
+// received with what was expected. Types only its own test strings, into a
+// window it opened and can recognise.
+
+import AppKit
+import ApplicationServices
+import Carbon
+
+let inputMethod = "io.github.ngosen.inputmethod.NgoSenDev"
+
+struct Failure: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}
+
+// MARK: Input sources
+
+func source(_ id: String) -> TISInputSource? {
+    let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+    return (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.first
+}
+
+func currentSource() -> String {
+    let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+    guard let raw = TISGetInputSourceProperty(current, kTISPropertyInputSourceID) else { return "" }
+    return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+}
+
+func select(_ id: String) throws {
+    guard let wanted = source(id) else { throw Failure("input source \(id) is not installed or not enabled") }
+    guard TISSelectInputSource(wanted) == noErr else { throw Failure("input source \(id) could not be selected") }
+    // The selection is asked back, not assumed.
+    for _ in 0..<20 where currentSource() != id { usleep(100_000) }
+    guard currentSource() == id else { throw Failure("input source is \(currentSource()), not \(id)") }
+}
+
+// MARK: Keys
+
+// Key codes of the US layout. Characters are sent as key codes: a character
+// handed to the system as text skips the input method for some of them.
+let plain: [Character: CGKeyCode] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
+    "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25,
+    "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38,
+    "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, " ": 49, "`": 50,
+]
+let shifted: [Character: CGKeyCode] = [">": 47, "<": 43, "$": 21, "_": 27, "?": 44, ":": 41, "\"": 39, "!": 18, "|": 42]
+let enter: CGKeyCode = 36
+let backspace: CGKeyCode = 51
+
+var keyGap: useconds_t = 60_000
+
+func press(_ code: CGKeyCode, shift: Bool = false) throws {
+    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+        let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+    else { throw Failure("a key event could not be made") }
+    // Set outright, so a modifier held by an earlier event does not leak in.
+    down.flags = shift ? .maskShift : []
+    up.flags = shift ? .maskShift : []
+    down.post(tap: .cghidEventTap)
+    usleep(8_000)
+    up.post(tap: .cghidEventTap)
+    usleep(keyGap)
+}
+
+func type(_ text: String) throws {
+    for character in text {
+        if let code = plain[character] {
+            try press(code)
+        } else if let code = shifted[character] {
+            try press(code, shift: true)
+        } else {
+            throw Failure("no key for \(character)")
+        }
+    }
+}
+
+// MARK: The window under test
+
+func frontBundle() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
+
+func focusedTitle() -> String {
+    guard let app = NSWorkspace.shared.frontmostApplication else { return "" }
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    var window: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) == .success,
+        let window, CFGetTypeID(window) == AXUIElementGetTypeID()
+    else { return "" }
+    var title: CFTypeRef?
+    AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title)
+    return title as? String ?? ""
+}
+
+func run(_ tool: String, _ arguments: [String]) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: tool)
+    process.arguments = arguments
+    process.standardOutput = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw Failure("\(tool) failed") }
+}
+
+struct Target {
+    let bundle: String
+    let mark: String
+
+    /// Keys go nowhere unless the window in front is the one opened here.
+    func check() throws {
+        guard frontBundle() == bundle, focusedTitle().contains(mark) else {
+            throw Failure("the window under test is not in front (\(frontBundle()), title without the mark)")
+        }
+    }
+
+    func line(_ text: String) throws {
+        try check()
+        try type(text)
+    }
+
+    func key(_ code: CGKeyCode) throws {
+        try check()
+        try press(code)
+    }
+}
+
+// MARK: Cases
+
+struct Case {
+    let name: String
+    let steps: (Target) throws -> Void
+    let marks: String
+    let passive: String
+}
+
+let cases = [
+    Case(name: "1", steps: { try $0.line("echo xin chaof banj > 1"); try $0.key(enter) }, marks: "xin chào bạn", passive: "xin chaof banj"),
+    Case(
+        name: "2",
+        steps: {
+            try $0.line("echo vieet")
+            try $0.key(backspace)
+            try $0.key(backspace)
+            try $0.line("eejt > 2")
+            try $0.key(enter)
+        }, marks: "việt", passive: "vieeejt"),
+    // A fake password at a prompt that hides input: never rewritten.
+    Case(
+        name: "3",
+        steps: {
+            try $0.line("read -s x")
+            try $0.key(enter)
+            usleep(600_000)
+            try $0.line("banj as")
+            try $0.key(enter)
+            usleep(600_000)
+            try $0.line("echo $x > 3")
+            try $0.key(enter)
+        }, marks: "banj as", passive: "banj as"),
+]
+
+// MARK: Run
+
+func usage() -> Never {
+    print("usage: measure terminal <bundle id> marks|passive [--gap-ms N]")
+    exit(64)
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive"].contains(arguments[3]) else { usage() }
+let bundle = arguments[2]
+let expectMarks = arguments[3] == "marks"
+if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
+    keyGap = gap * 1000
+}
+
+guard AXIsProcessTrusted() else {
+    print("STOP: the program hosting this run has no Accessibility permission")
+    exit(77)
+}
+
+let before = currentSource()
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
+
+func restore() {
+    if let previous = source(before) { TISSelectInputSource(previous) }
+    try? FileManager.default.removeItem(at: folder)
+}
+for number in [SIGINT, SIGTERM, SIGHUP] {
+    signal(number) { _ in
+        restore()
+        exit(130)
+    }
+}
+
+var status: Int32 = 0
+do {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let script = folder.appendingPathComponent("session.command")
+    // A bare shell: no prompt theme, no completion, nothing of the user's.
+    let body = "#!/bin/zsh -f\ncd '\(folder.path)'\nprintf '\\033]0;\(mark)\\007'\necho ready > ready\nexec /bin/zsh -f\n"
+    try body.write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+
+    // The input source is chosen before the window exists: chosen after it
+    // has focus, some runs never reach the input method.
+    try select(inputMethod)
+
+    if bundle == "com.googlecode.iterm2" {
+        // iTerm2 asks before running a .command file; its own scripting does not.
+        try run("/usr/bin/osascript", ["-e", "tell application id \"\(bundle)\" to create window with default profile command \"\(script.path)\""])
+        try run("/usr/bin/open", ["-b", bundle])
+    } else {
+        try run("/usr/bin/open", ["-b", bundle, script.path])
+    }
+    let target = Target(bundle: bundle, mark: mark)
+    var ready = false
+    for _ in 0..<50 where !ready {
+        usleep(200_000)
+        ready = FileManager.default.fileExists(atPath: folder.appendingPathComponent("ready").path) && (try? target.check()) != nil
+    }
+    guard ready else { throw Failure("the window under test did not open or cannot be recognised") }
+    guard currentSource() == inputMethod else { throw Failure("input source changed to \(currentSource()) when the window opened") }
+    usleep(500_000)
+
+    for test in cases {
+        try test.steps(target)
+        usleep(700_000)
+        let path = folder.appendingPathComponent(test.name).path
+        let got = (try? String(contentsOfFile: path, encoding: .utf8))?.trimmingCharacters(in: .newlines)
+        let want = expectMarks ? test.marks : test.passive
+        // The strings are this tool's own test words, never a user's text.
+        if got == want {
+            print("case \(test.name): ok [\(want)]")
+        } else {
+            print("case \(test.name): WRONG got [\(got ?? "no file")] want [\(want)]")
+            status = 1
+        }
+    }
+    try target.line("exit")
+    try target.key(enter)
+    if bundle == "com.apple.Terminal" {
+        // Terminal keeps the window of a shell that has ended.
+        usleep(500_000)
+        try? run("/usr/bin/osascript", ["-e", "tell application id \"\(bundle)\" to close (every window whose name contains \"\(mark)\")"])
+    }
+} catch {
+    print("STOP: \(error)")
+    status = 3
+}
+restore()
+exit(status)

@@ -48,6 +48,7 @@ MnfField *mnf_new(void);
 void mnf_free(MnfField *field);
 void mnf_activated(MnfField *field);
 void mnf_moved(MnfField *field);
+void mnf_erased(MnfField *field);
 void mnf_password_seen(MnfField *field);
 // The row of the decision table that refused the last key, 0 for none.
 uint32_t mnf_refusal(const MnfField *field);

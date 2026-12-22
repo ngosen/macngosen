@@ -128,6 +128,13 @@ impl Field {
         self.ban();
     }
 
+    /// The application erased a character (Backspace). The next read shows
+    /// the shorter word; an edit still pending can no longer be checked
+    /// against the text it should have left.
+    pub fn erased(&mut self) {
+        self.pending = None;
+    }
+
     pub fn banned(&self) -> bool {
         self.banned
     }

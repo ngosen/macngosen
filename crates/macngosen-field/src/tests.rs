@@ -396,3 +396,17 @@ fn distrusted_application_gets_no_edit() {
     assert_eq!(field.refusal(), Some(Refusal::Distrusted));
     assert!(!field.banned());
 }
+
+#[test]
+fn backspace_before_the_timer_does_not_ban_a_late_edit() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    fake.text = fake.coming.take().unwrap();
+    // Backspace is typed by the application, then the timer reads back.
+    fake.text.pop();
+    field.erased();
+    fake.time_passes(&mut field, 1);
+    assert!(!field.banned());
+}

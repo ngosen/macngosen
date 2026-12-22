@@ -69,7 +69,7 @@ final class InputController: IMKInputController {
         guard let key = typedKey(event) else {
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
-            if event.keyCode != backspace { mnf_moved(field) }
+            if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
             return false
         }
         return type(key, in: client)

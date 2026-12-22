@@ -115,6 +115,18 @@ pub unsafe extern "C" fn mnf_moved(field: *mut Field) {
     }
 }
 
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_erased(field: *mut Field) {
+    if let Some(field) = unsafe { field.as_mut() } {
+        guard(|| {
+            field.erased();
+            0
+        });
+    }
+}
+
 /// The row of the decision table that refused the last key, 0 for none.
 /// Numbers are those of [`crate::Refusal`].
 ///

@@ -257,3 +257,29 @@ fn written_without_an_edit_pending_bans() {
     assert!(!field.written(Some("a"), Some(1)));
     assert!(field.banned());
 }
+
+#[test]
+fn password_field_that_holds_secure_input_is_banned_after_it_lets_go() {
+    // A web password field turns Secure Input on; "show password" turns it
+    // off again while the caret stays in the same field.
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.secure_input = Answer::Yes;
+    fake.password = Answer::Yes;
+    fake.keys(&mut field, "as");
+    fake.secure_input = Answer::No;
+    fake.password = Answer::No;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "asas");
+    assert!(field.banned());
+}
+
+#[test]
+fn password_seen_between_keys_bans() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    field.password_seen();
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    field.activated();
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.text, "as á");
+}

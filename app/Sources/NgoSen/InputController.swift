@@ -14,7 +14,10 @@ final class InputController: IMKInputController {
     // One per input session: the word being typed and whether edits are banned.
     private let field = mnf_new()
 
-    deinit { mnf_free(field) }
+    deinit {
+        passwordWatch?.invalidate()
+        mnf_free(field)
+    }
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
@@ -22,10 +25,40 @@ final class InputController: IMKInputController {
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
+        watchForPassword()
+    }
+
+    // Keys may not reach an input method while a password field has the
+    // focus, so the signal is also looked for between keys.
+    private var passwordWatch: Timer?
+
+    private func watchForPassword() {
+        passwordWatch?.invalidate()
+        notePassword()
+        passwordWatch = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.notePassword() }
+    }
+
+    private func notePassword() {
+        if passwordSignal() == 1 {
+            mnf_password_seen(field)
+        }
+    }
+
+    /// 1 when the application in front holds Secure Input, 0 when nobody or
+    /// another process does, 2 when the holder cannot be told.
+    private func passwordSignal() -> UInt8 {
+        guard IsSecureEventInputEnabled() else { return 0 }
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+            let holder = session["kCGSSessionSecureInputPID"] as? Int,
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        else { return 2 }
+        return holder == Int(front) ? 1 : 0
     }
 
     override func deactivateServer(_ sender: Any!) {
         log.notice("session deactivated")
+        passwordWatch?.invalidate()
+        passwordWatch = nil
         super.deactivateServer(sender)
     }
 
@@ -74,8 +107,7 @@ final class InputController: IMKInputController {
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
                 secure_input: IsSecureEventInputEnabled() ? 1 : 0,
-                // No password signal is read yet beyond Secure Input.
-                password: 0,
+                password: passwordSignal(),
                 document_access: client.supportsProperty(access) ? 1 : 0,
                 has_selection: hasCaret ? 1 : 0,
                 caret: UInt64(caret),

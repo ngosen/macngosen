@@ -101,6 +101,13 @@ impl Field {
         self.word.moved();
     }
 
+    /// The shell saw a password signal between keys: a field can be a
+    /// password field while keys do not reach the input method at all.
+    pub fn password_seen(&mut self) {
+        self.pending = None;
+        self.ban();
+    }
+
     pub fn banned(&self) -> bool {
         self.banned
     }
@@ -205,16 +212,13 @@ impl Field {
     /// The decision table: the text before the caret and the caret position
     /// when every question has a clear answer that allows an edit.
     fn may_edit<'a>(&mut self, r: &Reading<'a>) -> Option<(&'a str, u64)> {
-        if self.banned || r.secure_input != Answer::No {
-            return None;
+        // Asked first: a password field usually holds Secure Input itself,
+        // and must stay banned after "show password" lets go of it.
+        if r.password == Answer::Yes {
+            self.banned = true;
         }
-        match r.password {
-            Answer::No => {}
-            Answer::Yes => {
-                self.banned = true;
-                return None;
-            }
-            Answer::Unknown => return None,
+        if self.banned || r.secure_input != Answer::No || r.password != Answer::No {
+            return None;
         }
         if r.document_access != Answer::Yes {
             return None;

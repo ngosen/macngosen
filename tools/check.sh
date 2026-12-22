@@ -8,6 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+cargo test -p macngosen-field
 tools/build.sh
 app=build/NgoSenDev.app
 plist=$app/Contents/Info.plist
@@ -31,8 +32,10 @@ has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^[0-9a-f]+ 0x[0
 check "controller class is in the binary's class list" has_class "$class"
 check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(value CFBundleExecutable)"
 check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(value tsInputMethodIconFileKey)"
+# A second definition of a name the core also exports would be picked silently.
+check "binary defines each mnf_ function once" test "$(nm "$app/Contents/MacOS/NgoSen" | grep -c ' T _mnf_key$')" = 1
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 
-echo "$((9 - fails))/9 checks passed"
+echo "$((10 - fails))/10 checks passed"
 [ "$fails" -eq 0 ]

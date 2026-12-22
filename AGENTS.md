@@ -4,14 +4,15 @@ Delta on top of the workspace `AGENTS.md`. macOS input method for Ngó Sen.
 
 ## Status
 
-An empty input method that passes every key through, built to test whether macOS registers it.
-No typing logic yet. The plan is in the notes repository
+An input method that rewrites the word before the caret in place where the field allows it, and
+passes keys through everywhere else. Telex only, no settings, no password signal beyond Secure
+Input yet. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.
 
 ## Commands
 
-- `tools/check.sh` builds `build/NgoSenDev.app` and verifies the bundle. Run it before a merge.
+- `tools/check.sh` runs the Rust tests, builds `build/NgoSenDev.app` and verifies the bundle. Run it before a merge.
 - `tools/install.sh` and `tools/uninstall.sh` change the input sources of the account they run
   in. Use a separate macOS account or a VM, not the maintainer's own account, unless told to.
 - Core tests on this Mac: `cargo test` in `ngosen/ngosen`'s `bamboo-rs/`, and

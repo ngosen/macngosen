@@ -1,0 +1,244 @@
+//! Decides, key by key, whether the word before the caret may be rewritten
+//! in place, and checks afterwards that the field took the rewrite.
+//!
+//! Nothing here touches macOS: the shell reads the field and passes what it
+//! read as a [`Reading`].
+
+pub mod ffi;
+
+use wingosen_typing::{LEAD_CHARS, Word, is_word_char, joins_word, suffix_edit, trailing_word};
+
+/// An answer the shell got from the system. `Unknown` covers a failed call,
+/// a missing permission and a value it does not understand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answer {
+    Yes,
+    No,
+    Unknown,
+}
+
+/// What the shell read from the field for one key.
+#[derive(Clone, Copy, Debug)]
+pub struct Reading<'a> {
+    /// Secure Input is on, for any process.
+    pub secure_input: Answer,
+    /// The field is a password field.
+    pub password: Answer,
+    /// The field says it replaces text by range.
+    pub document_access: Answer,
+    /// Caret position and selection length in UTF-16 units, `None` when the
+    /// field gives no position.
+    pub selection: Option<(u64, u64)>,
+    /// The text ending at the caret, `None` when it cannot be read or what
+    /// the field returned does not end at the caret.
+    pub before: Option<&'a str>,
+    /// The character after the caret: `None` when it cannot be read,
+    /// `Some(None)` at the end of the text.
+    pub after: Option<Option<char>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Key {
+    Char(char),
+    Enter,
+}
+
+/// A rewrite of the text right before the caret.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Edit {
+    /// UTF-16 units to replace, counted back from the caret.
+    pub delete_utf16: usize,
+    pub insert: String,
+    /// UTF-16 units to read back before the new caret for [`Field::written`].
+    pub read_back_utf16: usize,
+    /// The key still goes to the application after the edit (Enter).
+    pub pass_key: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    /// The key goes to the application untouched.
+    Pass,
+    /// The shell makes the edit, reads back and calls [`Field::written`].
+    Replace(Edit),
+}
+
+struct Pending {
+    expect: String,
+    caret: u64,
+    /// The word a line end replaces: typed into the engine once written.
+    line_end: Option<String>,
+}
+
+/// One input session: the word being typed and whether rewriting is banned.
+pub struct Field {
+    word: Word,
+    banned: bool,
+    pending: Option<Pending>,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Field {
+    pub fn new() -> Self {
+        Self { word: Word::new(), banned: false, pending: None }
+    }
+
+    /// The session was activated: the only thing that lifts a ban.
+    pub fn activated(&mut self) {
+        self.banned = false;
+        self.pending = None;
+        self.word.reset();
+    }
+
+    /// The caret may have moved without a key this crate saw.
+    pub fn moved(&mut self) {
+        self.pending = None;
+        self.word.moved();
+    }
+
+    pub fn banned(&self) -> bool {
+        self.banned
+    }
+
+    /// Decides what one key does. Asked afresh for every key: only a ban is
+    /// remembered.
+    pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        self.pending = None;
+        let Some((text, caret)) = self.may_edit(reading) else {
+            self.word.reset();
+            return Outcome::Pass;
+        };
+        let Some(before) = trailing_word(text) else {
+            // Longer than the engine holds.
+            self.word.reset();
+            return Outcome::Pass;
+        };
+        let lead = &text[..text.len() - before.len()];
+        if lead.chars().next_back().is_some_and(is_combining) && !before.is_empty() {
+            // A mark with no letter of the word under it.
+            self.word.reset();
+            return Outcome::Pass;
+        }
+        let (new, line_end) = match key {
+            Key::Char(ch) if is_word_char(ch) || self.word.composes_with(ch) => {
+                self.word.sync_text(text);
+                if !self.word.would_change(ch) {
+                    return Outcome::Pass;
+                }
+                (self.word.type_key(ch, before).to_owned(), None)
+            }
+            Key::Char(ch) if self.word.is_word_end(ch) => {
+                if before.is_empty() {
+                    return Outcome::Pass;
+                }
+                self.word.sync_text(text);
+                if !self.word.end_changes(ch) {
+                    return Outcome::Pass;
+                }
+                (self.word.type_key(ch, before).to_owned(), None)
+            }
+            Key::Char(_) => {
+                self.word.reset();
+                return Outcome::Pass;
+            }
+            Key::Enter => {
+                if before.is_empty() {
+                    return Outcome::Pass;
+                }
+                self.word.sync_text(text);
+                if !self.word.line_end_changes() {
+                    return Outcome::Pass;
+                }
+                (self.word.end_line(), Some(before.to_owned()))
+            }
+        };
+        if self.word.take_reach() > 0 {
+            // A key moved back across a space: not offered on macOS yet.
+            self.word.reset();
+            return Outcome::Pass;
+        }
+        let (del_chars, insert) = suffix_edit(before, &new);
+        let delete_utf16: usize = before.chars().rev().take(del_chars).map(char::len_utf16).sum();
+        let kept = &text[..text.len() - before.chars().rev().take(del_chars).map(char::len_utf8).sum::<usize>()];
+        let expect = format!("{kept}{insert}");
+        let grown = insert.encode_utf16().count() as u64;
+        let edit = Edit {
+            delete_utf16,
+            insert: insert.to_owned(),
+            read_back_utf16: expect.encode_utf16().count(),
+            pass_key: line_end.is_some(),
+        };
+        self.pending = Some(Pending { expect, caret: caret - delete_utf16 as u64 + grown, line_end });
+        Outcome::Replace(edit)
+    }
+
+    /// Checks an edit against what the shell read back. True when the field
+    /// shows exactly the text the edit should leave, with the caret after
+    /// it. Anything else, text left as it was included, raises the ban: an
+    /// application may apply the edit late, so the key must not be typed
+    /// again by anyone.
+    pub fn written(&mut self, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let Some(pending) = self.pending.take() else {
+            self.ban();
+            return false;
+        };
+        if read_back != Some(pending.expect.as_str()) || caret != Some(pending.caret) {
+            self.ban();
+            return false;
+        }
+        if let Some(before) = pending.line_end {
+            self.word.type_line_end(&before);
+        }
+        true
+    }
+
+    fn ban(&mut self) {
+        self.banned = true;
+        self.word.reset();
+    }
+
+    /// The decision table: the text before the caret and the caret position
+    /// when every question has a clear answer that allows an edit.
+    fn may_edit<'a>(&mut self, r: &Reading<'a>) -> Option<(&'a str, u64)> {
+        if self.banned || r.secure_input != Answer::No {
+            return None;
+        }
+        match r.password {
+            Answer::No => {}
+            Answer::Yes => {
+                self.banned = true;
+                return None;
+            }
+            Answer::Unknown => return None,
+        }
+        if r.document_access != Answer::Yes {
+            return None;
+        }
+        let (caret, selected) = r.selection?;
+        let text = r.before?;
+        let after = r.after?;
+        if selected > 0 || after.is_some_and(joins_word) {
+            return None;
+        }
+        if (text.encode_utf16().count() as u64) > caret {
+            return None;
+        }
+        Some((text, caret))
+    }
+}
+
+fn is_combining(c: char) -> bool {
+    ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// Characters of text the shell should read before the caret: the longest
+/// word and the lead that tells it from another, in UTF-16 units.
+pub const READ_UTF16: usize = 2 * (wingosen_typing::MAX_WORD_CHARS + LEAD_CHARS);
+
+#[cfg(test)]
+mod tests;

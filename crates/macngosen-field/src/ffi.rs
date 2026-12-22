@@ -1,0 +1,247 @@
+//! The C interface the Swift shell calls. Text crosses as UTF-16, the units
+//! macOS counts in. Every call for one field comes from one thread.
+
+use crate::{Answer, Edit, Field, Key, Outcome, Reading};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+pub const ABI_VERSION: u32 = 1;
+/// Returned by [`mnf_key`]: the key goes to the application.
+pub const PASS: i32 = 0;
+/// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
+pub const REPLACE: i32 = 1;
+/// A null pointer, a bad value, or a failure inside: treat as [`PASS`].
+pub const ERROR: i32 = -1;
+
+/// `MnfReading::key_kind`.
+pub const KEY_CHAR: u8 = 0;
+pub const KEY_ENTER: u8 = 1;
+
+/// Answers are 0 for no, 1 for yes, anything else for unknown.
+#[repr(C)]
+pub struct MnfReading {
+    pub secure_input: u8,
+    pub password: u8,
+    pub document_access: u8,
+    /// 0 when the field gives no caret position.
+    pub has_selection: u8,
+    pub caret: u64,
+    pub selection_len: u64,
+    /// The text ending at the caret, null when it cannot be read.
+    pub before: *const u16,
+    pub before_len: usize,
+    /// 0: cannot be read. 1: nothing after the caret. 2: `after` holds it.
+    pub after_state: u8,
+    pub after: u32,
+}
+
+#[repr(C)]
+pub struct MnfEdit {
+    pub delete_utf16: usize,
+    /// Owned by this library: give it back with [`mnf_edit_free`].
+    pub insert: *mut u16,
+    pub insert_len: usize,
+    pub read_back_utf16: usize,
+    pub pass_key: u8,
+}
+
+fn answer(v: u8) -> Answer {
+    match v {
+        0 => Answer::No,
+        1 => Answer::Yes,
+        _ => Answer::Unknown,
+    }
+}
+
+/// The text of a buffer the shell read. A window can start or end inside a
+/// surrogate pair: half a pair at either end is dropped, any other bad unit
+/// makes the text unreadable.
+unsafe fn text(ptr: *const u16, len: usize) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    let mut units = unsafe { std::slice::from_raw_parts(ptr, len) };
+    if units.first().is_some_and(|u| (0xDC00..0xE000).contains(u)) {
+        units = &units[1..];
+    }
+    String::from_utf16(units).ok()
+}
+
+fn guard(f: impl FnOnce() -> i32) -> i32 {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or(ERROR)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_new() -> *mut Field {
+    catch_unwind(|| Box::into_raw(Box::new(Field::new()))).unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `field` is null or came from [`mnf_new`] and was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_free(field: *mut Field) {
+    if !field.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(field) })));
+    }
+}
+
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_activated(field: *mut Field) {
+    if let Some(field) = unsafe { field.as_mut() } {
+        guard(|| {
+            field.activated();
+            0
+        });
+    }
+}
+
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_moved(field: *mut Field) {
+    if let Some(field) = unsafe { field.as_mut() } {
+        guard(|| {
+            field.moved();
+            0
+        });
+    }
+}
+
+/// # Safety
+/// As [`mnf_free`]. `reading.before` points to `before_len` units or is
+/// null. `out` points to an `MnfEdit`, written only when [`REPLACE`] is
+/// returned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_key(
+    field: *mut Field,
+    key_kind: u8,
+    key: u32,
+    reading: *const MnfReading,
+    out: *mut MnfEdit,
+) -> i32 {
+    let (Some(field), Some(r)) = (unsafe { field.as_mut() }, unsafe { reading.as_ref() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let key = match (key_kind, char::from_u32(key)) {
+            (KEY_ENTER, _) => Key::Enter,
+            (KEY_CHAR, Some(c)) => Key::Char(c),
+            _ => return ERROR,
+        };
+        let before = unsafe { text(r.before, r.before_len) };
+        let after = match r.after_state {
+            1 => Some(None),
+            2 => char::from_u32(r.after).map(Some),
+            _ => None,
+        };
+        let reading = Reading {
+            secure_input: answer(r.secure_input),
+            password: answer(r.password),
+            document_access: answer(r.document_access),
+            selection: (r.has_selection != 0).then_some((r.caret, r.selection_len)),
+            before: before.as_deref(),
+            after,
+        };
+        match field.key(key, &reading) {
+            Outcome::Pass => PASS,
+            Outcome::Replace(Edit { delete_utf16, insert, read_back_utf16, pass_key }) => {
+                let units = insert.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+                let insert_len = units.len();
+                let insert = Box::into_raw(units) as *mut u16;
+                unsafe { out.write(MnfEdit { delete_utf16, insert, insert_len, read_back_utf16, pass_key: pass_key as u8 }) };
+                REPLACE
+            }
+        }
+    })
+}
+
+/// # Safety
+/// `insert` and `len` are the fields of an `MnfEdit` from [`mnf_key`], given
+/// back once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_edit_free(insert: *mut u16, len: usize) {
+    if !insert.is_null() {
+        let _ = catch_unwind(|| drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(insert, len)) }));
+    }
+}
+
+/// 1 when the edit is confirmed, 0 when it is not (the field is then banned).
+///
+/// # Safety
+/// As [`mnf_free`]. `read_back` points to `len` units or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_written(field: *mut Field, read_back: *const u16, len: usize, has_caret: u8, caret: u64) -> i32 {
+    let Some(field) = (unsafe { field.as_mut() }) else { return ERROR };
+    guard(|| {
+        let back = unsafe { text(read_back, len) };
+        field.written(back.as_deref(), (has_caret != 0).then_some(caret)) as i32
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn units(s: &str) -> Vec<u16> {
+        s.encode_utf16().collect()
+    }
+
+    #[test]
+    fn one_word_through_the_c_interface() {
+        let field = mnf_new();
+        let before = units("a");
+        let reading = MnfReading {
+            secure_input: 0,
+            password: 0,
+            document_access: 1,
+            has_selection: 1,
+            caret: 1,
+            selection_len: 0,
+            before: before.as_ptr(),
+            before_len: before.len(),
+            after_state: 1,
+            after: 0,
+        };
+        let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
+        unsafe {
+            assert_eq!(mnf_key(field, KEY_CHAR, 's' as u32, &reading, edit.as_mut_ptr()), REPLACE);
+            let edit = edit.assume_init();
+            assert_eq!(edit.delete_utf16, 1);
+            assert_eq!(std::slice::from_raw_parts(edit.insert, edit.insert_len), units("á"));
+            mnf_edit_free(edit.insert, edit.insert_len);
+            let back = units("á");
+            assert_eq!(mnf_written(field, back.as_ptr(), back.len(), 1, 1), 1);
+            mnf_free(field);
+        }
+    }
+
+    #[test]
+    fn bad_input_is_an_error_not_a_crash() {
+        let field = mnf_new();
+        let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
+        unsafe {
+            assert_eq!(mnf_key(field, KEY_CHAR, 's' as u32, std::ptr::null(), edit.as_mut_ptr()), ERROR);
+            assert_eq!(mnf_key(std::ptr::null_mut(), KEY_CHAR, 0, std::ptr::null(), edit.as_mut_ptr()), ERROR);
+            assert_eq!(mnf_written(std::ptr::null_mut(), std::ptr::null(), 0, 0, 0), ERROR);
+            mnf_free(field);
+            mnf_free(std::ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn half_a_surrogate_pair_at_the_start_of_a_window_is_dropped() {
+        let mut window = units("😀 a");
+        window.remove(0);
+        assert_eq!(unsafe { text(window.as_ptr(), window.len()) }.as_deref(), Some(" a"));
+        let lone = [0xD83Du16];
+        assert_eq!(unsafe { text(lone.as_ptr(), 1) }, None);
+        assert_eq!(unsafe { text(std::ptr::null(), 0) }, None);
+    }
+}

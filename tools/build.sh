@@ -8,8 +8,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app=build/NgoSenDev.app
-swift build --package-path app -c release --arch arm64
-bin=$(swift build --package-path app -c release --arch arm64 --show-bin-path)/NgoSen
+cargo build --release -p macngosen-field --target aarch64-apple-darwin
+lib=$PWD/target/aarch64-apple-darwin/release
+swift build --package-path app -c release --arch arm64 -Xlinker -L"$lib"
+bin=$(swift build --package-path app -c release --arch arm64 -Xlinker -L"$lib" --show-bin-path)/NgoSen
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

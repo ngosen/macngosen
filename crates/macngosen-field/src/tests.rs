@@ -1,0 +1,259 @@
+use super::*;
+
+/// How a pretend field treats an edit.
+#[derive(Clone, Copy, PartialEq)]
+enum Takes {
+    Edits,
+    /// Says nothing and changes nothing, as an application that applies late.
+    Nothing,
+    /// Ignores the range and inserts at the caret.
+    InsertOnly,
+}
+
+struct Fake {
+    text: String,
+    takes: Takes,
+    secure_input: Answer,
+    password: Answer,
+    document_access: Answer,
+    after: Option<Option<char>>,
+    selected: u64,
+}
+
+impl Fake {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            takes: Takes::Edits,
+            secure_input: Answer::No,
+            password: Answer::No,
+            document_access: Answer::Yes,
+            after: Some(None),
+            selected: 0,
+        }
+    }
+
+    fn caret(&self) -> u64 {
+        self.text.encode_utf16().count() as u64
+    }
+
+    fn last_utf16(&self, units: usize) -> String {
+        let all: Vec<u16> = self.text.encode_utf16().collect();
+        String::from_utf16_lossy(&all[all.len().saturating_sub(units)..])
+    }
+
+    /// One key, driven the way the shell drives it. Returns the outcome.
+    fn key(&mut self, field: &mut Field, key: Key) -> Outcome {
+        let before = self.last_utf16(READ_UTF16);
+        let reading = Reading {
+            secure_input: self.secure_input,
+            password: self.password,
+            document_access: self.document_access,
+            selection: Some((self.caret(), self.selected)),
+            before: Some(&before),
+            after: self.after,
+        };
+        let outcome = field.key(key, &reading);
+        let typed = match key {
+            Key::Char(c) => c,
+            Key::Enter => '\n',
+        };
+        match &outcome {
+            Outcome::Pass => self.text.push(typed),
+            Outcome::Replace(edit) => {
+                match self.takes {
+                    Takes::Edits => {
+                        let all: Vec<u16> = self.text.encode_utf16().collect();
+                        self.text = String::from_utf16(&all[..all.len() - edit.delete_utf16]).unwrap();
+                        self.text.push_str(&edit.insert);
+                    }
+                    Takes::Nothing => {}
+                    Takes::InsertOnly => self.text.push_str(&edit.insert),
+                }
+                let back = self.last_utf16(edit.read_back_utf16);
+                field.written(Some(&back), Some(self.caret()));
+                if edit.pass_key {
+                    self.text.push(typed);
+                }
+            }
+        }
+        outcome
+    }
+
+    fn keys(&mut self, field: &mut Field, keys: &str) {
+        for c in keys.chars() {
+            self.key(field, Key::Char(c));
+        }
+    }
+}
+
+fn typed(start: &str, keys: &str) -> String {
+    let (mut field, mut fake) = (Field::new(), Fake::new(start));
+    fake.keys(&mut field, keys);
+    fake.text
+}
+
+#[test]
+fn telex_word() {
+    assert_eq!(typed("", "vieejt"), "việt");
+    assert_eq!(typed("xin ", "chaof banj"), "xin chào bạn");
+}
+
+#[test]
+fn english_word_comes_back_at_its_end() {
+    assert_eq!(typed("", "issue"), "isue");
+    assert_eq!(typed("", "issue "), "issue ");
+}
+
+#[test]
+fn counts_in_utf16_after_an_emoji() {
+    assert_eq!(typed("😀 ", "vieejt"), "😀 việt");
+    assert_eq!(typed("👨‍👩‍👧 ", "ddi"), "👨‍👩‍👧 đi");
+}
+
+#[test]
+fn appending_keys_are_left_to_the_application() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    assert_eq!(fake.key(&mut field, Key::Char('v')), Outcome::Pass);
+    assert_eq!(fake.key(&mut field, Key::Char('i')), Outcome::Pass);
+    assert!(matches!(fake.key(&mut field, Key::Char('s')), Outcome::Replace(_)));
+    assert_eq!(fake.text, "ví");
+}
+
+#[test]
+fn edit_replaces_only_what_differs() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.keys(&mut field, "vie");
+    let Outcome::Replace(edit) = fake.key(&mut field, Key::Char('e')) else { panic!("no edit") };
+    assert_eq!((edit.delete_utf16, edit.insert.as_str()), (1, "ê"));
+}
+
+#[test]
+fn unconfirmed_write_bans_until_activated_again() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Nothing;
+    fake.keys(&mut field, "as");
+    // The key is neither written nor typed again.
+    assert_eq!(fake.text, "a");
+    assert!(field.banned());
+    fake.takes = Takes::Edits;
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.text, "a as");
+    field.activated();
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.text, "a as á");
+}
+
+#[test]
+fn field_that_inserts_instead_of_replacing_is_caught() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::InsertOnly;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "aá");
+    assert!(field.banned());
+}
+
+#[test]
+fn no_document_access_means_no_edit() {
+    for answer in [Answer::No, Answer::Unknown] {
+        let (mut field, mut fake) = (Field::new(), Fake::new(""));
+        fake.document_access = answer;
+        fake.keys(&mut field, "as");
+        assert_eq!(fake.text, "as");
+        assert!(!field.banned());
+    }
+}
+
+#[test]
+fn secure_input_passes_keys_without_a_ban() {
+    for answer in [Answer::Yes, Answer::Unknown] {
+        let (mut field, mut fake) = (Field::new(), Fake::new(""));
+        fake.secure_input = answer;
+        fake.keys(&mut field, "as");
+        assert_eq!(fake.text, "as");
+        assert!(!field.banned());
+        fake.secure_input = Answer::No;
+        fake.keys(&mut field, " as");
+        assert_eq!(fake.text, "as á");
+    }
+}
+
+#[test]
+fn password_signal_bans_even_after_the_field_shows_its_text() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.password = Answer::Yes;
+    fake.keys(&mut field, "as");
+    fake.password = Answer::No;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "asas");
+    assert!(field.banned());
+}
+
+#[test]
+fn unknown_password_answer_passes_keys_without_a_ban() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.password = Answer::Unknown;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert!(!field.banned());
+}
+
+#[test]
+fn unreadable_field_passes_keys() {
+    let mut field = Field::new();
+    let base = Reading {
+        secure_input: Answer::No,
+        password: Answer::No,
+        document_access: Answer::Yes,
+        selection: Some((1, 0)),
+        before: Some("a"),
+        after: Some(None),
+    };
+    assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
+    for reading in [
+        Reading { selection: None, ..base },
+        Reading { before: None, ..base },
+        Reading { after: None, ..base },
+        Reading { selection: Some((1, 2)), ..base },
+        Reading { after: Some(Some('b')), ..base },
+        Reading { after: Some(Some('\u{301}')), ..base },
+        // More text than there is room for before the caret.
+        Reading { selection: Some((0, 0)), ..base },
+    ] {
+        let mut field = Field::new();
+        assert_eq!(field.key(Key::Char('s'), &reading), Outcome::Pass, "{reading:?}");
+        assert!(!field.banned());
+    }
+}
+
+#[test]
+fn mark_with_no_letter_of_the_word_under_it() {
+    assert_eq!(typed("x \u{301}", "as"), "x \u{301}as");
+}
+
+#[test]
+fn identical_word_elsewhere_is_another_word() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.keys(&mut field, "ma");
+    // The caret now stands after another "ma".
+    fake.text = "con ma".to_owned();
+    field.moved();
+    fake.keys(&mut field, "s");
+    assert_eq!(fake.text, "con má");
+}
+
+#[test]
+fn enter_brings_an_english_word_back_and_still_reaches_the_application() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.keys(&mut field, "issue");
+    let Outcome::Replace(edit) = fake.key(&mut field, Key::Enter) else { panic!("no edit") };
+    assert!(edit.pass_key);
+    assert_eq!(fake.text, "issue\n");
+}
+
+#[test]
+fn written_without_an_edit_pending_bans() {
+    let mut field = Field::new();
+    assert!(!field.written(Some("a"), Some(1)));
+    assert!(field.banned());
+}

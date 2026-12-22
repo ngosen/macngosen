@@ -24,22 +24,27 @@ final class InputController: IMKInputController {
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
+        #if FAULTS
+            fault = UserDefaults.standard.string(forKey: "Fault") ?? ""
+        #endif
         mnf_activated(field)
         // A native password field ends the session; shown as text, the
         // password is in the field of a new one.
         // Not in a terminal: its prompts come and go on one line, and the
         // line after a prompt is an ordinary command line.
         let client = (sender as? IMKTextInput)?.bundleIdentifier() ?? ""
-        if !Self.terminals.contains(client), PasswordWatch.shared.tainted() {
+        #if FAULTS
+            let forgetful = PasswordWatch.shared.tainted() && faulted("no-memory")
+        #else
+            let forgetful = false
+        #endif
+        if !forgetful, !Self.terminals.contains(client), PasswordWatch.shared.tainted() {
             mnf_password_seen(field)
             log.notice("session starts banned: password prompt seen in this application")
         }
         mnf_console_forget(console)
         lastRefusal = 0
         shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
-        #if FAULTS
-            fault = UserDefaults.standard.string(forKey: "Fault") ?? ""
-        #endif
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Builds build/NgoSenDev.app for Apple silicon and signs it ad hoc.
+#
+#   tools/build.sh
+#
+# An ad-hoc signature is enough to run locally. Release signing is not done here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+app=build/NgoSenDev.app
+swift build --package-path app -c release --arch arm64
+bin=$(swift build --package-path app -c release --arch arm64 --show-bin-path)/NgoSen
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin" "$app/Contents/MacOS/NgoSen"
+cp app/Resources/Info.plist "$app/Contents/Info.plist"
+cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
+codesign --force --sign - "$app"
+echo "built: $app"

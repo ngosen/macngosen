@@ -4,12 +4,16 @@ Delta on top of the workspace `AGENTS.md`. macOS input method for Ngó Sen.
 
 ## Status
 
-No code yet. The architecture (how keys reach the input method, which language holds the macOS
-layer, how the app is packaged) is decided in a plan the maintainer approves; nothing here
-assumes an answer.
+An empty input method that passes every key through, built to test whether macOS registers it.
+No typing logic yet. The plan is in the notes repository
+(`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
+InputMethodKit, decisions in Rust, a thin Swift shell.
 
 ## Commands
 
+- `tools/check.sh` builds `build/NgoSenDev.app` and verifies the bundle. Run it before a merge.
+- `tools/install.sh` and `tools/uninstall.sh` change the input sources of the account they run
+  in. Use a separate macOS account or a VM, not the maintainer's own account, unless told to.
 - Core tests on this Mac: `cargo test` in `ngosen/ngosen`'s `bamboo-rs/`, and
   `cargo test -p wingosen-typing` in `ngosen/wingosen`. Both pass on `aarch64-apple-darwin`.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.

@@ -240,7 +240,8 @@ func runWeb(bundle: String, mode: String) -> Int32 {
                 ready = (try? target.check()) != nil
             }
             guard ready else { throw Failure("the page did not take focus for \(test.name)") }
-            guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
+            // macOS itself switches to a Latin keyboard inside a password field.
+            guard test.field == "secret" || currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             usleep(300_000)
             try test.steps(target, server)
             usleep(700_000)

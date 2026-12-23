@@ -23,6 +23,7 @@ struct Fake {
     distrusted: bool,
     terminal: bool,
     hidden_input: Answer,
+    browser: bool,
     /// Text a late application has yet to show.
     coming: Option<String>,
     /// The next key arrives before the application shows a late edit and
@@ -43,6 +44,7 @@ impl Fake {
             distrusted: false,
             terminal: false,
             hidden_input: Answer::No,
+            browser: false,
             coming: None,
             fast_keys: false,
         }
@@ -79,6 +81,7 @@ impl Fake {
             distrusted: self.distrusted,
             terminal: self.terminal,
             hidden_input: self.hidden_input,
+            browser: self.browser,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -247,6 +250,7 @@ fn unreadable_field_passes_keys() {
         distrusted: false,
         terminal: false,
         hidden_input: Answer::No,
+        browser: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -496,5 +500,122 @@ fn a_terminal_hiding_input_is_left_alone_without_a_ban() {
         fake.text.clear();
         fake.keys(&mut field, "as");
         assert_eq!(fake.text, "á");
+    }
+}
+
+#[test]
+fn in_a_browser_no_answer_after_the_caret_is_the_end_of_the_text() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.browser = true;
+    fake.after = None;
+    fake.keys(&mut field, "vieejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn outside_a_browser_no_answer_after_the_caret_is_left_alone() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.after = None;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert_eq!(field.refusal(), Some(Refusal::TextAfterUnreadable));
+}
+
+#[test]
+fn in_a_browser_a_letter_after_the_caret_still_stops_the_edit() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.browser = true;
+    fake.after = Some(Some('d'));
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert_eq!(field.refusal(), Some(Refusal::InsideWord));
+}
+
+#[test]
+fn in_a_browser_the_password_ban_ends_in_an_empty_field() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.browser = true;
+    fake.after = None;
+    field.password_seen();
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "á");
+    assert!(!field.banned());
+}
+
+#[test]
+fn in_a_browser_a_shown_password_keeps_the_ban() {
+    let mut field = Field::new();
+    // "Show password": the field holds what was typed so far.
+    let mut fake = Fake::new("ban");
+    fake.browser = true;
+    fake.after = None;
+    field.password_seen();
+    fake.keys(&mut field, "j as");
+    assert_eq!(fake.text, "banj as");
+    assert!(field.banned());
+}
+
+#[test]
+fn in_a_browser_an_empty_password_field_keeps_the_ban() {
+    for (password, secure) in [(Answer::Yes, Answer::Yes), (Answer::No, Answer::Yes), (Answer::Unknown, Answer::No)] {
+        let mut field = Field::new();
+        let mut fake = Fake::new("");
+        fake.browser = true;
+        fake.after = None;
+        fake.password = password;
+        fake.secure_input = secure;
+        field.password_seen();
+        fake.keys(&mut field, "as");
+        assert_eq!(fake.text, "as");
+        assert!(field.banned());
+    }
+}
+
+#[test]
+fn in_a_browser_an_unconfirmed_edit_still_bans_in_an_empty_field() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    fake.browser = true;
+    fake.after = None;
+    fake.takes = Takes::Nothing;
+    fake.keys(&mut field, "as");
+    assert!(field.banned());
+    fake.takes = Takes::Edits;
+    fake.text.clear();
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+}
+
+#[test]
+fn outside_a_browser_an_empty_field_keeps_the_password_ban() {
+    let mut field = Field::new();
+    let mut fake = Fake::new("");
+    field.password_seen();
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "as");
+    assert!(field.banned());
+}
+
+#[test]
+fn late_application_gets_the_english_word_back_at_the_space() {
+    for fast in [false, true] {
+        let (mut field, mut fake) = (Field::new(), Fake::new(""));
+        fake.takes = Takes::Late;
+        fake.fast_keys = fast;
+        for c in "issue ".chars() {
+            // Shown by the time the next key comes.
+            if let Some(text) = fake.coming.take() {
+                fake.text = text;
+            }
+            fake.key(&mut field, Key::Char(c));
+        }
+        if let Some(text) = fake.coming.take() {
+            fake.text = text;
+        }
+        assert_eq!(fake.text, "issue ", "fast keys: {fast}");
     }
 }

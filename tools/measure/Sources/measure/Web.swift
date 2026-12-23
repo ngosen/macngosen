@@ -223,6 +223,10 @@ let shownFirst = WebCase(
     abc: "banj as")
 
 func runWeb(bundle: String, mode: String) -> Int32 {
+    var settle: useconds_t = 300_000
+    if let at = CommandLine.arguments.firstIndex(of: "--settle-ms"), at + 1 < CommandLine.arguments.count, let ms = UInt32(CommandLine.arguments[at + 1]) {
+        settle = ms * 1000
+    }
     if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
     let before = currentSource()
     let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
@@ -249,7 +253,15 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", server.url])
         }
         opened = true
-        for test in mode == "shown-first" ? [shownFirst] : webCases {
+        // --type "a,b,c": each piece typed into a freshly emptied field and
+        // only reported, to find the key at which a result goes wrong.
+        var cases = mode == "shown-first" ? [shownFirst] : webCases
+        if let at = CommandLine.arguments.firstIndex(of: "--type"), at + 1 < CommandLine.arguments.count {
+            cases = CommandLine.arguments[at + 1].split(separator: ",").map { piece in
+                WebCase(name: "typed \(piece.count) keys", field: "plain", before: [], steps: { target, _ in try target.line(String(piece)) }, marks: "", abc: "")
+            }
+        }
+        for test in cases {
             wantedField = test.field
             var ready = false
             for _ in 0..<80 where !ready {
@@ -261,7 +273,9 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             guard ready else { throw Failure("the page did not take focus for \(test.name)") }
             // macOS itself switches to a Latin keyboard inside a password field.
             guard test.field == "secret" || currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
-            usleep(300_000)
+            // A browser hands the field to the input method a moment after
+            // the page gives it the caret.
+            usleep(settle)
             try test.steps(target, server)
             usleep(700_000)
             let got = server.latest()?[test.field] as? String

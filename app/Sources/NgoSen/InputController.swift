@@ -125,6 +125,10 @@ final class InputController: IMKInputController {
     // that have no other way to type. None at present.
     private static let distrusted: Set<String> = []
 
+    /// Measured: asked for the one character after the caret, these answer
+    /// whenever there is one, and only then. Their length is always 0.
+    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac"]
+
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
         "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
@@ -276,7 +280,8 @@ final class InputController: IMKInputController {
                 after: after.value,
                 distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 terminal: terminal ? 1 : 0,
-                hidden_input: hidden)
+                hidden_input: hidden,
+                browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -362,7 +367,9 @@ final class InputController: IMKInputController {
 
     private func charAfter(_ caret: Int, in client: IMKTextInput) -> (state: UInt8, value: UInt32) {
         var actual = NSRange(location: NSNotFound, length: 0)
-        if let text = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual),
+        // One character: a browser gives no answer to a range that runs
+        // past the end, also when a character is there.
+        if let text = client.string(from: NSRange(location: caret, length: 1), actualRange: &actual),
             actual.location == caret, let scalar = text.unicodeScalars.first
         {
             return (2, scalar.value)

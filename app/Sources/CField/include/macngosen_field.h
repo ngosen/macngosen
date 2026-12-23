@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 6
+#define MNF_ABI_VERSION 7
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -39,6 +39,9 @@ typedef struct {
     // Whether a terminal of the application hides typed input: 0 no, 1 yes,
     // 2 unknown. 0 outside terminals.
     uint8_t hidden_input;
+    // Not 0 for a browser where no answer about the character after the
+    // caret means the end of the text.
+    uint8_t browser;
 } MnfReading;
 
 typedef struct {

@@ -933,6 +933,64 @@ fn lagging_backspace_over_the_space_reopens_the_word() {
 }
 
 #[test]
+fn lagging_a_word_after_backspace_empties_text_not_typed_here_gets_marks() {
+    // An address bar: its old text is selected and erased, then a word is typed.
+    let (mut field, mut fake) = lagging("x");
+    fake.text.pop();
+    field.erased();
+    fake.keys(&mut field, "tieengs vieetj");
+    assert_eq!(fake.text, "tiếng việt");
+}
+
+#[test]
+fn lagging_a_word_after_one_backspace_erases_everything_typed_gets_marks() {
+    // The address bar again: what was typed is selected and erased at once.
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "tieengs vieetj");
+    fake.text.clear();
+    field.erased();
+    fake.keys(&mut field, "tieengs vieetj");
+    assert_eq!(fake.text, "tiếng việt");
+}
+
+#[test]
+fn lagging_enter_brings_an_english_word_back() {
+    // A search typed into an address bar: one word, then Return.
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "issue");
+    assert_eq!(fake.text, "isue");
+    fake.key(&mut field, Key::Enter);
+    assert_eq!(fake.text, "issue\n");
+    assert!(!field.banned());
+}
+
+#[test]
+fn lagging_enter_leaves_a_word_not_typed_here_alone() {
+    let (mut field, mut fake) = lagging("isue");
+    fake.key(&mut field, Key::Enter);
+    assert_eq!(fake.text, "isue\n");
+}
+
+#[test]
+fn lagging_a_word_after_enter_brought_a_word_back_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "issue");
+    fake.key(&mut field, Key::Enter);
+    fake.keys(&mut field, "vieetj");
+    assert_eq!(fake.text, "issue\nviệt");
+    assert!(!field.banned());
+}
+
+#[test]
+fn lagging_a_letter_after_backspace_inside_a_word_not_typed_here_edits_nothing() {
+    let (mut field, mut fake) = lagging("toanx");
+    fake.text.pop();
+    field.erased();
+    fake.keys(&mut field, "s as");
+    assert_eq!(fake.text, "toans á");
+}
+
+#[test]
 fn lagging_backspace_twice_over_a_space_gives_the_word_up() {
     let (mut field, mut fake) = lagging("");
     fake.keys(&mut field, "ab toan  ");

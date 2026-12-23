@@ -17,7 +17,11 @@ password ban ends in an empty field. Chrome and Edge describe the text a step be
 renew their answers only when a key goes through. There a word is edited only when it was typed
 from its start in this session and the answer ends with exactly that word; the first key after a
 pause of more than a second never edits. Enter and a key that may move the caret count as such a
-pause. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
+pause. Backspace into text that was not typed here, and an answer that does not end with the word
+remembered, are followed the same way: the key goes through and the next answer tells whether it
+started a word (an address bar emptied and typed into). Enter puts an English word back only when
+the answer is fresh and ends with exactly the word typed; the word typed right after that stays
+without marks while the edit is unreported. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
 the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a

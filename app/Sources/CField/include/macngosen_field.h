@@ -89,6 +89,8 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+// Trial: the same for an application that is not a terminal.
+int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
 
 // A memory of password prompts for the whole process: "show password"
 // activates a session, and activation lifts the ban of the one before.

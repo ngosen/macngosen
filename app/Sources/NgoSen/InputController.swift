@@ -89,7 +89,103 @@ final class InputController: IMKInputController {
         }
     }
 
+    // Trial: the word being typed is kept as marked text, owned by the
+    // application, for applications that describe their text unreliably.
+    private static let composers: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac"]
+    private var composing = ""
+
+    private func showComposing(in client: IMKTextInput) {
+        let style = UserDefaults.standard.integer(forKey: "TrialUnderline")
+        // 0: no underline attribute. 1: thin underline. 2: explicit "none".
+        var attributes: [NSAttributedString.Key: Any] = [.markedClauseSegment: 0]
+        if style == 1 { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if style == 2 { attributes[.underlineStyle] = 0 }
+        let end = composing.utf16.count
+        client.setMarkedText(
+            NSAttributedString(string: composing, attributes: attributes), selectionRange: NSRange(location: end, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
+    private func commitComposing(in client: IMKTextInput, adding extra: String = "") {
+        guard !composing.isEmpty || !extra.isEmpty else { return }
+        client.insertText(composing + extra, replacementRange: NSRange(location: NSNotFound, length: 0))
+        composing = ""
+    }
+
+    override func commitComposition(_ sender: Any!) {
+        if let client = sender as? IMKTextInput, !composing.isEmpty {
+            log.notice("trial: commit asked by the application")
+            commitComposing(in: client)
+            mnf_console_forget(console)
+        }
+    }
+
+    override func cancelComposition() {
+        log.notice("trial: cancel asked, composing \(self.composing.isEmpty ? 0 : 1, privacy: .public)")
+        composing = ""
+        mnf_console_forget(console)
+        super.cancelComposition()
+    }
+
+    override func composedString(_ sender: Any!) -> Any! {
+        composing as NSString
+    }
+
+    override func originalString(_ sender: Any!) -> NSAttributedString! {
+        NSAttributedString(string: "")
+    }
+
+    private func typeComposing(_ event: NSEvent, client: IMKTextInput) -> Bool {
+        // The application dropped the marked text behind our back: the
+        // page emptied the field, or the caret was moved.
+        if shapes, !composing.isEmpty {
+            let marked = client.markedRange()
+            log.notice("trial: composing \(self.composing.utf16.count, privacy: .public) marked \(marked.location == NSNotFound ? -1 : marked.location, privacy: .public)+\(marked.length, privacy: .public) caret \(client.selectedRange().location, privacy: .public)")
+        }
+        if !composing.isEmpty, client.markedRange().length == 0 {
+            log.notice("trial: marked text gone, word forgotten")
+            composing = ""
+            mnf_console_forget(console)
+        }
+        if IsSecureEventInputEnabled() {
+            commitComposing(in: client)
+            mnf_console_forget(console)
+            return false
+        }
+        guard case .char(let scalar)? = typedKey(event) else {
+            if event.keyCode == backspace, !composing.isEmpty {
+                composing.removeLast()
+                mnf_console_erased(console)
+                showComposing(in: client)
+                return true
+            }
+            // Enter, Tab, arrows, shortcuts: the word is finished first.
+            commitComposing(in: client)
+            if event.keyCode == backspace { mnf_console_erased(console) } else { mnf_console_forget(console) }
+            return false
+        }
+        var out = MnfText()
+        let verdict = mnf_word_key(console, scalar.value, &out)
+        if verdict == MNF_REPLACE {
+            defer { mnf_edit_free(out.text, out.len) }
+            for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
+                if unit.value == 0x7F { if !composing.isEmpty { composing.removeLast() } } else { composing.unicodeScalars.append(unit) }
+            }
+        } else {
+            composing.unicodeScalars.append(scalar)
+        }
+        // A word ends at anything that is not a letter or a digit.
+        if let last = composing.last, !(last.isLetter || last.isNumber) {
+            commitComposing(in: client)
+        } else {
+            showComposing(in: client)
+        }
+        return true
+    }
+
     override func deactivateServer(_ sender: Any!) {
+        if let client = sender as? IMKTextInput, !composing.isEmpty { commitComposing(in: client) }
+        composing = ""
         log.notice("session deactivated")
         passwordWatch?.invalidate()
         passwordWatch = nil
@@ -100,6 +196,9 @@ final class InputController: IMKInputController {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
+        }
+        if Self.composers.contains(client.bundleIdentifier() ?? "") {
+            return typeComposing(event, client: client)
         }
         #if FAULTS
             if (client.bundleIdentifier() ?? "").hasPrefix("dev.warp."), faulted("warp-erase") {

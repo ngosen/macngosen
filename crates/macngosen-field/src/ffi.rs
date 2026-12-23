@@ -346,6 +346,30 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
     })
 }
 
+/// Trial: `mnf_console_key` for an application that is not a terminal.
+///
+/// # Safety
+/// As `mnf_console_key`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let Some(ch) = char::from_u32(key) else { return ERROR };
+        match console.key(ch, || Answer::No) {
+            Sent::Pass => PASS,
+            Sent::Text(text) => {
+                let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+                let len = units.len();
+                unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+                REPLACE
+            }
+        }
+    })
+}
+
 /// Whether a terminal held by application `app` hides typed input: 0 no,
 /// 1 yes, 2 unknown.
 #[unsafe(no_mangle)]

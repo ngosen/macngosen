@@ -143,7 +143,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
         let title = focusedTitle(of: front.pid)
         guard title.contains("Google Docs") || title.contains("Google Tài liệu") else {
-            throw Failure("the focused window is not a document")
+            throw Failure("the focused window is not a document: [\(title)]")
         }
     }
     var original: String?
@@ -158,7 +158,12 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
             usleep(500_000)
             ready = (try? target.check()) != nil
         }
-        guard ready else { throw Failure("the document window did not come to the front") }
+        guard ready else {
+            // The window opened here is the one in front: its title tells why it was not taken.
+            let front = focusedApplication()
+            let title = front.map { $0.bundle == bundle ? focusedTitle(of: $0.pid) : "another application: \($0.bundle)" } ?? "unknown"
+            throw Failure("the document window did not come to the front; in front: [\(title)]")
+        }
         sleep(10)
         // To the end of the document, on a line of its own.
         try target.key(down, command: true)

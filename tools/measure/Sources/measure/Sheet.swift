@@ -82,7 +82,7 @@ func runSheet(bundle: String, url: String, marks: Bool) -> Int32 {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
         let title = focusedTitle(of: front.pid)
         guard title.contains("Google Sheets") || title.contains("Google Trang tính") else {
-            throw Failure("the focused window is not a spreadsheet")
+            throw Failure("the focused window is not a spreadsheet: [\(title)]")
         }
     }
     do {
@@ -96,7 +96,12 @@ func runSheet(bundle: String, url: String, marks: Bool) -> Int32 {
             usleep(500_000)
             ready = (try? target.check()) != nil
         }
-        guard ready else { throw Failure("the spreadsheet window did not come to the front") }
+        guard ready else {
+            // The window opened here is the one in front: its title tells why it was not taken.
+            let front = focusedApplication()
+            let title = front.map { $0.bundle == bundle ? focusedTitle(of: $0.pid) : "another application: \($0.bundle)" } ?? "unknown"
+            throw Failure("the spreadsheet window did not come to the front; in front: [\(title)]")
+        }
         // The grid takes the keyboard some time after the title shows.
         sleep(8)
         for test in sheetCases {

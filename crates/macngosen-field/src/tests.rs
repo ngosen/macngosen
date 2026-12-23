@@ -24,6 +24,12 @@ struct Fake {
     terminal: bool,
     hidden_input: Answer,
     browser: bool,
+    lagging: bool,
+    /// What the application says its text is at the next key, when that
+    /// is not what it holds.
+    reports: Option<String>,
+    /// The next key comes after a pause.
+    paused: bool,
     /// Text a late application has yet to show.
     coming: Option<String>,
     /// The next key arrives before the application shows a late edit and
@@ -45,6 +51,9 @@ impl Fake {
             terminal: false,
             hidden_input: Answer::No,
             browser: false,
+            lagging: false,
+            reports: None,
+            paused: false,
             coming: None,
             fast_keys: false,
         }
@@ -56,7 +65,7 @@ impl Fake {
             self.text = text;
         }
         let back = self.last_utf16(read_back);
-        field.settle(Some(&back), Some(self.caret()));
+        field.settle(field.edit_serial(), Some(&back), Some(self.caret()));
     }
 
     fn caret(&self) -> u64 {
@@ -70,18 +79,22 @@ impl Fake {
 
     /// One key, driven the way the shell drives it. Returns the outcome.
     fn key(&mut self, field: &mut Field, key: Key) -> Outcome {
-        let before = self.last_utf16(READ_UTF16);
+        let stale = self.reports.take();
+        let before = stale.clone().unwrap_or_else(|| self.last_utf16(READ_UTF16));
+        let caret = stale.as_ref().map_or(self.caret(), |s| s.encode_utf16().count() as u64);
         let reading = Reading {
             secure_input: self.secure_input,
             password: self.password,
             document_access: self.document_access,
-            selection: Some((self.caret(), self.selected)),
+            selection: Some((caret, self.selected)),
             before: Some(&before),
             after: self.after,
             distrusted: self.distrusted,
             terminal: self.terminal,
             hidden_input: self.hidden_input,
             browser: self.browser,
+            lagging: self.lagging,
+            idle: std::mem::take(&mut self.paused),
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -251,6 +264,8 @@ fn unreadable_field_passes_keys() {
         terminal: false,
         hidden_input: Answer::No,
         browser: false,
+        lagging: false,
+        idle: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -395,7 +410,7 @@ fn edit_that_never_shows_bans_when_the_timer_reads_back() {
 fn timer_after_the_edit_was_confirmed_changes_nothing() {
     let (mut field, mut fake) = (Field::new(), Fake::new(""));
     fake.keys(&mut field, "as");
-    field.settle(Some("something else"), Some(9));
+    field.settle(field.edit_serial(), Some("something else"), Some(9));
     assert!(!field.banned());
 }
 
@@ -618,4 +633,225 @@ fn late_application_gets_the_english_word_back_at_the_space() {
         }
         assert_eq!(fake.text, "issue ", "fast keys: {fast}");
     }
+}
+
+fn lagging(start: &str) -> (Field, Fake) {
+    let mut fake = Fake::new(start);
+    fake.lagging = true;
+    fake.browser = true;
+    fake.after = None;
+    (Field::new(), fake)
+}
+
+#[test]
+fn lagging_a_word_typed_from_its_start_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "vieejt as");
+    assert_eq!(fake.text, "việt á");
+}
+
+#[test]
+fn lagging_a_word_already_in_the_field_is_left_alone() {
+    let (mut field, mut fake) = lagging("vie");
+    fake.keys(&mut field, "ejt");
+    assert_eq!(fake.text, "vieejt");
+    assert_eq!(field.refusal(), Some(Refusal::Mismatch));
+}
+
+#[test]
+fn lagging_marks_return_with_the_next_word() {
+    let (mut field, mut fake) = lagging("vie");
+    fake.keys(&mut field, "ejt as");
+    assert_eq!(fake.text, "vieejt á");
+}
+
+#[test]
+fn lagging_a_stale_answer_after_the_page_empties_the_field_costs_one_word() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "chaof");
+    assert_eq!(fake.text, "chào");
+    // The page empties the field; the application still describes the old
+    // text at the next key.
+    fake.text.clear();
+    fake.reports = Some("chào".to_owned());
+    fake.keys(&mut field, "banj as");
+    assert_eq!(fake.text, "banj á");
+}
+
+#[test]
+fn lagging_a_key_that_may_move_the_caret_ends_the_word() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "vie");
+    field.moved();
+    fake.keys(&mut field, "ejt as");
+    assert_eq!(fake.text, "vieejt á");
+}
+
+#[test]
+fn lagging_backspace_is_followed() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "vieet");
+    for _ in 0..2 {
+        fake.text.pop();
+        field.erased();
+    }
+    fake.keys(&mut field, "eejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_an_application_that_shows_edits_late_still_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.takes = Takes::Late;
+    fake.keys(&mut field, "vieejt as");
+    assert_eq!(fake.text, "việt á");
+    assert!(!field.banned());
+}
+
+#[test]
+fn lagging_the_english_word_comes_back_at_the_space() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "issue as");
+    assert_eq!(fake.text, "issue á");
+}
+
+#[test]
+fn lagging_the_first_key_after_a_pause_never_edits() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "chao");
+    fake.paused = true;
+    fake.keys(&mut field, "s");
+    assert_eq!(fake.text, "chaos");
+    assert_eq!(field.refusal(), Some(Refusal::Mismatch));
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.text, "chaos á");
+}
+
+#[test]
+fn lagging_a_field_emptied_during_a_pause_does_not_swallow_the_next_key() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "banj as");
+    assert_eq!(fake.text, "bạn á");
+    // The page empties the field without a key; the old text is still
+    // described, and x would put a mark on its last word.
+    fake.text.clear();
+    fake.reports = Some("bạn á".to_owned());
+    fake.paused = true;
+    fake.keys(&mut field, "xin chaof");
+    assert_eq!(fake.text, "xin chào");
+}
+
+#[test]
+fn lagging_a_pause_before_a_key_that_changes_nothing_keeps_the_word() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "vi");
+    fake.paused = true;
+    fake.keys(&mut field, "eejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_the_first_word_after_the_page_changes_the_field_gets_marks() {
+    let (mut field, mut fake) = lagging("ab csd");
+    // The page empties the field during a pause; the first key is still
+    // answered with the old text, the second with the new.
+    fake.text.clear();
+    fake.reports = Some("ab csd".to_owned());
+    fake.paused = true;
+    fake.keys(&mut field, "vieejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_a_key_after_a_pause_behind_an_old_word_starts_nothing() {
+    let (mut field, mut fake) = lagging("vie");
+    fake.paused = true;
+    fake.keys(&mut field, "ejt as");
+    assert_eq!(fake.text, "vieejt á");
+}
+
+#[test]
+fn lagging_a_new_word_after_the_field_is_emptied_behind_a_finished_word_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "vieejt");
+    assert_eq!(fake.text, "việt");
+    // Sent with a click: the page empties the field, and the first key is
+    // answered with the old text, which is the very word remembered.
+    fake.text.clear();
+    fake.reports = Some("việt".to_owned());
+    fake.paused = true;
+    fake.keys(&mut field, "chaof");
+    assert_eq!(fake.text, "chào");
+}
+
+#[test]
+fn lagging_a_new_word_gets_marks_when_the_old_answer_is_refused() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "iss");
+    assert_eq!(fake.text, "is");
+    fake.text.clear();
+    fake.reports = Some("is".to_owned());
+    fake.paused = true;
+    fake.keys(&mut field, "vieejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_a_password_ban_ends_with_a_word_that_starts_an_empty_field() {
+    let (mut field, mut fake) = lagging("");
+    field.password_seen();
+    // The first key in the new, empty field is answered with nothing new.
+    fake.reports = Some("x".to_owned());
+    fake.paused = true;
+    fake.keys(&mut field, "vieejt as");
+    assert_eq!(fake.text, "việt á");
+}
+
+#[test]
+fn lagging_a_password_ban_stays_in_a_field_that_holds_text() {
+    let (mut field, mut fake) = lagging("banj");
+    field.password_seen();
+    fake.paused = true;
+    fake.keys(&mut field, " as");
+    assert_eq!(fake.text, "banj as");
+    assert!(field.banned());
+}
+
+#[test]
+fn timer_of_an_earlier_late_edit_does_not_judge_the_next_one() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    fake.text = fake.coming.take().unwrap();
+    let first = field.edit_serial();
+    // The next key comes before the first edit's timer.
+    fake.keys(&mut field, "s");
+    fake.text = fake.coming.take().unwrap();
+    assert_eq!(fake.text, "as");
+    // The first edit's timer reads the one unit it asked for.
+    assert!(field.settle(first, Some("s"), Some(2)));
+    assert!(!field.banned());
+    assert!(field.settle(field.edit_serial(), Some("as"), Some(2)));
+    assert!(!field.banned());
+}
+
+#[test]
+fn timer_of_a_late_edit_that_never_showed_still_bans() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    assert!(!field.settle(field.edit_serial(), Some("s"), Some(2)));
+    assert!(field.banned());
+}
+
+#[test]
+fn lagging_a_password_ban_stays_when_a_new_word_follows_other_text() {
+    let (mut field, mut fake) = lagging("xyz ");
+    field.password_seen();
+    fake.paused = true;
+    fake.keys(&mut field, "as");
+    assert_eq!(fake.text, "xyz as");
+    assert!(field.banned());
 }

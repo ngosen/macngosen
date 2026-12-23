@@ -230,6 +230,14 @@ func ordinaryCases(_ field: String) -> [WebCase] {
 let webCases =
     ordinaryCases("plain") + ordinaryCases("area") + ordinaryCases("rich") + passwordCases
     + [
+        // Enter in the middle of a word ends the word and breaks the line.
+        WebCase(
+            name: "area enter after a word", field: "area", before: [],
+            steps: { target, _ in
+                try target.line("chaof")
+                try target.key(enter)
+                try target.line("banj ")
+            }, marks: "chào\nbạn ", abc: "chaof\nbanj "),
         WebCase(
             name: "plain after a password", field: "plain", before: [], steps: { target, _ in try target.line("vieejt") }, marks: "việt", abc: "vieejt",
             afterPassword: true)
@@ -299,7 +307,8 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             for _ in 0..<80 where !ready {
                 usleep(150_000)
                 guard server.latest() != nil else { continue }
-                try? server.send(["reset"] + test.before + [test.field])
+                // Leaving the field first ends a word still being composed.
+                try? server.send(["blur", "reset"] + test.before + [test.field])
                 ready = (try? target.check()) != nil
             }
             guard ready else { throw Failure("the page did not take focus for \(test.name)") }
@@ -314,11 +323,22 @@ func runWeb(bundle: String, mode: String) -> Int32 {
                 usleep(300_000)
             }
             // macOS itself switches to a Latin keyboard inside a password field.
-            guard test.field == "secret" || currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
+            // Leaving a password field, the system takes a moment to give
+            // the keyboard back.
+            if test.field != "secret" {
+                for _ in 0..<20 where currentSource() != wanted { usleep(100_000) }
+                guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
+            }
             // A browser hands the field to the input method a moment after
             // the page gives it the caret.
             usleep(settle)
             try test.steps(target, server)
+            // Time for a screenshot of the field as it stands.
+            if let at = CommandLine.arguments.firstIndex(of: "--hold-ms"), at + 1 < CommandLine.arguments.count, let ms = UInt32(CommandLine.arguments[at + 1]) {
+                print("holding \(test.name)")
+                fflush(stdout)
+                usleep(ms * 1000)
+            }
             usleep(700_000)
             // An editable block ends a line with a no-break space.
             let got = (server.latest()?[test.field] as? String)?.replacingOccurrences(of: "\u{a0}", with: " ")

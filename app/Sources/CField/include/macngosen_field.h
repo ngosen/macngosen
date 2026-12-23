@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 7
+#define MNF_ABI_VERSION 8
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -42,6 +42,12 @@ typedef struct {
     // Not 0 for a browser where no answer about the character after the
     // caret means the end of the text.
     uint8_t browser;
+    // Not 0 for an application whose answers lag behind its text: only a
+    // word typed in this session is edited, while the answers agree with it.
+    uint8_t lagging;
+    // Not 0 when no key went through the session for a while: a lagging
+    // application may then describe text that has since changed.
+    uint8_t idle;
 } MnfReading;
 
 typedef struct {
@@ -66,7 +72,9 @@ void mnf_edit_free(uint16_t *insert, size_t len);
 // 1 confirmed, 0 not confirmed (banned), 2 text as it was: read again later and call mnf_settle.
 int32_t mnf_written(MnfField *field, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
 // 1 shown or settled already, 0 not shown (banned).
-int32_t mnf_settle(MnfField *field, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
+// Names the edit just made, for mnf_settle.
+uint64_t mnf_edit_serial(const MnfField *field);
+int32_t mnf_settle(MnfField *field, uint64_t serial, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
 
 // Terminals that give an input method nothing to read: the word is the one
 // remembered from the keys typed.

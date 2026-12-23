@@ -76,6 +76,7 @@ func runSheet(bundle: String, url: String, marks: Bool) -> Int32 {
     let before = currentSource()
     var status: Int32 = 0
     var opened = false
+    let tidy = Tidy(bundle: bundle)
     // The window in front must be the spreadsheet: its title names the
     // product in the browser's language.
     let target = Target(owner: .bundle(bundle), mark: "Google") {
@@ -147,6 +148,7 @@ func runSheet(bundle: String, url: String, marks: Bool) -> Int32 {
     }
     if opened, (try? target.check()) != nil { try? press(13, command: true) }
     usleep(300_000)
+    tidy.finish()
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

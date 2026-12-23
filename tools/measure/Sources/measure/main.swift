@@ -365,8 +365,12 @@ let before = currentSource()
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
 let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
 
+let tidy = Tidy(bundle: bundle)
+
 func restore() {
     if let previous = source(before) { TISSelectInputSource(previous) }
+    // Last, once the shell and the window of this run are gone.
+    defer { tidy.finish() }
     // After a stop the shell of this run is still waiting: end it, by the
     // process number it wrote down itself.
     let ready = folder.appendingPathComponent("ready").path

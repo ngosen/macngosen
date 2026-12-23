@@ -109,6 +109,15 @@ final class InputController: IMKInputController {
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
         // Keys this input method pressed itself: the application's, untouched.
+        if switches != KeyboardSwitches.count {
+            // Keys typed with another keyboard were not seen here: nothing
+            // remembered describes the text any more. Some clients announce
+            // neither the end nor the start of a session.
+            switches = KeyboardSwitches.count
+            commitComposing(in: client)
+            mnf_console_forget(console)
+            mnf_moved(field)
+        }
         if isOwn(event) {
             if shapes { log.notice("own key") }
             return false
@@ -383,6 +392,7 @@ final class InputController: IMKInputController {
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
+    private var switches = KeyboardSwitches.count
 
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
@@ -727,5 +737,18 @@ final class PasswordWatch {
     /// not been left since.
     func tainted() -> Bool {
         mnf_memory_tainted(memory, look()) == 1
+    }
+}
+
+/// Counts changes of the selected keyboard, for every session of this
+/// process.
+enum KeyboardSwitches {
+    private(set) static var count = 0
+    private static var observer: NSObjectProtocol?
+
+    static func watch() {
+        guard observer == nil else { return }
+        let name = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
+        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in count += 1 }
     }
 }

@@ -256,6 +256,8 @@ func ask(_ program: String, into file: String) -> (Target) throws -> Void {
         try $0.line("./\(program) \(file)")
         try $0.key(enter)
         usleep(900_000)
+        // Control for the clean-up: a stop while a prompt is waiting.
+        if CommandLine.arguments.contains("--stop-in-prompt") { throw Failure("stopped inside a prompt, as asked") }
         try $0.line("banj as")
         try $0.key(enter)
         usleep(600_000)
@@ -363,6 +365,23 @@ func restore() {
     // process number it wrote down itself.
     let ready = folder.appendingPathComponent("ready").path
     if let shell = (try? String(contentsOfFile: ready, encoding: .utf8)).flatMap({ pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }), shell > 1 {
+        // A terminal whose shell ends while a prompt is waiting turns
+        // Secure Input on and keeps it, with nothing left to give it
+        // back. Interrupt the prompt first, as Control-C would, and let
+        // the terminal see the line return to normal.
+        let list = Process()
+        let pipe = Pipe()
+        list.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        list.arguments = ["-P", String(shell)]
+        list.standardOutput = pipe
+        if (try? list.run()) != nil {
+            let children = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            list.waitUntilExit()
+            for child in children.split(separator: "\n").compactMap({ pid_t($0) }) { kill(child, SIGINT) }
+        }
+        kill(shell, SIGINT)
+        usleep(500_000)
+        for _ in 0..<30 where IsSecureEventInputEnabled() { usleep(100_000) }
         kill(shell, SIGHUP)
     }
     if bundle == "com.apple.Terminal" {
@@ -382,6 +401,9 @@ func restore() {
         try? run("/usr/bin/osascript", ["-e", script])
     }
     try? FileManager.default.removeItem(at: folder)
+    if IsSecureEventInputEnabled() {
+        print("WARNING: Secure Input is still on after the clean-up; the application holding it has to be quit")
+    }
 }
 for number in [SIGINT, SIGTERM, SIGHUP] {
     signal(number) { _ in

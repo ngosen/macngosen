@@ -109,6 +109,13 @@ final class InputController: IMKInputController {
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
         // Keys this input method pressed itself: the application's, untouched.
+        // Measured in Chrome: switching the keyboard ends no session, so a
+        // word left as marked text stayed open and was committed at the
+        // next key seen, after what the other keyboard had typed.
+        KeyboardSwitches.left = { [weak self] in
+            guard let self, !self.composing.isEmpty, let client = self.client() else { return }
+            self.commitComposing(in: client)
+        }
         if switches != KeyboardSwitches.count {
             // Keys typed with another keyboard were not seen here: nothing
             // remembered describes the text any more. Some clients announce
@@ -117,6 +124,11 @@ final class InputController: IMKInputController {
             commitComposing(in: client)
             mnf_console_forget(console)
             mnf_moved(field)
+            // A first letter remembered from before the switch is no longer
+            // the character before the caret.
+            mnf_standin_broke(standIn)
+            afterLetter = false
+            lastTyped = nil
         }
         if isOwn(event) {
             if shapes { log.notice("own key") }
@@ -778,6 +790,8 @@ final class PasswordWatch {
 enum KeyboardSwitches {
     private(set) static var count = 0
     private static var observer: NSObjectProtocol?
+    /// Called at a switch away, by the session that last had a key.
+    static var left: (() -> Void)?
 
     static func watch() {
         guard observer == nil else { return }
@@ -790,7 +804,10 @@ enum KeyboardSwitches {
             let id = TISGetInputSourceProperty(now, kTISPropertyInputSourceID).map {
                 Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
             }
-            if !(id ?? "").hasPrefix(Bundle.main.bundleIdentifier ?? "\u{0}") { count += 1 }
+            if !(id ?? "").hasPrefix(Bundle.main.bundleIdentifier ?? "\u{0}") {
+                count += 1
+                left?()
+            }
         }
     }
 }

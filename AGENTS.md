@@ -21,7 +21,13 @@ stays at 1 whatever is typed): there, and only there, the word is composed as ma
 the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
 key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
-edits bans the session. The plan is in the notes repository
+edits bans the session. VS Code's terminal answers like its editor but takes an edit as added
+text, so which box has the focus is asked through Accessibility (the element's class names, on a
+thread of its own, after each key and on a timer): the editor is edited, the terminal and any
+other box type as they are, and so does all of VS Code without the permission. On macOS 27.3 the
+permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
+names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
+every rebuild. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.
 

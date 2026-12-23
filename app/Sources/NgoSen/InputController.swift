@@ -134,7 +134,9 @@ final class InputController: IMKInputController {
             }
             switch kind {
             case 1: break
-            case 2: return typeInConsole(event, client: client)
+            // Measured: in the terminal, erase characters sent as text work
+            // for a program that reads lines, but break the line at the
+            // shell's prompt. Until that is understood it types as it is.
             default: return false
             }
         }

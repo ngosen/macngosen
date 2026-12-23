@@ -15,6 +15,10 @@ enum FocusedBox {
     private static var watched: pid_t = 0
     private static var answer: UInt8?
     private static var timer: Timer?
+    private static var answered = Date.distantPast
+    /// Measured: now and then the application does not answer in time. One
+    /// missed answer is not a move of the focus; the last one stands this long.
+    private static let patience: TimeInterval = 1
     /// For diagnostics: -1 no permission, otherwise the last error number.
     private(set) static var status: Int32 = 0
 
@@ -43,12 +47,18 @@ enum FocusedBox {
     /// application has been asked again.
     static func forget() {
         answer = nil
+        answered = .distantPast
     }
 
     /// Asks once the application has had the key.
     static func askSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { ask() }
     }
+
+    // The question waits for the application, and the application may be
+    // waiting for a key to be handled: it is never asked on the main thread.
+    private static let queue = DispatchQueue(label: "io.github.ngosen.inputmethod.box")
+    private static var asking = false
 
     private static func ask() {
         let pid = watched
@@ -57,6 +67,27 @@ enum FocusedBox {
             answer = nil
             return
         }
+        guard !asking else { return }
+        asking = true
+        queue.async {
+            let (error, kind) = question(pid)
+            DispatchQueue.main.async {
+                asking = false
+                // The focus may have gone to another application meanwhile.
+                guard watched == pid else { return }
+                status = error
+                if let kind {
+                    answer = kind
+                    answered = Date()
+                } else if Date().timeIntervalSince(answered) > patience {
+                    answer = nil
+                }
+            }
+        }
+    }
+
+    /// Runs on `queue` only.
+    private static func question(_ pid: pid_t) -> (Int32, UInt8?) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
         if described != pid {
@@ -66,18 +97,16 @@ enum FocusedBox {
         }
         var focused: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
-        status = error.rawValue
         guard error == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
             // Ask for the switch again next time: the application may have
             // been restarted, or not be ready yet.
             described = 0
-            answer = nil
-            return
+            return (error.rawValue, nil)
         }
         var classes: CFTypeRef?
         AXUIElementCopyAttributeValue(focused as! AXUIElement, "AXDOMClassList" as CFString, &classes)
         let joined = ((classes as? [String]) ?? []).joined(separator: " ")
-        answer = joined.withCString { mnf_box_kind($0) }
+        return (0, joined.withCString { mnf_box_kind($0) })
     }
 
     /// The user is asked once; after that the switch in System Settings

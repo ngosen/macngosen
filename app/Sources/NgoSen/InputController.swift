@@ -40,8 +40,11 @@ final class InputController: IMKInputController {
         #endif
         // The memory is about the application in front. A system panel
         // floating above it, such as the Apps search, is another program.
-        let inFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == client
-        if !forgetful, inFront, !Self.terminals.contains(client), PasswordWatch.shared.tainted() {
+        // Only a client known to be another program is let off: a process
+        // without a bundle identifier cannot be told apart and stays covered.
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let elsewhere = !front.isEmpty && !client.isEmpty && front != client
+        if !forgetful, !elsewhere, !Self.terminals.contains(client), PasswordWatch.shared.tainted() {
             mnf_password_seen(field)
             log.notice("session starts banned: password prompt seen in this application")
         }

@@ -24,7 +24,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   compares real values: `swift build -c release --package-path tools/measure`, then
   `tools/measure/.build/release/measure` with `terminal <bundle id>`, `field` (a fixture window with
   an ordinary, a password and a read-only field), `web <bundle id>` (a page served to a browser
-  on this machine) or `document <bundle id>` (a file of its own opened in a real application), and
+  on this machine) or `document <bundle id>` (a file of its own opened in a real application) or
+  `search` (the Apps panel's search field; never presses Return), and
   a mode: `marks`, `passive` or `abc`. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. It takes over the keyboard while it
   runs, needs Accessibility permission for the program it runs in, and refuses to start while

@@ -123,6 +123,9 @@ func run(_ tool: String, _ arguments: [String]) throws {
 enum Owner {
     case bundle(String)
     case process(pid_t)
+    /// A system panel that floats above the windows: the search field of
+    /// this process must hold the keyboard.
+    case panel(pid_t)
 }
 
 struct Target {
@@ -133,12 +136,18 @@ struct Target {
 
     /// Keys go nowhere unless the window in front is the one opened here.
     func check() throws {
+        if case .panel(let pid) = owner {
+            guard searchField(of: pid) != nil else { throw Failure("the search panel does not hold the keyboard") }
+            return
+        }
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
         switch owner {
         case .bundle(let bundle):
             guard front.bundle == bundle else { throw Failure("\(front.bundle) has focus, not the application under test") }
         case .process(let pid):
             guard front.pid == pid else { throw Failure("another application has focus, not the fixture") }
+        case .panel:
+            return
         }
         guard focusedTitle(of: front.pid).contains(mark) else { throw Failure("the focused window is not the one opened for this run") }
         try also()
@@ -294,6 +303,7 @@ func usage() -> Never {
                measure field marks|abc
                measure web <bundle id> marks|abc|shown-first
                measure document <bundle id> marks|abc
+               measure search marks|abc
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
@@ -324,6 +334,9 @@ atexit { release() }
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {
     exit(runField(marks: arguments[2] == "marks"))
+}
+if arguments.count >= 3, arguments[1] == "search", ["marks", "abc"].contains(arguments[2]) {
+    exit(runSearch(marks: arguments[2] == "marks"))
 }
 if arguments.count >= 4, arguments[1] == "document", ["marks", "abc"].contains(arguments[3]) {
     exit(runDocument(bundle: arguments[2], marks: arguments[3] == "marks"))

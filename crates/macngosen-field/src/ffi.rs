@@ -3,10 +3,11 @@
 
 use crate::console::{Console, Sent};
 use crate::memory::PasswordMemory;
+use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -359,6 +360,89 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
             }
         }
     })
+}
+
+/// `mnf_console_key` for a word composed as marked text: the erase
+/// characters in `out` shorten the composed word, not the field.
+///
+/// # Safety
+/// As [`mnf_console_key`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let Some(ch) = char::from_u32(key) else { return ERROR };
+        match console.key(ch, || Answer::No) {
+            Sent::Pass => PASS,
+            Sent::Text(text) => {
+                let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+                let len = units.len();
+                unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+                REPLACE
+            }
+        }
+    })
+}
+
+/// 1 when rewriting is banned for the session, 0 when not or for a null
+/// field.
+///
+/// # Safety
+/// As [`mnf_written`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_banned(field: *const Field) -> u8 {
+    unsafe { field.as_ref() }.is_some_and(Field::banned) as u8
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_standin_new() -> *mut StandIn {
+    Box::into_raw(Box::new(StandIn::new()))
+}
+
+/// # Safety
+/// `standin` is null or came from [`mnf_standin_new`] and is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_standin_free(standin: *mut StandIn) {
+    if !standin.is_null() {
+        drop(unsafe { Box::from_raw(standin) });
+    }
+}
+
+/// Before a key: 0 edit in place, 1 compose, 2 compose over the one
+/// character before the caret. A null pointer answers 0.
+///
+/// # Safety
+/// `standin` is null or a live pointer from [`mnf_standin_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_standin_look(standin: *mut StandIn, has_caret: u8, caret: u64, selected: u64, before_chars: usize) -> u8 {
+    let Some(standin) = (unsafe { standin.as_mut() }) else { return 0 };
+    standin.look((has_caret != 0).then_some(caret), selected, before_chars) as u8
+}
+
+/// After a key typed as it is; `starts_word` not 0 for a letter that
+/// follows a key that was not one.
+///
+/// # Safety
+/// As [`mnf_standin_look`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_standin_typed(standin: *mut StandIn, starts_word: u8) {
+    if let Some(standin) = unsafe { standin.as_mut() } {
+        standin.typed(starts_word != 0);
+    }
+}
+
+/// A key went by that is not part of a word.
+///
+/// # Safety
+/// As [`mnf_standin_look`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_standin_broke(standin: *mut StandIn) {
+    if let Some(standin) = unsafe { standin.as_mut() } {
+        standin.broke();
+    }
 }
 
 /// Whether a terminal held by application `app` hides typed input: 0 no,

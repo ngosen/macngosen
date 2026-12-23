@@ -23,5 +23,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
 cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
-codesign --force --sign - "$app"
+# Ad hoc by default. A fixed identity from the keychain keeps permissions the
+# user granted (Accessibility) across rebuilds; it is named in the
+# environment, never in the repository.
+codesign --force --sign "${MACNGOSEN_SIGN_IDENTITY:--}" "$app"
 echo "built: $app"

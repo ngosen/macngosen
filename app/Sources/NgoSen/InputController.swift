@@ -300,7 +300,8 @@ final class InputController: IMKInputController {
     private var lastRefusal: UInt32 = 0
 
     /// `defaults write <bundle id> DebugShapes -bool true`, read when a session is activated.
-    private var shapes = false
+    // Also read here: some clients send keys to a session that was never announced.
+    private var shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
 
     /// Logs the row of the decision table that stopped a key, once per change.
     private func noteRefusal(in client: IMKTextInput) {

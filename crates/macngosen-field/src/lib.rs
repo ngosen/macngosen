@@ -220,8 +220,13 @@ impl Field {
         if self.typed.pop().is_none() {
             match self.ended.take() {
                 Some(word) => self.typed = word,
-                // Erased into text this session did not type.
-                None => self.unknown_word = true,
+                // Erased into text this session did not type. The key
+                // after it may start a word, as after a pause: the next
+                // answer tells.
+                None => {
+                    self.unknown_word = true;
+                    self.may_be_old = true;
+                }
             }
         }
     }
@@ -237,14 +242,26 @@ impl Field {
             return self.decide(key, reading);
         }
         let Key::Char(ch) = key else {
-            // A new line starts a new word; nothing is put back at its end.
+            // A word is put back at the end of a line only when the answer
+            // is fresh and ends with exactly the word this session typed.
+            let shown = reading.before.and_then(trailing_word);
+            let known = !self.unknown_word
+                && !self.typed.is_empty()
+                && shown == Some(self.typed.as_str())
+                && !reading.idle
+                && !self.may_be_old
+                && self.pending.as_ref().is_none_or(|p| !p.late);
+            let outcome = if known { self.decide(key, reading) } else { Outcome::Pass };
             self.refusal = None;
-            self.pending = None;
-            self.word.reset();
+            if !matches!(outcome, Outcome::Replace(_)) {
+                self.pending = None;
+                self.word.reset();
+            }
+            // A new line starts a new word.
             self.typed.clear();
             self.unknown_word = false;
             self.may_be_old = true;
-            return Outcome::Pass;
+            return outcome;
         };
         self.ended = None;
         // The application still describes the text as it was before the
@@ -299,6 +316,11 @@ impl Field {
             self.unknown_word = !ends_word;
             self.typed.clear();
             self.pending = None;
+            if !ends_word {
+                // The text is not what was remembered: this key may start
+                // a word in it. It goes through, and the next answer tells.
+                self.fresh_start = Some(ch.to_string());
+            }
             if std::mem::take(&mut self.unverified) && !idle {
                 // A renewed answer without the edits this session built on:
                 // the application dropped them.

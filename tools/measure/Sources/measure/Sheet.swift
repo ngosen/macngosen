@@ -40,6 +40,8 @@ private let sheetCases = [
             try cells([typedWords[typedWords.count - 1]], then: enter)(target)
         }, marks: [markedWords.joined(separator: ",")], abc: [typedWords.joined(separator: ",")]),
     SheetCase(name: "sentence", steps: cells(["xin chaof banj"], then: enter), marks: ["xin chào bạn"], abc: ["xin chaof banj"]),
+    // Enter moves to the next cell: the English word must be whole in its own.
+    SheetCase(name: "english", steps: cells(["issue", "vieejt"], then: enter), marks: ["issue", "việt"], abc: ["issue", "vieejt"]),
     SheetCase(
         name: "back",
         steps: { target in

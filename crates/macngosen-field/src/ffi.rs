@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 10;
+pub const ABI_VERSION: u32 = 11;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -399,6 +399,25 @@ pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mnf_banned(field: *const Field) -> u8 {
     unsafe { field.as_ref() }.is_some_and(Field::banned) as u8
+}
+
+/// The kind of box whose class list is `classes` (white-space separated,
+/// NUL-terminated UTF-8): 0 other, 1 editor, 2 terminal. 0 on bad input.
+///
+/// # Safety
+/// `classes` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char) -> u8 {
+    if classes.is_null() {
+        return 0;
+    }
+    unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes) as u8)
+}
+
+/// The process that holds the terminals of application `pid`, or 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_tty_holder(pid: i32) -> i32 {
+    crate::tty::holder(pid).unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]

@@ -114,6 +114,23 @@ final class InputController: IMKInputController {
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
         }
+        if Self.boxes.contains(client.bundleIdentifier() ?? "") {
+            let front = NSWorkspace.shared.frontmostApplication
+            let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.kind(of: front?.processIdentifier ?? 0) : nil
+            if shapes { log.notice("box: kind \(kind.map(Int.init) ?? -1, privacy: .public)") }
+            if kind != box {
+                // Another box: nothing remembered describes it.
+                commitComposing(in: client)
+                mnf_console_forget(console)
+                mnf_moved(field)
+                box = kind
+            }
+            switch kind {
+            case 1: break
+            case 2: return typeInConsole(event, client: client)
+            default: return false
+            }
+        }
         #if FAULTS
             if (client.bundleIdentifier() ?? "").hasPrefix("dev.warp."), faulted("warp-erase") {
                 return typeInConsole(event, client: client)
@@ -332,6 +349,13 @@ final class InputController: IMKInputController {
     // characters, so a rewrite would leave both spellings on the line.
     private static let consoles: Set<String> = ["com.googlecode.iterm2"]
 
+    /// Measured: VS Code's editor and its terminal answer alike as text
+    /// clients, and an edit in the terminal adds text without removing any.
+    /// Which box has the focus is asked through Accessibility; without that
+    /// permission nothing is rewritten there.
+    private static let boxes: Set<String> = ["com.microsoft.VSCode"]
+    private var box: UInt8?
+
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
@@ -356,7 +380,9 @@ final class InputController: IMKInputController {
         }
         // Keys go to the application in front; only its terminals can be at
         // a hidden prompt for them.
-        let app = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        // An application that keeps its terminals in a helper: ask the helper.
+        let app = Self.boxes.contains(client.bundleIdentifier() ?? "") ? mnf_tty_holder(front) : front
         if shapes {
             var counts = [UInt32](repeating: 0, count: 4)
             let listed = mnf_tty_census(app, &counts)

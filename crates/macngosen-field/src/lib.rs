@@ -5,6 +5,7 @@
 //! read as a [`Reading`].
 
 pub mod console;
+pub mod electron;
 pub mod standin;
 pub mod ffi;
 pub mod memory;

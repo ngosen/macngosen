@@ -52,7 +52,6 @@ final class InputController: IMKInputController {
         }
         mnf_console_forget(console)
         lastRefusal = 0
-        shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -142,7 +141,12 @@ final class InputController: IMKInputController {
             }
             switch kind {
             case 1: break
-            case 2: return typeInConsole(event, client: client, pressing: true)
+            // The terminal types as it is for now. Measured with a reader of
+            // raw bytes, pressing Backspace once more for the key the terminal
+            // lets through gives a correct stream; at the shell's prompt the
+            // same keys left the line unusable, cause not found.
+            case 2 where UserDefaults.standard.bool(forKey: "TrialTerminalKeys"):
+                return typeInConsole(event, client: client, pressing: true, leaks: true)
             default: return false
             }
         }
@@ -332,8 +336,9 @@ final class InputController: IMKInputController {
     private var lastRefusal: UInt32 = 0
 
     /// `defaults write <bundle id> DebugShapes -bool true`, read when a session is activated.
-    // Also read here: some clients send keys to a session that was never announced.
-    private var shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
+    // Read at each use: some clients send keys to a session that was never
+    // announced as activated.
+    private var shapes: Bool { UserDefaults.standard.bool(forKey: "DebugShapes") }
 
     /// Logs the row of the decision table that stopped a key, once per change.
     private func noteRefusal(in client: IMKTextInput) {
@@ -382,7 +387,7 @@ final class InputController: IMKInputController {
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
-    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false) -> Bool {
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
         // reported reliably, and nothing here can be read back to check.
         let open = !IsSecureEventInputEnabled()
@@ -419,7 +424,10 @@ final class InputController: IMKInputController {
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }
         if pressing {
-            press(String(utf16CodeUnits: out.text, count: out.len))
+            // Measured, byte by byte: VS Code's terminal types the key that
+            // caused the edit although it was taken here. One more Backspace
+            // removes it.
+            press((leaks ? "\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len))
             return true
         }
         // Erase characters, then the new end of the word, typed as if by hand.

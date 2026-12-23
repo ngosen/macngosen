@@ -6,8 +6,9 @@ Delta on top of the workspace `AGENTS.md`. macOS input method for Ngó Sen.
 
 An input method that rewrites the word before the caret in place where the field allows it, and
 passes keys through everywhere else. Telex only, no settings. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
-and a rewrite is erase characters followed by the new tail. Warp takes neither path and types
-without marks. The one password signal is the application in front holding Secure
+and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
+applications the old end of the word is removed with Backspace keys pressed for the user and the new
+end typed as key events; without the permission Warp types without marks. The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
@@ -23,8 +24,8 @@ the caret is wrong and is not asked for, and after an edit it answers with the o
 key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
 edits bans the session. VS Code's terminal answers like its editor but takes an edit as added
 text, so which box has the focus is asked through Accessibility (the element's class names, on a
-thread of its own, after each key and on a timer): the editor is edited, the terminal and any
-other box type as they are, and so does all of VS Code without the permission. On macOS 27.3 the
+thread of its own, after each key and on a timer): the editor is edited, the terminal (pressed keys work for a reader of raw bytes but
+not yet at the shell's prompt) and any other box type as they are, and so does all of VS Code without the permission. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

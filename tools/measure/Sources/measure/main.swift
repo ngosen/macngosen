@@ -306,7 +306,7 @@ func usage() -> Never {
                measure web <bundle id> marks|abc|shown-first|plain|switched
                measure document <bundle id> marks|abc|plain|switched
                measure docs <bundle id> <address> marks|abc|plain|switched
-               measure search marks|abc
+               measure search marks|abc [--spotlight]
                measure omnibox <bundle id> marks|abc
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)

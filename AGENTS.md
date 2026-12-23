@@ -54,7 +54,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `tools/measure/.build/release/measure` with `terminal <bundle id>`, `field` (a fixture window with
   an ordinary, a password and a read-only field), `web <bundle id>` (a page served to a browser
   on this machine) or `document <bundle id>` (a file of its own opened in a real application) or
-  `search` (the Apps panel's search field; never presses Return) or `sheet <bundle id> <address>`
+  `search` (the Apps panel's search field, or the same panel opened as Spotlight with `--spotlight`;
+  never presses Return) or `sheet <bundle id> <address>`
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
   its end with a pasted table, read back as text, own typing undone, clipboard restored) or

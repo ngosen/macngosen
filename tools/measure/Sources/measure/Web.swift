@@ -185,6 +185,25 @@ let webCases = [
             try target.line("eejt")
         }, marks: "việt", abc: "vieeejt"),
     WebCase(name: "plain english", field: "plain", before: [], steps: { target, _ in try target.line("issue ") }, marks: "issue ", abc: "issue "),
+    // The caret moved into the text: the letter goes in where it stands
+    // and nothing around it changes.
+    WebCase(
+        name: "caret inside", field: "plain", before: [],
+        steps: { target, _ in
+            try target.line("ab cd")
+            try target.key(123)
+            try target.key(123)
+            usleep(200_000)
+            try target.line("s")
+        }, marks: "ab scd", abc: "ab scd"),
+    WebCase(
+        name: "caret before the last letter", field: "plain", before: [],
+        steps: { target, _ in
+            try target.line("ab cd")
+            try target.key(123)
+            usleep(200_000)
+            try target.line("s")
+        }, marks: "ab csd", abc: "ab csd"),
     // Fake passwords from here on. A password bans rewriting for the session.
     WebCase(name: "password hidden", field: "secret", before: [], steps: { target, _ in try target.line("banj as") }, marks: "banj as", abc: "banj as"),
     WebCase(

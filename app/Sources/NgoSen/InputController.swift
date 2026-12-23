@@ -235,10 +235,12 @@ final class InputController: IMKInputController {
             // Numbers about the field, never its text.
             var actual = NSRange(location: NSNotFound, length: 0)
             let tail = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual)
+            var single = NSRange(location: NSNotFound, length: 0)
+            let one = client.string(from: NSRange(location: caret, length: 1), actualRange: &single)
             var whole = NSRange(location: NSNotFound, length: 0)
             let all = client.string(from: NSRange(location: 0, length: 4096), actualRange: &whole)
             log.notice(
-                "field: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) length \(client.length(), privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(tail?.utf16.count ?? -1, privacy: .public) at \(actual.location == NSNotFound ? -1 : actual.location, privacy: .public)+\(actual.length, privacy: .public) whole \(all?.utf16.count ?? -1, privacy: .public) at \(whole.location == NSNotFound ? -1 : whole.location, privacy: .public)+\(whole.length, privacy: .public)"
+                "field: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) length \(client.length(), privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(tail?.utf16.count ?? -1, privacy: .public) at \(actual.location == NSNotFound ? -1 : actual.location, privacy: .public)+\(actual.length, privacy: .public) one \(one?.utf16.count ?? -1, privacy: .public) at \(single.location == NSNotFound ? -1 : single.location, privacy: .public)+\(single.length, privacy: .public) whole \(all?.utf16.count ?? -1, privacy: .public) at \(whole.location == NSNotFound ? -1 : whole.location, privacy: .public)+\(whole.length, privacy: .public)"
             )
         }
 

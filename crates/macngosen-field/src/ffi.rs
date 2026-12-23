@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 11;
+pub const ABI_VERSION: u32 = 13;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -402,16 +402,18 @@ pub unsafe extern "C" fn mnf_banned(field: *const Field) -> u8 {
 }
 
 /// The kind of box whose class list is `classes` (white-space separated,
-/// NUL-terminated UTF-8): 0 other, 1 editor, 2 terminal. 0 on bad input.
+/// NUL-terminated UTF-8), that holds `held` characters and has its caret
+/// at `caret` (negative when it does not say): 0 other, 1 editor,
+/// 2 terminal, 3 terminal mirroring the screen. 0 on bad input.
 ///
 /// # Safety
 /// `classes` is null or points to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char) -> u8 {
+pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char, held: u32, caret: i64) -> u8 {
     if classes.is_null() {
         return 0;
     }
-    unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes) as u8)
+    unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes, held, u32::try_from(caret).ok()) as u8)
 }
 
 /// The process that holds the terminals of application `pid`, or 0.

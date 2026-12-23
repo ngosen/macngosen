@@ -21,6 +21,10 @@ enum FocusedBox {
     private static let patience: TimeInterval = 1
     /// For diagnostics: -1 no permission, otherwise the last error number.
     private(set) static var status: Int32 = 0
+    /// For diagnostics: how many characters the focused box said it holds.
+    private(set) static var held: UInt32 = 0
+    /// For diagnostics: where the focused box said its caret is.
+    private(set) static var caret: Int = -1
 
     private static var bundles: Set<String> = []
 
@@ -85,12 +89,14 @@ enum FocusedBox {
         guard !asking else { return }
         asking = true
         queue.async {
-            let (error, kind) = question(pid)
+            let (error, kind, count, place) = question(pid)
             DispatchQueue.main.async {
                 asking = false
                 // The focus may have gone to another application meanwhile.
                 guard watched == pid else { return }
                 status = error
+                held = count
+                caret = place
                 if let kind {
                     answer = kind
                     answered = Date()
@@ -102,7 +108,7 @@ enum FocusedBox {
     }
 
     /// Runs on `queue` only.
-    private static func question(_ pid: pid_t) -> (Int32, UInt8?) {
+    private static func question(_ pid: pid_t) -> (Int32, UInt8?, UInt32, Int) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
         if described != pid {
@@ -116,12 +122,23 @@ enum FocusedBox {
             // Ask for the switch again next time: the application may have
             // been restarted, or not be ready yet.
             described = 0
-            return (error.rawValue, nil)
+            return (error.rawValue, nil, 0, -1)
         }
         var classes: CFTypeRef?
         AXUIElementCopyAttributeValue(focused as! AXUIElement, "AXDOMClassList" as CFString, &classes)
         let joined = ((classes as? [String]) ?? []).joined(separator: " ")
-        return (0, joined.withCString { mnf_box_kind($0) })
+        // How much the box holds, never what.
+        var held: CFTypeRef?
+        AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXNumberOfCharactersAttribute as CFString, &held)
+        let count = UInt32(clamping: (held as? Int) ?? 0)
+        var selected: CFTypeRef?
+        var range = CFRange(location: -1, length: 0)
+        if AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXSelectedTextRangeAttribute as CFString, &selected) == .success,
+            let selected, CFGetTypeID(selected) == AXValueGetTypeID()
+        {
+            AXValueGetValue(selected as! AXValue, .cfRange, &range)
+        }
+        return (0, joined.withCString { mnf_box_kind($0, count, Int64(range.location)) }, count, range.location)
     }
 
     /// Whether this input method may ask about and press keys in other

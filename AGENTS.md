@@ -24,8 +24,14 @@ the caret is wrong and is not asked for, and after an edit it answers with the o
 key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
 edits bans the session. VS Code's terminal answers like its editor but takes an edit as added
 text, so which box has the focus is asked through Accessibility (the element's class names, on a
-thread of its own, after each key and on a timer): the editor is edited, the terminal (pressed keys work for a reader of raw bytes but
-not yet at the shell's prompt) and any other box type as they are, and so does all of VS Code without the permission. On macOS 27.3 the
+thread of its own, from the moment VS Code is in front): the editor is edited; in the terminal the
+old end of the word is removed with pressed Backspace keys, one more than in Warp because that
+terminal lets the key that caused the edit through; any other box types as it is, and so does all
+of VS Code without the permission. Switching Accessibility on can put VS Code in its screen-reader
+mode, where the terminal mirrors the row on screen into its input box and pressed keys get pieces
+of that row typed into the line: a terminal box with text after its caret is that mirror and types
+as it is. VS Code's setting `"editor.accessibilitySupport": "off"` keeps the ordinary mode. A word
+remembered for a terminal is forgotten when the keyboard is switched away. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

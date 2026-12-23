@@ -343,6 +343,12 @@ if arguments.count >= 3, arguments[1] == "search", ["marks", "abc"].contains(arg
 if arguments.count >= 4, arguments[1] == "document", ["marks", "abc"].contains(arguments[3]) {
     exit(runDocument(bundle: arguments[2], marks: arguments[3] == "marks"))
 }
+if arguments.count >= 5, arguments[1] == "docs", ["marks", "abc"].contains(arguments[4]) {
+    exit(runDocs(bundle: arguments[2], url: arguments[3], marks: arguments[4] == "marks"))
+}
+if arguments.count >= 5, arguments[1] == "sheet", ["marks", "abc"].contains(arguments[4]) {
+    exit(runSheet(bundle: arguments[2], url: arguments[3], marks: arguments[4] == "marks"))
+}
 if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
     exit(runWeb(bundle: arguments[2], mode: arguments[3]))
 }

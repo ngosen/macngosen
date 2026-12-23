@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 9
+#define MNF_ABI_VERSION 10
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -48,6 +48,9 @@ typedef struct {
     // Not 0 when no key went through the session for a while: a lagging
     // application may then describe text that has since changed.
     uint8_t idle;
+    // Not 0 when the application answers with the old text after an edit
+    // until a key goes through to it.
+    uint8_t keeps_old_answer;
 } MnfReading;
 
 typedef struct {

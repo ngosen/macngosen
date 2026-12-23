@@ -275,11 +275,22 @@ final class InputController: IMKInputController {
 
     /// Measured: asked for the one character after the caret, these answer
     /// whenever there is one, and only then. Their length is always 0.
-    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac"]
+    private static let browsers: Set<String> = [
+        "com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode",
+    ]
 
     /// Chrome and Edge answer like Safari but a step behind the page: after
     /// a page empties a field they still describe the old text.
-    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac"]
+    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode"]
+
+    /// Measured: VS Code's editor answers with two letters after the caret
+    /// at the end of an empty file, at every key. The answer is not asked
+    /// for; the word typed here and the text before the caret decide.
+    private static let nothingAfter: Set<String> = ["com.microsoft.VSCode"]
+
+    /// Measured: after an edit VS Code answers with the text as it was
+    /// until a key goes through to it, however long that takes.
+    private static let keepsOldAnswer: Set<String> = ["com.microsoft.VSCode"]
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
@@ -385,7 +396,8 @@ final class InputController: IMKInputController {
         let hasCaret = selection.location != NSNotFound
         let caret = hasCaret ? selection.location : 0
         let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
-        let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
+        let asked = hasCaret && !Self.nothingAfter.contains(client.bundleIdentifier() ?? "")
+        let after: (state: UInt8, value: UInt32) = asked ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
         if shapes {
             // Numbers about the field, never its text.
@@ -437,7 +449,8 @@ final class InputController: IMKInputController {
                 hidden_input: hidden,
                 browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 lagging: Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
-                idle: idle ? 1 : 0)
+                idle: idle ? 1 : 0,
+                keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -458,6 +471,12 @@ final class InputController: IMKInputController {
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
 
         let insert = String(utf16CodeUnits: edit.insert, count: edit.insert_len)
+        // Built on an edit the application has yet to report, the range can
+        // reach before the start of what it reports: not expressible.
+        guard Int(edit.delete_utf16) <= caret else {
+            mnf_moved(field)
+            return false
+        }
         client.insertText(insert, replacementRange: NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16))
 
         // insertText returns nothing: reading back is the only way to know.

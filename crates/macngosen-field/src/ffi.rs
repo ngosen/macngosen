@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 9;
+pub const ABI_VERSION: u32 = 10;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -49,6 +49,9 @@ pub struct MnfReading {
     pub lagging: u8,
     /// Not 0 when no key went through the session for a while.
     pub idle: u8,
+    /// Not 0 when the application answers with the old text after an edit
+    /// until a key goes through to it.
+    pub keeps_old_answer: u8,
 }
 
 #[repr(C)]
@@ -205,6 +208,7 @@ pub unsafe extern "C" fn mnf_key(
             browser: r.browser != 0,
             lagging: r.lagging != 0,
             idle: r.idle != 0,
+            keeps_old_answer: r.keeps_old_answer != 0,
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -534,6 +538,7 @@ mod tests {
             browser: 0,
             lagging: 0,
             idle: 0,
+            keeps_old_answer: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

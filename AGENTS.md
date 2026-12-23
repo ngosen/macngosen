@@ -18,7 +18,10 @@ from its start in this session and the answer ends with exactly that word; the f
 pause of more than a second never edits. Enter and a key that may move the caret count as such a
 pause. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
-the browser's underline, and a finished word is not reopened. The plan is in the notes repository
+the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
+the caret is wrong and is not asked for, and after an edit it answers with the old text until a
+key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
+edits bans the session. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.
 

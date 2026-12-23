@@ -307,6 +307,7 @@ func usage() -> Never {
                measure document <bundle id> marks|abc|plain|switched
                measure docs <bundle id> <address> marks|abc|plain|switched
                measure search marks|abc
+               measure omnibox <bundle id> marks|abc
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
@@ -343,6 +344,9 @@ if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(argu
 }
 if arguments.count >= 3, arguments[1] == "search", ["marks", "abc"].contains(arguments[2]) {
     exit(runSearch(marks: arguments[2] == "marks"))
+}
+if arguments.count >= 4, arguments[1] == "omnibox", ["marks", "abc"].contains(arguments[3]) {
+    exit(runOmnibox(bundle: arguments[2], marks: arguments[3] == "marks"))
 }
 // The two modes that measure the list of applications typed in without marks.
 if let at = arguments.firstIndex(where: { ["plain", "switched"].contains($0) }), [3, 4].contains(at) { Plain.mode = arguments[at] }

@@ -57,7 +57,11 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `search` (the Apps panel's search field; never presses Return) or `sheet <bundle id> <address>`
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
-  its end with a pasted table, read back as text, own typing undone, clipboard restored), and
+  its end with a pasted table, read back as text, own typing undone, clipboard restored) or
+  `omnibox <bundle id>` (the address bar; only reports: for a Chromium browser a second instance
+  with a profile of its own whose traffic all ends in a proxy inside the tool, for Safari the
+  user's own bar, where Return is never pressed and nothing read is printed but the tool's own
+  spellings and lengths), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `tools/measure/controls/` holds the fault controls and the

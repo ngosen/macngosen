@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 11
+#define MNF_ABI_VERSION 13
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -106,9 +106,10 @@ int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
 // 1 when rewriting is banned for the session.
 uint8_t mnf_banned(const MnfField *field);
 
-// The kind of box whose class list (white-space separated) this is:
-// 0 other, 1 editor, 2 terminal.
-uint8_t mnf_box_kind(const char *classes);
+// The kind of box whose class list (white-space separated) this is, that
+// holds this many characters and has its caret there (negative: not said):
+// 0 other, 1 editor, 2 terminal, 3 terminal mirroring the screen.
+uint8_t mnf_box_kind(const char *classes, uint32_t held, int64_t caret);
 // The process that holds the terminals of application pid, or 0.
 int32_t mnf_tty_holder(int32_t pid);
 

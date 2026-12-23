@@ -134,7 +134,9 @@ final class InputController: IMKInputController {
             let front = NSWorkspace.shared.frontmostApplication
             let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
             if shapes {
-                log.notice("box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public)")
+                log.notice(
+                    "box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public) held \(FocusedBox.held, privacy: .public) caret \(FocusedBox.caret, privacy: .public)"
+                )
             }
             // A shortcut, Escape or a function key may move the focus to
             // another box before the next key.
@@ -150,12 +152,7 @@ final class InputController: IMKInputController {
             }
             switch kind {
             case 1: break
-            // The terminal types as it is for now. Measured with a reader of
-            // raw bytes, pressing Backspace once more for the key the terminal
-            // lets through gives a correct stream; at the shell's prompt the
-            // same keys left the line unusable, cause not found.
-            case 2 where UserDefaults.standard.bool(forKey: "TrialTerminalKeys"):
-                return typeInConsole(event, client: client, pressing: true, leaks: true)
+            case 2: return typeInConsole(event, client: client, pressing: true, leaks: true)
             default: return false
             }
         }
@@ -382,7 +379,7 @@ final class InputController: IMKInputController {
     /// clients, and an edit in the terminal adds text without removing any.
     /// Which box has the focus is asked through Accessibility; without that
     /// permission nothing is rewritten there.
-    private static let boxes: Set<String> = ["com.microsoft.VSCode"]
+    static let boxes: Set<String> = ["com.microsoft.VSCode"]
 
     /// Terminals that take no rewriting as text: the old end of the word is
     /// removed with Backspace keys pressed for the user, which needs the
@@ -749,6 +746,15 @@ enum KeyboardSwitches {
     static func watch() {
         guard observer == nil else { return }
         let name = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
-        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in count += 1 }
+        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in
+            // Only a switch away counts. Measured: word of the switch back
+            // arrives after the first keys typed with this input method, and
+            // forgetting then cut the word being typed in two.
+            let now = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+            let id = TISGetInputSourceProperty(now, kTISPropertyInputSourceID).map {
+                Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
+            }
+            if !(id ?? "").hasPrefix(Bundle.main.bundleIdentifier ?? "\u{0}") { count += 1 }
+        }
     }
 }

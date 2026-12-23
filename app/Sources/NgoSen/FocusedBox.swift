@@ -21,26 +21,45 @@ enum FocusedBox {
     private static let patience: TimeInterval = 1
     /// For diagnostics: -1 no permission, otherwise the last error number.
     private(set) static var status: Int32 = 0
+    /// For diagnostics: how many characters the focused box said it holds.
+    private(set) static var held: UInt32 = 0
+    /// For diagnostics: where the focused box said its caret is.
+    private(set) static var caret: Int = -1
+
+    private static var bundles: Set<String> = []
+
+    /// Starts asking as soon as one of these applications comes to the
+    /// front, so that the answer is there before the first key. Measured:
+    /// asked only from the first key on, the first word, at times a whole
+    /// line, was typed before the box was known.
+    static func watch(_ applications: Set<String>) {
+        bundles = applications
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in follow() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in follow() }
+        follow()
+    }
+
+    private static func follow() {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard let front, bundles.contains(front.bundleIdentifier ?? "") else {
+            watched = 0
+            answer = nil
+            answered = .distantPast
+            return
+        }
+        if watched != front.processIdentifier {
+            watched = front.processIdentifier
+            answer = nil
+            answered = .distantPast
+        }
+        ask()
+    }
 
     /// 1 editor, 2 terminal, 0 anything else, nil when not known.
     static func known(for pid: pid_t) -> UInt8? {
-        if watched != pid {
-            watched = pid
-            answer = nil
-        }
-        if timer == nil {
-            // A click moves the focus without a key.
-            timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
-                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == watched else {
-                    timer?.invalidate()
-                    timer = nil
-                    answer = nil
-                    return
-                }
-                ask()
-            }
-        }
-        return answer
+        watched == pid ? answer : nil
     }
 
     /// The key just handled may move the focus: nothing is known until the
@@ -70,12 +89,14 @@ enum FocusedBox {
         guard !asking else { return }
         asking = true
         queue.async {
-            let (error, kind) = question(pid)
+            let (error, kind, count, place) = question(pid)
             DispatchQueue.main.async {
                 asking = false
                 // The focus may have gone to another application meanwhile.
                 guard watched == pid else { return }
                 status = error
+                held = count
+                caret = place
                 if let kind {
                     answer = kind
                     answered = Date()
@@ -87,7 +108,7 @@ enum FocusedBox {
     }
 
     /// Runs on `queue` only.
-    private static func question(_ pid: pid_t) -> (Int32, UInt8?) {
+    private static func question(_ pid: pid_t) -> (Int32, UInt8?, UInt32, Int) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
         if described != pid {
@@ -101,12 +122,23 @@ enum FocusedBox {
             // Ask for the switch again next time: the application may have
             // been restarted, or not be ready yet.
             described = 0
-            return (error.rawValue, nil)
+            return (error.rawValue, nil, 0, -1)
         }
         var classes: CFTypeRef?
         AXUIElementCopyAttributeValue(focused as! AXUIElement, "AXDOMClassList" as CFString, &classes)
         let joined = ((classes as? [String]) ?? []).joined(separator: " ")
-        return (0, joined.withCString { mnf_box_kind($0) })
+        // How much the box holds, never what.
+        var held: CFTypeRef?
+        AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXNumberOfCharactersAttribute as CFString, &held)
+        let count = UInt32(clamping: (held as? Int) ?? 0)
+        var selected: CFTypeRef?
+        var range = CFRange(location: -1, length: 0)
+        if AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXSelectedTextRangeAttribute as CFString, &selected) == .success,
+            let selected, CFGetTypeID(selected) == AXValueGetTypeID()
+        {
+            AXValueGetValue(selected as! AXValue, .cfRange, &range)
+        }
+        return (0, joined.withCString { mnf_box_kind($0, count, Int64(range.location)) }, count, range.location)
     }
 
     /// Whether this input method may ask about and press keys in other

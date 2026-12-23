@@ -6,7 +6,7 @@ use crate::memory::PasswordMemory;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -41,6 +41,9 @@ pub struct MnfReading {
     /// Whether a terminal of the application hides typed input: 0 no, 1 yes,
     /// anything else unknown.
     pub hidden_input: u8,
+    /// Not 0 for a browser where no answer about the character after the
+    /// caret means the end of the text.
+    pub browser: u8,
 }
 
 #[repr(C)]
@@ -194,6 +197,7 @@ pub unsafe extern "C" fn mnf_key(
             distrusted: r.distrusted != 0,
             terminal: r.terminal != 0,
             hidden_input: answer(r.hidden_input),
+            browser: r.browser != 0,
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -428,6 +432,7 @@ mod tests {
             distrusted: 0,
             terminal: 0,
             hidden_input: 0,
+            browser: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

@@ -46,6 +46,10 @@ pub struct Reading<'a> {
     /// A terminal of the application hides what is typed. `No` outside
     /// terminals.
     pub hidden_input: Answer,
+    /// A browser measured to answer the question about the character after
+    /// the caret whenever there is one: no answer there means the end of
+    /// the text.
+    pub browser: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -316,6 +320,17 @@ impl Field {
             // line after it is not a password. An ordinary field stays
             // banned, because "show password" looks the same from here.
             self.password_ban = false;
+        } else if r.browser
+            && r.password == Answer::No
+            && r.secure_input == Answer::No
+            && r.selection == Some((0, 0))
+            && r.before == Some("")
+            && r.after.unwrap_or(None).is_none()
+        {
+            // A browser is not left between a login and the next thing
+            // typed. An empty field is not the one whose password was just
+            // shown: that one still holds what was typed.
+            self.password_ban = false;
         }
         if self.banned() {
             return Err(Refusal::Banned);
@@ -337,7 +352,13 @@ impl Field {
         }
         let (caret, selected) = r.selection.ok_or(Refusal::NoCaret)?;
         let text = r.before.ok_or(Refusal::TextBeforeUnreadable)?;
-        let after = r.after.ok_or(Refusal::TextAfterUnreadable)?;
+        let after = match r.after {
+            Some(after) => after,
+            // Measured in these browsers: asked for one character, they
+            // answer whenever there is one.
+            None if r.browser => None,
+            None => return Err(Refusal::TextAfterUnreadable),
+        };
         if selected > 0 {
             return Err(Refusal::Selection);
         }

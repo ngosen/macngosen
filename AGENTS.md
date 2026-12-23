@@ -11,7 +11,9 @@ without marks. The one password signal is the application in front holding Secur
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
-or asked by a remote machine is not recognised: the password is rewritten there. It has not been measured in browsers. The plan is in the notes repository
+or asked by a remote machine is not recognised: the password is rewritten there. In Safari no answer about the character after the caret is read as the end of the text, and a
+password ban ends in an empty field. Chrome and Edge describe the text a step behind the page and
+stay passive: no marks there. The plan is in the notes repository
 (`ke-hoach/2026-12-22-macngosen-kien-truc.md`); stage 1 edits text in place through
 InputMethodKit, decisions in Rust, a thin Swift shell.
 

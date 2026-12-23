@@ -125,6 +125,13 @@ final class InputController: IMKInputController {
     // that have no other way to type. None at present.
     private static let distrusted: Set<String> = []
 
+    /// Measured: asked for the one character after the caret, Safari answers
+    /// whenever there is one, and only then. Its length is always 0.
+    /// Chrome and Edge answer the same way but lag behind the page: after a
+    /// page empties a field they describe the old text, and an edit built
+    /// on that loses letters. They stay out.
+    private static let browsers: Set<String> = ["com.apple.Safari"]
+
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
         "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
@@ -231,6 +238,18 @@ final class InputController: IMKInputController {
         let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
         let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
+        if shapes {
+            // Numbers about the field, never its text.
+            var actual = NSRange(location: NSNotFound, length: 0)
+            let tail = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual)
+            var single = NSRange(location: NSNotFound, length: 0)
+            let one = client.string(from: NSRange(location: caret, length: 1), actualRange: &single)
+            var whole = NSRange(location: NSNotFound, length: 0)
+            let all = client.string(from: NSRange(location: 0, length: 4096), actualRange: &whole)
+            log.notice(
+                "field: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) length \(client.length(), privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(tail?.utf16.count ?? -1, privacy: .public) at \(actual.location == NSNotFound ? -1 : actual.location, privacy: .public)+\(actual.length, privacy: .public) one \(one?.utf16.count ?? -1, privacy: .public) at \(single.location == NSNotFound ? -1 : single.location, privacy: .public)+\(single.length, privacy: .public) whole \(all?.utf16.count ?? -1, privacy: .public) at \(whole.location == NSNotFound ? -1 : whole.location, privacy: .public)+\(whole.length, privacy: .public)"
+            )
+        }
 
         #if FAULTS
             // The session ban lifts as soon as Secure Input is off again.
@@ -264,7 +283,8 @@ final class InputController: IMKInputController {
                 after: after.value,
                 distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 terminal: terminal ? 1 : 0,
-                hidden_input: hidden)
+                hidden_input: hidden,
+                browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -350,7 +370,9 @@ final class InputController: IMKInputController {
 
     private func charAfter(_ caret: Int, in client: IMKTextInput) -> (state: UInt8, value: UInt32) {
         var actual = NSRange(location: NSNotFound, length: 0)
-        if let text = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual),
+        // One character: a browser gives no answer to a range that runs
+        // past the end, also when a character is there.
+        if let text = client.string(from: NSRange(location: caret, length: 1), actualRange: &actual),
             actual.location == caret, let scalar = text.unicodeScalars.first
         {
             return (2, scalar.value)

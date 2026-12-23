@@ -328,6 +328,12 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             // the page gives it the caret.
             usleep(settle)
             try test.steps(target, server)
+            // Time for a screenshot of the field as it stands.
+            if let at = CommandLine.arguments.firstIndex(of: "--hold-ms"), at + 1 < CommandLine.arguments.count, let ms = UInt32(CommandLine.arguments[at + 1]) {
+                print("holding \(test.name)")
+                fflush(stdout)
+                usleep(ms * 1000)
+            }
             usleep(700_000)
             // An editable block ends a line with a no-break space.
             let got = (server.latest()?[test.field] as? String)?.replacingOccurrences(of: "\u{a0}", with: " ")

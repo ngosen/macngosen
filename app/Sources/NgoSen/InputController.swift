@@ -100,6 +100,11 @@ final class InputController: IMKInputController {
         var attributes: [NSAttributedString.Key: Any] = [.markedClauseSegment: 0]
         if style == 1 { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if style == 2 { attributes[.underlineStyle] = 0 }
+        // 3: an underline drawn in a colour with no opacity.
+        if style == 3 {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            attributes[.underlineColor] = NSColor.clear
+        }
         let end = composing.utf16.count
         client.setMarkedText(
             NSAttributedString(string: composing, attributes: attributes), selectionRange: NSRange(location: end, length: 0),

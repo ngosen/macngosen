@@ -22,25 +22,40 @@ enum FocusedBox {
     /// For diagnostics: -1 no permission, otherwise the last error number.
     private(set) static var status: Int32 = 0
 
+    private static var bundles: Set<String> = []
+
+    /// Starts asking as soon as one of these applications comes to the
+    /// front, so that the answer is there before the first key. Measured:
+    /// asked only from the first key on, the first word, at times a whole
+    /// line, was typed before the box was known.
+    static func watch(_ applications: Set<String>) {
+        bundles = applications
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in follow() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in follow() }
+        follow()
+    }
+
+    private static func follow() {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard let front, bundles.contains(front.bundleIdentifier ?? "") else {
+            watched = 0
+            answer = nil
+            answered = .distantPast
+            return
+        }
+        if watched != front.processIdentifier {
+            watched = front.processIdentifier
+            answer = nil
+            answered = .distantPast
+        }
+        ask()
+    }
+
     /// 1 editor, 2 terminal, 0 anything else, nil when not known.
     static func known(for pid: pid_t) -> UInt8? {
-        if watched != pid {
-            watched = pid
-            answer = nil
-        }
-        if timer == nil {
-            // A click moves the focus without a key.
-            timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
-                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == watched else {
-                    timer?.invalidate()
-                    timer = nil
-                    answer = nil
-                    return
-                }
-                ask()
-            }
-        }
-        return answer
+        watched == pid ? answer : nil
     }
 
     /// The key just handled may move the focus: nothing is known until the

@@ -382,7 +382,7 @@ final class InputController: IMKInputController {
     /// clients, and an edit in the terminal adds text without removing any.
     /// Which box has the focus is asked through Accessibility; without that
     /// permission nothing is rewritten there.
-    private static let boxes: Set<String> = ["com.microsoft.VSCode"]
+    static let boxes: Set<String> = ["com.microsoft.VSCode"]
 
     /// Terminals that take no rewriting as text: the old end of the word is
     /// removed with Backspace keys pressed for the user, which needs the

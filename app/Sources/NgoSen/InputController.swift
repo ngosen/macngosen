@@ -116,8 +116,15 @@ final class InputController: IMKInputController {
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
-            let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.kind(of: front?.processIdentifier ?? 0) : nil
-            if shapes { log.notice("box: kind \(kind.map(Int.init) ?? -1, privacy: .public)") }
+            let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
+            if shapes {
+                log.notice("box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public)")
+            }
+            // A shortcut, Escape or a function key may move the focus to
+            // another box before the next key.
+            let plain = event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty && event.keyCode != 53
+            if !plain { FocusedBox.forget() }
+            FocusedBox.askSoon()
             if kind != box {
                 // Another box: nothing remembered describes it.
                 commitComposing(in: client)

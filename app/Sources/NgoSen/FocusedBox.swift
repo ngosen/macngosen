@@ -1,20 +1,63 @@
+import AppKit
 import ApplicationServices
 import CField
-import Foundation
 
 /// Asks an Electron application, through Accessibility, what kind of box has
 /// the focus. Its text client answers alike for an editor and a terminal;
 /// only the element's class names tell them apart. Reads class names, never
 /// text.
+///
+/// Measured: the application gives no answer while it waits for a key to be
+/// handled. It is asked after each key and on a timer, and a key uses the
+/// last answer.
 enum FocusedBox {
     private static var described: pid_t = 0
+    private static var watched: pid_t = 0
+    private static var answer: UInt8?
+    private static var timer: Timer?
+    /// For diagnostics: -1 no permission, otherwise the last error number.
+    private(set) static var status: Int32 = 0
 
-    /// 1 editor, 2 terminal, 0 anything else, nil when the question cannot
-    /// be asked or gets no answer.
-    static func kind(of pid: pid_t) -> UInt8? {
-        guard pid != 0, trusted() else { return nil }
+    /// 1 editor, 2 terminal, 0 anything else, nil when not known.
+    static func known(for pid: pid_t) -> UInt8? {
+        if watched != pid {
+            watched = pid
+            answer = nil
+        }
+        if timer == nil {
+            // A click moves the focus without a key.
+            timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == watched else {
+                    timer?.invalidate()
+                    timer = nil
+                    answer = nil
+                    return
+                }
+                ask()
+            }
+        }
+        return answer
+    }
+
+    /// The key just handled may move the focus: nothing is known until the
+    /// application has been asked again.
+    static func forget() {
+        answer = nil
+    }
+
+    /// Asks once the application has had the key.
+    static func askSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { ask() }
+    }
+
+    private static func ask() {
+        let pid = watched
+        guard pid != 0, trusted() else {
+            status = -1
+            answer = nil
+            return
+        }
         let app = AXUIElementCreateApplication(pid)
-        // A key waits for this answer.
         AXUIElementSetMessagingTimeout(app, 0.1)
         if described != pid {
             // Electron describes its content only after this switch.
@@ -22,18 +65,19 @@ enum FocusedBox {
             described = pid
         }
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-            let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()
-        else {
+        let error = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
+        status = error.rawValue
+        guard error == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
             // Ask for the switch again next time: the application may have
-            // been restarted under the same number, or not be ready yet.
+            // been restarted, or not be ready yet.
             described = 0
-            return nil
+            answer = nil
+            return
         }
         var classes: CFTypeRef?
         AXUIElementCopyAttributeValue(focused as! AXUIElement, "AXDOMClassList" as CFString, &classes)
         let joined = ((classes as? [String]) ?? []).joined(separator: " ")
-        return joined.withCString { mnf_box_kind($0) }
+        answer = joined.withCString { mnf_box_kind($0) }
     }
 
     /// The user is asked once; after that the switch in System Settings

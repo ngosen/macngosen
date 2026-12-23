@@ -37,7 +37,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
   its end with a pasted table, read back as text, own typing undone, clipboard restored), and
   a mode: `marks`, `passive` or `abc`. `tools/measure/controls/` holds the fault controls and the
-  repeated matrix. It takes over the keyboard while it
+  repeated matrix. After a run, also one that stopped, it closes the windows
+  the application gained and quits the application if the run started it. It takes over the keyboard while it
   runs, needs Accessibility permission for the program it runs in, and refuses to start while
   another typing tool such as OpenKey is running. It is not part of `tools/check.sh`. Exit 0: all
   cases as expected; 1: a case differs; 3: stopped, nothing can be concluded.

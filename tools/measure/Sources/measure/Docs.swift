@@ -139,6 +139,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     let before = currentSource()
     var status: Int32 = 0
     var opened = false
+    let tidy = Tidy(bundle: bundle)
     let target = Target(owner: .bundle(bundle), mark: "Google") {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
         let title = focusedTitle(of: front.pid)
@@ -211,6 +212,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     }
     if opened, (try? target.check()) != nil { try? press(13, command: true) }
     usleep(300_000)
+    tidy.finish()
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

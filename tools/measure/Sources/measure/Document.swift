@@ -58,6 +58,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
     let file = folder.appendingPathComponent(mark + (word ? ".docx" : ".txt"))
     let target = Target(owner: .bundle(bundle), mark: mark)
     var status: Int32 = 0
+    let tidy = Tidy(bundle: bundle)
     var opened = false
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -112,6 +113,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         try? press(13, command: true)
         usleep(800_000)
     }
+    tidy.finish()
     if let previous = source(before) { TISSelectInputSource(previous) }
     try? FileManager.default.removeItem(at: folder)
     return status

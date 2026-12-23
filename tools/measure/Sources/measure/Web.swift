@@ -273,6 +273,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
     let server = PageServer(mark: mark)
     var status: Int32 = 0
     var opened = false
+    let tidy = Tidy(bundle: bundle)
     var wantedField = ""
     let target = Target(owner: .bundle(bundle), mark: mark) {
         guard server.unexpected() == 0 else { throw Failure("the page server got a request that is not the page's") }
@@ -359,12 +360,15 @@ func runWeb(bundle: String, mode: String) -> Int32 {
     // Close the tab only while it is provably ours and in front.
     if opened {
         wantedField = ""
-        try? server.send(["blur"])
-        usleep(200_000)
+        // Emptied first: Safari offers to save a password left in a field
+        // and keeps the window open until it is answered.
+        try? server.send(["blur", "reset"])
+        usleep(400_000)
         if (try? target.check()) != nil { try? press(13, command: true) }
     }
     usleep(300_000)
     server.stop()
+    tidy.finish()
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

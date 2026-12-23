@@ -31,7 +31,10 @@ of VS Code without the permission. Switching Accessibility on can put VS Code in
 mode, where the terminal mirrors the row on screen into its input box and pressed keys get pieces
 of that row typed into the line: a terminal box with text after its caret is that mirror and types
 as it is. VS Code's setting `"editor.accessibilitySupport": "off"` keeps the ordinary mode. A word
-remembered for a terminal is forgotten when the keyboard is switched away. On macOS 27.3 the
+remembered for a terminal is forgotten when the keyboard is switched away. Applications on the same engine as a measured one take its rule without having been measured
+themselves: other WebKit browsers Safari's, other Chromium browsers Chrome's, VS Code's variants
+and Cursor VS Code's, and Alacritty, Ghostty, kitty, WezTerm and Rio Warp's pressed keys (the names
+follow XKey's lists). On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

@@ -315,24 +315,53 @@ final class InputController: IMKInputController {
     // that have no other way to type. None at present.
     private static let distrusted: Set<String> = []
 
+    // Families of applications built on one engine. In each, only the
+    // first names were measured here; the rest are taken to behave alike
+    // because they are the same engine, which beats the rule for unknown
+    // applications that was measured to be wrong for that engine. The
+    // lists of names follow XKey's (github.com/xmannv/xkey, MIT).
+
+    /// Measured in Safari.
+    private static let webkit: Set<String> = [
+        "com.apple.Safari",
+        "com.apple.SafariTechnologyPreview", "com.kagi.kagimacOS", "com.duckduckgo.macos.browser",
+        "com.sigmaos.sigmaos.macos",
+    ]
+
+    /// Measured in Chrome and Edge.
+    private static let chromium: Set<String> = [
+        "com.google.Chrome", "com.microsoft.edgemac",
+        "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium",
+        "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+        "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
+        "com.vivaldi.Vivaldi", "com.vivaldi.Vivaldi.snapshot", "ru.yandex.desktop.yandex-browser",
+        "com.opera.Opera", "com.operasoftware.Opera", "com.operasoftware.OperaGX", "com.operasoftware.OperaAir",
+        "com.opera.OperaNext", "company.thebrowser.Browser", "company.thebrowser.Arc", "company.thebrowser.dia",
+        "com.pushplaylabs.sidekick", "ai.perplexity.comet", "com.openai.atlas", "net.imput.helium",
+    ]
+
+    /// Measured in VS Code.
+    private static let code: Set<String> = [
+        "com.microsoft.VSCode",
+        "com.microsoft.VSCodeInsiders", "com.vscodium.codium", "com.todesktop.230313mzl4w4u92",  // Cursor
+    ]
+
     /// Measured: asked for the one character after the caret, these answer
     /// whenever there is one, and only then. Their length is always 0.
-    private static let browsers: Set<String> = [
-        "com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode",
-    ]
+    private static let browsers = webkit.union(chromium).union(code)
 
     /// Chrome and Edge answer like Safari but a step behind the page: after
     /// a page empties a field they still describe the old text.
-    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode"]
+    private static let lagging = chromium.union(code)
 
     /// Measured: VS Code's editor answers with two letters after the caret
     /// at the end of an empty file, at every key. The answer is not asked
     /// for; the word typed here and the text before the caret decide.
-    private static let nothingAfter: Set<String> = ["com.microsoft.VSCode"]
+    private static let nothingAfter = code
 
     /// Measured: after an edit VS Code answers with the text as it was
     /// until a key goes through to it, however long that takes.
-    private static let keepsOldAnswer: Set<String> = ["com.microsoft.VSCode"]
+    private static let keepsOldAnswer = code
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
@@ -379,13 +408,20 @@ final class InputController: IMKInputController {
     /// clients, and an edit in the terminal adds text without removing any.
     /// Which box has the focus is asked through Accessibility; without that
     /// permission nothing is rewritten there.
-    static let boxes: Set<String> = ["com.microsoft.VSCode"]
+    static let boxes = code
 
     /// Terminals that take no rewriting as text: the old end of the word is
     /// removed with Backspace keys pressed for the user, which needs the
     /// permission to control other applications. Without it they type as
-    /// they are. Matched by the start of the bundle identifier.
-    private static let pressed: [String] = ["dev.warp."]
+    /// they are. Matched by the start of the bundle identifier. Measured in
+    /// Warp only; the others are terminals XKey types into the same way as
+    /// into Warp. Hyper and Tabby are left out: they are built on the
+    /// terminal VS Code has, which lets a key through that Warp does not.
+    private static let pressed: [String] = [
+        "dev.warp.",
+        "io.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
+        "com.raphaelamorim.rio",
+    ]
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?

@@ -228,6 +228,16 @@ final class InputController: IMKInputController {
         let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
         let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
+        if shapes {
+            // Numbers about the field, never its text.
+            var actual = NSRange(location: NSNotFound, length: 0)
+            let tail = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual)
+            var whole = NSRange(location: NSNotFound, length: 0)
+            let all = client.string(from: NSRange(location: 0, length: 4096), actualRange: &whole)
+            log.notice(
+                "field: caret \(hasCaret ? caret : -1, privacy: .public) selected \(selection.length, privacy: .public) length \(client.length(), privacy: .public) before \(before?.utf16.count ?? -1, privacy: .public) after \(tail?.utf16.count ?? -1, privacy: .public) at \(actual.location == NSNotFound ? -1 : actual.location, privacy: .public)+\(actual.length, privacy: .public) whole \(all?.utf16.count ?? -1, privacy: .public) at \(whole.location == NSNotFound ? -1 : whole.location, privacy: .public)+\(whole.length, privacy: .public)"
+            )
+        }
 
         #if FAULTS
             // The session ban lifts as soon as Secure Input is off again.

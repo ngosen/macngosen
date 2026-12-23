@@ -30,6 +30,12 @@ struct Fake {
     reports: Option<String>,
     /// The next key comes after a pause.
     paused: bool,
+    /// The application answers with the text as it was before an edit
+    /// until a key goes through to it.
+    keeps_old_answer: bool,
+    /// The shell does not know the application behaves so.
+    not_told: bool,
+    old_answer: Option<String>,
     /// Text a late application has yet to show.
     coming: Option<String>,
     /// The next key arrives before the application shows a late edit and
@@ -54,6 +60,9 @@ impl Fake {
             lagging: false,
             reports: None,
             paused: false,
+            keeps_old_answer: false,
+            not_told: false,
+            old_answer: None,
             coming: None,
             fast_keys: false,
         }
@@ -79,7 +88,7 @@ impl Fake {
 
     /// One key, driven the way the shell drives it. Returns the outcome.
     fn key(&mut self, field: &mut Field, key: Key) -> Outcome {
-        let stale = self.reports.take();
+        let stale = self.reports.take().or_else(|| self.old_answer.clone());
         let before = stale.clone().unwrap_or_else(|| self.last_utf16(READ_UTF16));
         let caret = stale.as_ref().map_or(self.caret(), |s| s.encode_utf16().count() as u64);
         let reading = Reading {
@@ -95,6 +104,7 @@ impl Fake {
             browser: self.browser,
             lagging: self.lagging,
             idle: std::mem::take(&mut self.paused),
+            keeps_old_answer: self.keeps_old_answer && !self.not_told,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -102,8 +112,15 @@ impl Fake {
             Key::Enter => '\n',
         };
         match &outcome {
-            Outcome::Pass => self.text.push(typed),
+            Outcome::Pass => {
+                self.text.push(typed);
+                // A key that goes through renews the answers.
+                self.old_answer = None;
+            }
             Outcome::Replace(edit) => {
+                if self.keeps_old_answer && self.old_answer.is_none() {
+                    self.old_answer = Some(self.text.clone());
+                }
                 match self.takes {
                     Takes::Edits => {
                         let all: Vec<u16> = self.text.encode_utf16().collect();
@@ -119,8 +136,11 @@ impl Fake {
                         self.coming = Some(new);
                     }
                 }
-                let back = self.last_utf16(edit.read_back_utf16);
-                let written = field.written(Some(&back), Some(self.caret()));
+                let (back, at) = match &self.old_answer {
+                    Some(old) => (old.clone(), old.encode_utf16().count() as u64),
+                    None => (self.last_utf16(edit.read_back_utf16), self.caret()),
+                };
+                let written = field.written(Some(&back), Some(at));
                 if written == Written::Late && !self.fast_keys {
                     self.time_passes(field, edit.read_back_utf16);
                 }
@@ -266,6 +286,7 @@ fn unreadable_field_passes_keys() {
         browser: false,
         lagging: false,
         idle: false,
+        keeps_old_answer: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -921,4 +942,80 @@ fn lagging_backspace_twice_over_a_space_gives_the_word_up() {
     }
     fake.keys(&mut field, "s");
     assert_eq!(fake.text, "ab toans");
+}
+
+#[test]
+fn lagging_an_edit_not_reported_before_the_next_key_is_not_a_ban() {
+    let (mut field, mut fake) = lagging("");
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.keys(&mut field, "as");
+    // The timer reads the old text: this application renews its answers
+    // only when a key goes through.
+    assert!(field.settle(field.edit_serial(), Some("as"), Some(2)));
+    assert!(!field.banned());
+    fake.text = fake.coming.take().unwrap();
+    fake.keys(&mut field, " as");
+    fake.text = fake.coming.take().unwrap();
+    assert_eq!(fake.text, "á á");
+}
+
+fn keeps_old(start: &str) -> (Field, Fake) {
+    let (field, mut fake) = lagging(start);
+    fake.keeps_old_answer = true;
+    fake.fast_keys = true;
+    (field, fake)
+}
+
+#[test]
+fn old_answer_two_edits_in_a_row_build_on_each_other() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.keys(&mut field, "tieengs");
+    assert_eq!(fake.text, "tiếng");
+}
+
+#[test]
+fn old_answer_an_edit_that_shortens_the_word_is_followed() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.keys(&mut field, "ddaay as");
+    assert_eq!(fake.text, "đây á");
+}
+
+#[test]
+fn old_answer_the_english_word_comes_back() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.keys(&mut field, "issue ");
+    assert_eq!(fake.text, "issue ");
+}
+
+#[test]
+fn old_answer_backspace_renews_the_answer() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.keys(&mut field, "vieet");
+    for _ in 0..2 {
+        fake.text.pop();
+        fake.old_answer = None;
+        field.erased();
+    }
+    fake.keys(&mut field, "eejt");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn old_answer_an_application_that_drops_edits_is_banned_at_the_next_answer() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.takes = Takes::Nothing;
+    // Two edits are dropped; b goes through and renews the answer; c sees it.
+    fake.keys(&mut field, "asabc");
+    assert!(field.banned());
+    assert_eq!(fake.text, "abc");
+}
+
+#[test]
+fn old_answer_is_not_trusted_without_the_flag() {
+    let (mut field, mut fake) = keeps_old("");
+    fake.not_told = true;
+    fake.keys(&mut field, "tieengs");
+    // Nothing is built on an edit the answers do not show.
+    assert_eq!(fake.text, "tiêngs");
 }

@@ -146,6 +146,31 @@ pub fn app_hides_input(pid: i32) -> Answer {
     }
 }
 
+/// The process that holds the terminals of application `pid`: the
+/// application itself, or the first helper below it that holds any. VS Code
+/// keeps its terminals in a helper.
+#[cfg(target_os = "macos")]
+pub fn holder(pid: i32) -> Option<i32> {
+    let holds = |pid: i32| held_by(pid).is_some_and(|held| !held.is_empty());
+    if holds(pid) {
+        return Some(pid);
+    }
+    let children = |pid: i32| -> Vec<i32> {
+        let mut pids = vec![0 as libc::pid_t; 1024];
+        // Returns how many were written.
+        let got = unsafe { libc::proc_listchildpids(pid, pids.as_mut_ptr().cast(), (pids.len() * size_of::<libc::pid_t>()) as libc::c_int) };
+        pids.truncate(got.max(0) as usize);
+        pids
+    };
+    let first = children(pid);
+    first.iter().copied().find(|&child| holds(child)).or_else(|| first.iter().flat_map(|&child| children(child)).find(|&grandchild| holds(grandchild)))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn holder(_pid: i32) -> Option<i32> {
+    None
+}
+
 /// How many of the terminals held by `pid` gave each answer, for
 /// diagnostics: not ours, shows, hides, unreadable.
 pub fn census(pid: i32) -> Option<[u32; 4]> {
@@ -182,6 +207,17 @@ mod tests {
             if on { mode.c_lflag |= libc::ECHO } else { mode.c_lflag &= !libc::ECHO }
             mode.c_lflag |= libc::ICANON;
             assert_eq!(libc::tcsetattr(fd, libc::TCSANOW, &mode), 0);
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_process_that_holds_a_terminal_is_its_own_holder() {
+        let (master, slave, _) = pty();
+        assert_eq!(holder(std::process::id() as i32), Some(std::process::id() as i32));
+        unsafe {
+            libc::close(slave);
+            libc::close(master);
         }
     }
 

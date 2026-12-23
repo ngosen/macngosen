@@ -5,6 +5,7 @@
 //! read as a [`Reading`].
 
 pub mod console;
+pub mod electron;
 pub mod standin;
 pub mod ffi;
 pub mod memory;
@@ -60,6 +61,10 @@ pub struct Reading<'a> {
     /// answer to this key may describe text a click or the page has since
     /// changed.
     pub idle: bool,
+    /// After an edit the application answers with the text as it was
+    /// until a key goes through to it. While it does, the edit's own
+    /// result stands in for the answer.
+    pub keeps_old_answer: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -111,6 +116,9 @@ struct Pending {
     /// Which edit of the session this is: a timer set for an earlier edit
     /// must not judge this one.
     serial: u64,
+    /// Made in an application whose answers lag: a read without a key in
+    /// between proves nothing there.
+    lagging: bool,
     /// The word a line end replaces: typed into the engine once written.
     line_end: Option<String>,
 }
@@ -142,6 +150,9 @@ pub struct Field {
     /// For a lagging application: the word the last key ended, for a
     /// Backspace that takes that key back.
     ended: Option<String>,
+    /// An edit was built on another edit's result while the application
+    /// still gave its old answer: nothing has shown yet that either landed.
+    unverified: bool,
 }
 
 impl Default for Field {
@@ -164,6 +175,7 @@ impl Field {
             edits: 0,
             may_be_old: false,
             ended: None,
+            unverified: false,
         }
     }
 
@@ -178,6 +190,7 @@ impl Field {
         self.ended = None;
         self.fresh_start = None;
         self.may_be_old = false;
+        self.unverified = false;
     }
 
     /// The caret may have moved without a key this crate saw.
@@ -233,6 +246,19 @@ impl Field {
             return Outcome::Pass;
         };
         self.ended = None;
+        // The application still describes the text as it was before the
+        // last edit: that edit's own result stands in for the answer.
+        let stood_in = self.pending.as_ref().filter(|p| {
+            reading.keeps_old_answer
+                && p.late
+                && reading.selection == Some((p.was_caret, 0))
+                && reading.before.is_some_and(|b| p.was.ends_with(b) || b.ends_with(&p.was))
+        });
+        // What the application goes on answering through a row of edits.
+        let old_answer = stood_in.map(|p| (p.was.clone(), p.was_caret));
+        let (expect, caret) = stood_in.map_or((None, 0), |p| (Some(p.expect.clone()), p.caret));
+        let standing = Reading { before: expect.as_deref(), selection: Some((caret, 0)), ..*reading };
+        let reading = if expect.is_some() { &standing } else { reading };
         let idle = reading.idle || std::mem::take(&mut self.may_be_old);
         let ends_word = trailing_word(ch.encode_utf8(&mut [0; 4])).is_none_or(str::is_empty);
         let shown = reading.before.and_then(trailing_word);
@@ -272,8 +298,14 @@ impl Field {
             self.unknown_word = !ends_word;
             self.typed.clear();
             self.pending = None;
+            if std::mem::take(&mut self.unverified) && !idle {
+                // A renewed answer without the edits this session built on:
+                // the application dropped them.
+                self.ban();
+            }
             return self.refuse(Refusal::Mismatch);
         }
+        self.unverified = expect.is_some();
         let outcome = self.decide(key, reading);
         match &outcome {
             Outcome::Replace(_) if idle => {
@@ -285,6 +317,10 @@ impl Field {
                 return self.refuse(Refusal::Mismatch);
             }
             Outcome::Replace(edit) => {
+                if let (Some(pending), Some((was, was_caret))) = (self.pending.as_mut(), old_answer) {
+                    pending.was = was;
+                    pending.was_caret = was_caret;
+                }
                 self.fresh_start = None;
                 let keep = self.typed.encode_utf16().count().saturating_sub(edit.delete_utf16);
                 let mut word: String = String::from_utf16_lossy(&self.typed.encode_utf16().take(keep).collect::<Vec<_>>());
@@ -390,6 +426,7 @@ impl Field {
         self.edits += 1;
         self.pending = Some(Pending {
             serial: self.edits,
+            lagging: reading.lagging,
             expect,
             caret: caret - delete_utf16 as u64 + grown,
             was: text.to_owned(),
@@ -436,6 +473,11 @@ impl Field {
         let Some(pending) = self.pending.take_if(|p| p.late && p.serial == serial) else { return true };
         if read_back == Some(pending.expect.as_str()) && caret == Some(pending.caret) {
             self.confirm(pending);
+            true
+        } else if pending.lagging {
+            // Left for the next key, whose answer is renewed; an edit that
+            // was dropped then disagrees with the word typed.
+            self.pending = Some(pending);
             true
         } else {
             self.ban();

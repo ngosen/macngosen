@@ -22,6 +22,10 @@ let documentCases = [
             try $0.line("eejt")
         }, marks: "việt", abc: "vieeejt"),
     DocumentCase(name: "english", steps: { try $0.line("issue ") }, marks: "issue ", abc: "issue "),
+    // Words that take several edits in a row.
+    DocumentCase(
+        name: "edits in a row", steps: { try $0.line("tieengs ddaay nguwowif dduwowngf") }, marks: "tiếng đây người đường",
+        abc: "tieengs ddaay nguwowif dduwowngf"),
 ]
 
 /// The text of the saved document, without the line end an application adds.

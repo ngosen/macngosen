@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 9;
+pub const ABI_VERSION: u32 = 11;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -49,6 +49,9 @@ pub struct MnfReading {
     pub lagging: u8,
     /// Not 0 when no key went through the session for a while.
     pub idle: u8,
+    /// Not 0 when the application answers with the old text after an edit
+    /// until a key goes through to it.
+    pub keeps_old_answer: u8,
 }
 
 #[repr(C)]
@@ -205,6 +208,7 @@ pub unsafe extern "C" fn mnf_key(
             browser: r.browser != 0,
             lagging: r.lagging != 0,
             idle: r.idle != 0,
+            keeps_old_answer: r.keeps_old_answer != 0,
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -397,6 +401,25 @@ pub unsafe extern "C" fn mnf_banned(field: *const Field) -> u8 {
     unsafe { field.as_ref() }.is_some_and(Field::banned) as u8
 }
 
+/// The kind of box whose class list is `classes` (white-space separated,
+/// NUL-terminated UTF-8): 0 other, 1 editor, 2 terminal. 0 on bad input.
+///
+/// # Safety
+/// `classes` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char) -> u8 {
+    if classes.is_null() {
+        return 0;
+    }
+    unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes) as u8)
+}
+
+/// The process that holds the terminals of application `pid`, or 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_tty_holder(pid: i32) -> i32 {
+    crate::tty::holder(pid).unwrap_or(0)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn mnf_standin_new() -> *mut StandIn {
     Box::into_raw(Box::new(StandIn::new()))
@@ -534,6 +557,7 @@ mod tests {
             browser: 0,
             lagging: 0,
             idle: 0,
+            keeps_old_answer: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

@@ -52,7 +52,6 @@ final class InputController: IMKInputController {
         }
         mnf_console_forget(console)
         lastRefusal = 0
-        shapes = UserDefaults.standard.bool(forKey: "DebugShapes")
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
@@ -109,10 +108,47 @@ final class InputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
+        // Keys this input method pressed itself: the application's, untouched.
+        if isOwn(event) {
+            if shapes { log.notice("own key") }
+            return false
+        }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
+        }
+        if Self.pressed.contains(where: { (client.bundleIdentifier() ?? "").hasPrefix($0) }), FocusedBox.allowed() {
+            return typeInConsole(event, client: client, pressing: true)
+        }
+        if Self.boxes.contains(client.bundleIdentifier() ?? "") {
+            let front = NSWorkspace.shared.frontmostApplication
+            let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
+            if shapes {
+                log.notice("box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public)")
+            }
+            // A shortcut, Escape or a function key may move the focus to
+            // another box before the next key.
+            let plain = event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty && event.keyCode != 53
+            if !plain { FocusedBox.forget() }
+            FocusedBox.askSoon()
+            if kind != box {
+                // Another box: nothing remembered describes it.
+                commitComposing(in: client)
+                mnf_console_forget(console)
+                mnf_moved(field)
+                box = kind
+            }
+            switch kind {
+            case 1: break
+            // The terminal types as it is for now. Measured with a reader of
+            // raw bytes, pressing Backspace once more for the key the terminal
+            // lets through gives a correct stream; at the shell's prompt the
+            // same keys left the line unusable, cause not found.
+            case 2 where UserDefaults.standard.bool(forKey: "TrialTerminalKeys"):
+                return typeInConsole(event, client: client, pressing: true, leaks: true)
+            default: return false
+            }
         }
         #if FAULTS
             if (client.bundleIdentifier() ?? "").hasPrefix("dev.warp."), faulted("warp-erase") {
@@ -275,11 +311,22 @@ final class InputController: IMKInputController {
 
     /// Measured: asked for the one character after the caret, these answer
     /// whenever there is one, and only then. Their length is always 0.
-    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac"]
+    private static let browsers: Set<String> = [
+        "com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode",
+    ]
 
     /// Chrome and Edge answer like Safari but a step behind the page: after
     /// a page empties a field they still describe the old text.
-    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac"]
+    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.microsoft.VSCode"]
+
+    /// Measured: VS Code's editor answers with two letters after the caret
+    /// at the end of an empty file, at every key. The answer is not asked
+    /// for; the word typed here and the text before the caret decide.
+    private static let nothingAfter: Set<String> = ["com.microsoft.VSCode"]
+
+    /// Measured: after an edit VS Code answers with the text as it was
+    /// until a key goes through to it, however long that takes.
+    private static let keepsOldAnswer: Set<String> = ["com.microsoft.VSCode"]
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
@@ -289,7 +336,9 @@ final class InputController: IMKInputController {
     private var lastRefusal: UInt32 = 0
 
     /// `defaults write <bundle id> DebugShapes -bool true`, read when a session is activated.
-    private var shapes = false
+    // Read at each use: some clients send keys to a session that was never
+    // announced as activated.
+    private var shapes: Bool { UserDefaults.standard.bool(forKey: "DebugShapes") }
 
     /// Logs the row of the decision table that stopped a key, once per change.
     private func noteRefusal(in client: IMKTextInput) {
@@ -320,10 +369,25 @@ final class InputController: IMKInputController {
     // characters, so a rewrite would leave both spellings on the line.
     private static let consoles: Set<String> = ["com.googlecode.iterm2"]
 
+    /// Measured: VS Code's editor and its terminal answer alike as text
+    /// clients, and an edit in the terminal adds text without removing any.
+    /// Which box has the focus is asked through Accessibility; without that
+    /// permission nothing is rewritten there.
+    private static let boxes: Set<String> = ["com.microsoft.VSCode"]
+
+    /// Terminals that take no rewriting as text: the old end of the word is
+    /// removed with Backspace keys pressed for the user, which needs the
+    /// permission to control other applications. Without it they type as
+    /// they are. Matched by the start of the bundle identifier.
+    private static let pressed: [String] = ["dev.warp."]
+    /// Marks the keys pressed here, so that they are not taken for typing.
+    private static let ownKeys: Int64 = 0x4E67_6F53
+    private var box: UInt8?
+
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
-    private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
         // reported reliably, and nothing here can be read back to check.
         let open = !IsSecureEventInputEnabled()
@@ -344,7 +408,9 @@ final class InputController: IMKInputController {
         }
         // Keys go to the application in front; only its terminals can be at
         // a hidden prompt for them.
-        let app = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        // An application that keeps its terminals in a helper: ask the helper.
+        let app = pressing ? mnf_tty_holder(front) : front
         if shapes {
             var counts = [UInt32](repeating: 0, count: 4)
             let listed = mnf_tty_census(app, &counts)
@@ -357,10 +423,72 @@ final class InputController: IMKInputController {
         if shapes { log.notice("console key: verdict \(verdict, privacy: .public)") }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }
+        if pressing {
+            // Measured, byte by byte: VS Code's terminal types the key that
+            // caused the edit although it was taken here. One more Backspace
+            // removes it.
+            press((leaks ? "\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len))
+            return true
+        }
         // Erase characters, then the new end of the word, typed as if by hand.
         client.insertText(
             String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
         return true
+    }
+
+    /// Measured: the mark on a pressed key does not survive the way back to
+    /// this input method. The keys pressed are also remembered in order, for
+    /// a short while, and recognised as they return.
+    private var pressedBackspaces = 0
+    private var pressedText: String?
+    private var pressedAt = Date.distantPast
+
+    private func isOwn(_ event: NSEvent) -> Bool {
+        if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == Self.ownKeys { return true }
+        guard Date().timeIntervalSince(pressedAt) < 0.5 else {
+            pressedBackspaces = 0
+            pressedText = nil
+            return false
+        }
+        let plain = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+        if pressedBackspaces > 0, event.keyCode == backspace, plain {
+            pressedBackspaces -= 1
+            return true
+        }
+        if pressedBackspaces == 0, let text = pressedText, event.characters == text {
+            pressedText = nil
+            return true
+        }
+        return false
+    }
+
+    /// Presses Backspace for each erase character, then types the rest, as
+    /// key events: an erase character sent as text breaks the line at a
+    /// shell's prompt in VS Code's terminal, and Warp takes none.
+    private func press(_ text: String) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        func post(_ event: CGEvent?) {
+            event?.setIntegerValueField(.eventSourceUserData, value: Self.ownKeys)
+            event?.post(tap: .cgSessionEventTap)
+        }
+        var rest: [UniChar] = []
+        for unit in text.utf16 {
+            if unit == 0x7F, rest.isEmpty {
+                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: true))
+                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: false))
+            } else {
+                rest.append(unit)
+            }
+        }
+        pressedBackspaces += text.utf16.count - rest.count
+        pressedText = rest.isEmpty ? nil : String(utf16CodeUnits: rest, count: rest.count)
+        pressedAt = Date()
+        guard !rest.isEmpty else { return }
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+            event?.keyboardSetUnicodeString(stringLength: rest.count, unicodeString: rest)
+            post(event)
+        }
     }
 
     private enum TypedKey {
@@ -385,7 +513,8 @@ final class InputController: IMKInputController {
         let hasCaret = selection.location != NSNotFound
         let caret = hasCaret ? selection.location : 0
         let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
-        let after: (state: UInt8, value: UInt32) = hasCaret ? charAfter(caret, in: client) : (0, 0)
+        let asked = hasCaret && !Self.nothingAfter.contains(client.bundleIdentifier() ?? "")
+        let after: (state: UInt8, value: UInt32) = asked ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
         if shapes {
             // Numbers about the field, never its text.
@@ -437,7 +566,8 @@ final class InputController: IMKInputController {
                 hidden_input: hidden,
                 browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 lagging: Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
-                idle: idle ? 1 : 0)
+                idle: idle ? 1 : 0,
+                keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -458,6 +588,12 @@ final class InputController: IMKInputController {
         defer { mnf_edit_free(edit.insert, edit.insert_len) }
 
         let insert = String(utf16CodeUnits: edit.insert, count: edit.insert_len)
+        // Built on an edit the application has yet to report, the range can
+        // reach before the start of what it reports: not expressible.
+        guard Int(edit.delete_utf16) <= caret else {
+            mnf_moved(field)
+            return false
+        }
         client.insertText(insert, replacementRange: NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16))
 
         // insertText returns nothing: reading back is the only way to know.

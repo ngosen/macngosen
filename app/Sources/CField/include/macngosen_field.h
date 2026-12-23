@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 9
+#define MNF_ABI_VERSION 11
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -48,6 +48,9 @@ typedef struct {
     // Not 0 when no key went through the session for a while: a lagging
     // application may then describe text that has since changed.
     uint8_t idle;
+    // Not 0 when the application answers with the old text after an edit
+    // until a key goes through to it.
+    uint8_t keeps_old_answer;
 } MnfReading;
 
 typedef struct {
@@ -102,6 +105,12 @@ int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText 
 int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
 // 1 when rewriting is banned for the session.
 uint8_t mnf_banned(const MnfField *field);
+
+// The kind of box whose class list (white-space separated) this is:
+// 0 other, 1 editor, 2 terminal.
+uint8_t mnf_box_kind(const char *classes);
+// The process that holds the terminals of application pid, or 0.
+int32_t mnf_tty_holder(int32_t pid);
 
 // Recognises a field that shows a stand-in for its text (the caret stays
 // at 1 whatever is typed).

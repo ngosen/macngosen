@@ -134,6 +134,13 @@ pub struct Field {
     /// being its first letter. The next answer tells which holds.
     fresh_start: Option<String>,
     edits: u64,
+    /// For a lagging application: a key went by that may have moved the
+    /// caret to other text, so the next answer may be old, as after a
+    /// pause.
+    may_be_old: bool,
+    /// For a lagging application: the word the last key ended, for a
+    /// Backspace that takes that key back.
+    ended: Option<String>,
 }
 
 impl Default for Field {
@@ -154,6 +161,8 @@ impl Field {
             unknown_word: false,
             fresh_start: None,
             edits: 0,
+            may_be_old: false,
+            ended: None,
         }
     }
 
@@ -165,6 +174,9 @@ impl Field {
         self.word.reset();
         self.typed.clear();
         self.unknown_word = false;
+        self.ended = None;
+        self.fresh_start = None;
+        self.may_be_old = false;
     }
 
     /// The caret may have moved without a key this crate saw.
@@ -173,6 +185,8 @@ impl Field {
         self.word.moved();
         self.typed.clear();
         self.unknown_word = true;
+        self.may_be_old = true;
+        self.ended = None;
     }
 
     /// The shell saw a password signal between keys: a field can be a
@@ -189,8 +203,11 @@ impl Field {
     pub fn erased(&mut self) {
         self.pending = None;
         if self.typed.pop().is_none() {
-            // Erased into text this session did not type.
-            self.unknown_word = true;
+            match self.ended.take() {
+                Some(word) => self.typed = word,
+                // Erased into text this session did not type.
+                None => self.unknown_word = true,
+            }
         }
     }
 
@@ -211,8 +228,11 @@ impl Field {
             self.word.reset();
             self.typed.clear();
             self.unknown_word = false;
+            self.may_be_old = true;
             return Outcome::Pass;
         };
+        self.ended = None;
+        let idle = reading.idle || std::mem::take(&mut self.may_be_old);
         let ends_word = trailing_word(ch.encode_utf8(&mut [0; 4])).is_none_or(str::is_empty);
         let shown = reading.before.and_then(trailing_word);
         let fresh_start = self.fresh_start.take();
@@ -231,7 +251,7 @@ impl Field {
                 self.password_ban = false;
             }
         }
-        if reading.idle && !ends_word {
+        if idle && !ends_word {
             // This answer may be old. Unless the key edits, it goes
             // through and renews it, and the next answer tells whether the
             // word starts here.
@@ -255,7 +275,7 @@ impl Field {
         }
         let outcome = self.decide(key, reading);
         match &outcome {
-            Outcome::Replace(_) if reading.idle => {
+            Outcome::Replace(_) if idle => {
                 // Not on an answer that may be old: the key goes through
                 // as typed and renews it.
                 self.pending = None;
@@ -270,8 +290,14 @@ impl Field {
                 word.push_str(&edit.insert);
                 self.typed = trailing_word(&word).unwrap_or("").to_owned();
             }
-            // The key is typed while an earlier edit has yet to show.
-            Outcome::Pass if matches!(self.refusal, None | Some(Refusal::EditPending)) => {
+            // The key is typed as it is: an earlier edit has yet to show, or
+            // the page offers a completion, which the next letters may end.
+            Outcome::Pass
+                if matches!(self.refusal, None | Some(Refusal::EditPending | Refusal::Selection | Refusal::InsideWord)) =>
+            {
+                if ends_word && self.refusal.is_none() && !self.typed.is_empty() {
+                    self.ended = Some(self.typed.clone());
+                }
                 self.typed.push(ch);
                 self.typed = trailing_word(&self.typed).unwrap_or("").to_owned();
             }

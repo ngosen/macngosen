@@ -855,3 +855,70 @@ fn lagging_a_password_ban_stays_when_a_new_word_follows_other_text() {
     assert_eq!(fake.text, "xyz as");
     assert!(field.banned());
 }
+
+#[test]
+fn lagging_a_word_right_after_enter_moves_to_another_cell_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "tieengs");
+    fake.key(&mut field, Key::Enter);
+    // A spreadsheet: Enter moves on, and the first key in the new cell is
+    // answered with the old one.
+    fake.text.clear();
+    fake.reports = Some("tiếng".to_owned());
+    fake.keys(&mut field, "vieetj");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_a_word_right_after_a_key_that_moves_to_another_cell_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "tieengs");
+    field.moved();
+    fake.text.clear();
+    fake.reports = Some("tiếng".to_owned());
+    fake.keys(&mut field, "vieetj");
+    assert_eq!(fake.text, "việt");
+}
+
+#[test]
+fn lagging_a_word_after_enter_in_the_same_text_gets_marks() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "chaof");
+    fake.key(&mut field, Key::Enter);
+    fake.keys(&mut field, "banj");
+    assert_eq!(fake.text, "chào\nbạn");
+}
+
+#[test]
+fn lagging_a_completion_offered_for_the_first_letters_does_not_cost_the_word() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "t");
+    // The page offers the rest of a word as selected text, then drops it.
+    fake.selected = 4;
+    fake.keys(&mut field, "i");
+    fake.selected = 0;
+    fake.keys(&mut field, "eengs");
+    assert_eq!(fake.text, "tiếng");
+}
+
+#[test]
+fn lagging_backspace_over_the_space_reopens_the_word() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "toan ");
+    fake.text.pop();
+    field.erased();
+    fake.keys(&mut field, "s");
+    assert_eq!(fake.text, "toán");
+}
+
+#[test]
+fn lagging_backspace_twice_over_a_space_gives_the_word_up() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "ab toan  ");
+    for _ in 0..2 {
+        fake.text.pop();
+        field.erased();
+    }
+    fake.keys(&mut field, "s");
+    assert_eq!(fake.text, "ab toans");
+}

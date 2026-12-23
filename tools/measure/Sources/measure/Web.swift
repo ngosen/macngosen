@@ -286,6 +286,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         try server.start()
         try select(mode == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
         let wanted = currentSource()
+        Plain.begin(bundle)
         // A window of its own where the browser has one to give; the user's
         // tabs are not touched.
         if bundle == "com.apple.Safari" {
@@ -297,6 +298,19 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         // --type "a,b,c": each piece typed into a freshly emptied field and
         // only reported, to find the key at which a result goes wrong.
         var cases = mode == "shown-first" ? [shownFirst] : webCases
+        if mode == "switched" {
+            cases = [
+                WebCase(
+                    name: "listed in mid-word", field: "plain", before: [],
+                    steps: { target, _ in
+                        try target.line("vie")
+                        Plain.on(bundle)
+                        try target.line("e")
+                        Plain.off()
+                        try target.line("jt")
+                    }, marks: "việt", abc: "vieejt")
+            ]
+        }
         if let at = CommandLine.arguments.firstIndex(of: "--type"), at + 1 < CommandLine.arguments.count {
             cases = CommandLine.arguments[at + 1].split(separator: ",").map { piece in
                 WebCase(name: "typed \(piece.count) keys", field: "plain", before: [], steps: { target, _ in try target.line(String(piece)) }, marks: "", abc: "")
@@ -343,8 +357,10 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             usleep(700_000)
             // An editable block ends a line with a no-break space.
             let got = (server.latest()?[test.field] as? String)?.replacingOccurrences(of: "\u{a0}", with: " ")
-            let want = mode == "abc" ? test.abc : test.marks
-            if mode == "shown-first" {
+            let want = mode == "marks" ? test.marks : test.abc
+            if mode == "switched", got == test.marks || got == test.abc {
+                print("web \(test.name): ok [\(got ?? "")]")
+            } else if mode == "shown-first" {
                 print("web \(test.name): observed [\(got ?? "no value")]")
             } else if got == want {
                 print("web \(test.name): ok [\(want)]")
@@ -369,6 +385,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
     usleep(300_000)
     server.stop()
     tidy.finish()
+    status = max(status, Plain.end())
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

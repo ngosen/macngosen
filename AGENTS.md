@@ -31,7 +31,10 @@ of VS Code without the permission. Switching Accessibility on can put VS Code in
 mode, where the terminal mirrors the row on screen into its input box and pressed keys get pieces
 of that row typed into the line: a terminal box with text after its caret is that mirror and types
 as it is. VS Code's setting `"editor.accessibilitySupport": "off"` keeps the ordinary mode. A word
-remembered for a terminal is forgotten when the keyboard is switched away. Applications on the same engine as a measured one take its rule without having been measured
+remembered for a terminal is forgotten when the keyboard is switched away, and a word left as
+marked text is committed then. The user's list `PlainApps` (bundle identifiers, a trailing `*`
+for a beginning) names applications to type in without marks; the rule is in Rust and is applied
+before any route is chosen. Applications on the same engine as a measured one take its rule without having been measured
 themselves: other WebKit browsers Safari's, other Chromium browsers Chrome's, VS Code's variants
 and Cursor VS Code's, and Alacritty, Ghostty, kitty, WezTerm and Rio Warp's pressed keys (the names
 follow XKey's lists). On macOS 27.3 the
@@ -54,8 +57,14 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `search` (the Apps panel's search field; never presses Return) or `sheet <bundle id> <address>`
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
-  its end with a pasted table, read back as text, own typing undone, clipboard restored), and
-  a mode: `marks`, `passive` or `abc`. `tools/measure/controls/` holds the fault controls and the
+  its end with a pasted table, read back as text, own typing undone, clipboard restored) or
+  `omnibox <bundle id>` (the address bar; only reports: for a Chromium browser a second instance
+  with a profile of its own whose traffic all ends in a proxy inside the tool, for Safari the
+  user's own bar, where Return is never pressed and nothing read is printed but the tool's own
+  spellings and lengths), and
+  a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
+  those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
+  log whether the input method was called). `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it
   runs, needs Accessibility permission for the program it runs in, and refuses to start while

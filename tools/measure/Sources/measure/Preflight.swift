@@ -31,5 +31,8 @@ func preflight(allowOtherTools: Bool) -> Int32? {
         }
         print("NOTE: \(names) is running; this run is not official")
     }
+    if !Plain.active, Plain.entries() > 0 {
+        print("NOTE: \(Plain.entries()) applications are listed to be typed in without marks")
+    }
     return nil
 }

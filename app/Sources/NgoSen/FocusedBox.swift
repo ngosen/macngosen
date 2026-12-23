@@ -109,6 +109,12 @@ enum FocusedBox {
         return (0, joined.withCString { mnf_box_kind($0) })
     }
 
+    /// Whether this input method may ask about and press keys in other
+    /// applications.
+    static func allowed() -> Bool {
+        trusted()
+    }
+
     /// The user is asked once; after that the switch in System Settings
     /// decides, and nothing is shown again.
     private static func trusted() -> Bool {

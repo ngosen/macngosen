@@ -109,10 +109,18 @@ final class InputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
+        // Keys this input method pressed itself: the application's, untouched.
+        if isOwn(event) {
+            if shapes { log.notice("own key") }
+            return false
+        }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
+        }
+        if Self.pressed.contains(where: { (client.bundleIdentifier() ?? "").hasPrefix($0) }), FocusedBox.allowed() {
+            return typeInConsole(event, client: client, pressing: true)
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
@@ -134,9 +142,7 @@ final class InputController: IMKInputController {
             }
             switch kind {
             case 1: break
-            // Measured: in the terminal, erase characters sent as text work
-            // for a program that reads lines, but break the line at the
-            // shell's prompt. Until that is understood it types as it is.
+            case 2: return typeInConsole(event, client: client, pressing: true)
             default: return false
             }
         }
@@ -363,12 +369,20 @@ final class InputController: IMKInputController {
     /// Which box has the focus is asked through Accessibility; without that
     /// permission nothing is rewritten there.
     private static let boxes: Set<String> = ["com.microsoft.VSCode"]
+
+    /// Terminals that take no rewriting as text: the old end of the word is
+    /// removed with Backspace keys pressed for the user, which needs the
+    /// permission to control other applications. Without it they type as
+    /// they are. Matched by the start of the bundle identifier.
+    private static let pressed: [String] = ["dev.warp."]
+    /// Marks the keys pressed here, so that they are not taken for typing.
+    private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
 
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
-    private func typeInConsole(_ event: NSEvent, client: IMKTextInput) -> Bool {
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
         // reported reliably, and nothing here can be read back to check.
         let open = !IsSecureEventInputEnabled()
@@ -391,7 +405,7 @@ final class InputController: IMKInputController {
         // a hidden prompt for them.
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         // An application that keeps its terminals in a helper: ask the helper.
-        let app = Self.boxes.contains(client.bundleIdentifier() ?? "") ? mnf_tty_holder(front) : front
+        let app = pressing ? mnf_tty_holder(front) : front
         if shapes {
             var counts = [UInt32](repeating: 0, count: 4)
             let listed = mnf_tty_census(app, &counts)
@@ -404,10 +418,69 @@ final class InputController: IMKInputController {
         if shapes { log.notice("console key: verdict \(verdict, privacy: .public)") }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }
+        if pressing {
+            press(String(utf16CodeUnits: out.text, count: out.len))
+            return true
+        }
         // Erase characters, then the new end of the word, typed as if by hand.
         client.insertText(
             String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
         return true
+    }
+
+    /// Measured: the mark on a pressed key does not survive the way back to
+    /// this input method. The keys pressed are also remembered in order, for
+    /// a short while, and recognised as they return.
+    private var pressedBackspaces = 0
+    private var pressedText: String?
+    private var pressedAt = Date.distantPast
+
+    private func isOwn(_ event: NSEvent) -> Bool {
+        if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == Self.ownKeys { return true }
+        guard Date().timeIntervalSince(pressedAt) < 0.5 else {
+            pressedBackspaces = 0
+            pressedText = nil
+            return false
+        }
+        let plain = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+        if pressedBackspaces > 0, event.keyCode == backspace, plain {
+            pressedBackspaces -= 1
+            return true
+        }
+        if pressedBackspaces == 0, let text = pressedText, event.characters == text {
+            pressedText = nil
+            return true
+        }
+        return false
+    }
+
+    /// Presses Backspace for each erase character, then types the rest, as
+    /// key events: an erase character sent as text breaks the line at a
+    /// shell's prompt in VS Code's terminal, and Warp takes none.
+    private func press(_ text: String) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        func post(_ event: CGEvent?) {
+            event?.setIntegerValueField(.eventSourceUserData, value: Self.ownKeys)
+            event?.post(tap: .cgSessionEventTap)
+        }
+        var rest: [UniChar] = []
+        for unit in text.utf16 {
+            if unit == 0x7F, rest.isEmpty {
+                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: true))
+                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: false))
+            } else {
+                rest.append(unit)
+            }
+        }
+        pressedBackspaces += text.utf16.count - rest.count
+        pressedText = rest.isEmpty ? nil : String(utf16CodeUnits: rest, count: rest.count)
+        pressedAt = Date()
+        guard !rest.isEmpty else { return }
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+            event?.keyboardSetUnicodeString(stringLength: rest.count, unicodeString: rest)
+            post(event)
+        }
     }
 
     private enum TypedKey {

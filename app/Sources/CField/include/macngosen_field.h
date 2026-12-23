@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 8
+#define MNF_ABI_VERSION 9
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -97,6 +97,23 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+// The same for a word composed as marked text: the erase characters in
+// `out` shorten the composed word, not the field.
+int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
+// 1 when rewriting is banned for the session.
+uint8_t mnf_banned(const MnfField *field);
+
+// Recognises a field that shows a stand-in for its text (the caret stays
+// at 1 whatever is typed).
+typedef struct MnfStandIn MnfStandIn;
+MnfStandIn *mnf_standin_new(void);
+void mnf_standin_free(MnfStandIn *standin);
+// Before a key: 0 edit in place, 1 compose as marked text, 2 compose over
+// the one character before the caret.
+uint8_t mnf_standin_look(MnfStandIn *standin, uint8_t has_caret, uint64_t caret, uint64_t selected, size_t before_chars);
+// After a key typed as it is; starts_word for a letter after a non-letter.
+void mnf_standin_typed(MnfStandIn *standin, uint8_t starts_word);
+void mnf_standin_broke(MnfStandIn *standin);
 
 // A memory of password prompts for the whole process: "show password"
 // activates a session, and activation lifts the ban of the one before.

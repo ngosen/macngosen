@@ -15,11 +15,13 @@ final class InputController: IMKInputController {
     private let field = mnf_new()
     // For terminals that give nothing to read.
     private let console = mnf_console_new()
+    private let standIn = mnf_standin_new()
 
     deinit {
         passwordWatch?.invalidate()
         mnf_free(field)
         mnf_console_free(console)
+        mnf_standin_free(standIn)
     }
 
     override func activateServer(_ sender: Any!) {
@@ -91,6 +93,9 @@ final class InputController: IMKInputController {
 
     override func deactivateServer(_ sender: Any!) {
         log.notice("session deactivated")
+        if let client = sender as? IMKTextInput { commitComposing(in: client) }
+        composing = ""
+        takeOver = false
         passwordWatch?.invalidate()
         passwordWatch = nil
         super.deactivateServer(sender)
@@ -114,7 +119,12 @@ final class InputController: IMKInputController {
                 return typeInConsole(event, client: client)
             }
         #endif
+        if Self.lagging.contains(client.bundleIdentifier() ?? ""), let handled = typeInStandIn(event, client: client) {
+            return handled
+        }
         guard let key = typedKey(event) else {
+            mnf_standin_broke(standIn)
+            afterLetter = false
             if shapes {
                 // Which modifiers and how many characters, never which key.
                 log.notice(
@@ -126,7 +136,137 @@ final class InputController: IMKInputController {
             if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
             return false
         }
-        return type(key, in: client)
+        let edited = type(key, in: client)
+        if case .char(let scalar) = key, !edited {
+            // Typed as it is: perhaps the first letter of a word in a
+            // field that turns out to be a stand-in.
+            let letter = scalar.properties.isAlphabetic
+            mnf_standin_typed(standIn, letter && !afterLetter ? 1 : 0)
+            afterLetter = letter
+            lastTyped = scalar
+        } else {
+            mnf_standin_broke(standIn)
+            afterLetter = false
+        }
+        return edited
+    }
+
+    // MARK: A word composed as marked text
+
+    /// The word being typed where the field shows a stand-in for its text
+    /// (Google Docs): the application holds it as marked text until it ends.
+    private var composing = ""
+    /// The next marked text replaces the one character before the caret.
+    private var takeOver = false
+    private var afterLetter = false
+    private var lastTyped: Unicode.Scalar?
+
+    private func showComposing(in client: IMKTextInput) {
+        let end = composing.utf16.count
+        let over = takeOver ? NSRange(location: 0, length: 1) : NSRange(location: NSNotFound, length: 0)
+        takeOver = false
+        client.setMarkedText(
+            NSAttributedString(string: composing, attributes: [.markedClauseSegment: 0]),
+            selectionRange: NSRange(location: end, length: 0), replacementRange: over)
+    }
+
+    private func commitComposing(in client: IMKTextInput, adding extra: String = "") {
+        guard !composing.isEmpty || !extra.isEmpty else { return }
+        client.insertText(composing + extra, replacementRange: NSRange(location: NSNotFound, length: 0))
+        composing = ""
+    }
+
+    override func commitComposition(_ sender: Any!) {
+        if let client = sender as? IMKTextInput, !composing.isEmpty {
+            commitComposing(in: client)
+            mnf_console_forget(console)
+        }
+    }
+
+    override func cancelComposition() {
+        composing = ""
+        mnf_console_forget(console)
+        super.cancelComposition()
+    }
+
+    override func composedString(_ sender: Any!) -> Any! {
+        composing as NSString
+    }
+
+    override func originalString(_ sender: Any!) -> NSAttributedString! {
+        NSAttributedString(string: "")
+    }
+
+    /// nil: the field describes its text, the key goes the usual way.
+    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput) -> Bool? {
+        let selection = client.selectedRange()
+        let hasCaret = selection.location != NSNotFound
+        let before = hasCaret ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
+        // While a word is composed the stand-in counts the marked text
+        // too: its answers say nothing then, and are not asked for.
+        let look = !composing.isEmpty ? 1 : mnf_standin_look(
+            standIn, hasCaret ? 1 : 0, UInt64(hasCaret ? selection.location : 0), UInt64(hasCaret ? selection.length : 0),
+            before?.count ?? 0)
+        if shapes { log.notice("stand-in: look \(look, privacy: .public) composing \(self.composing.utf16.count, privacy: .public)") }
+        // Nothing here can be read back: a password signal of any kind
+        // stops this path, as in a terminal.
+        let closed = IsSecureEventInputEnabled() || mnf_banned(field) != 0 || passwordSignal() != 0
+        guard look != 0, !closed else {
+            if !composing.isEmpty {
+                commitComposing(in: client)
+                mnf_console_forget(console)
+                mnf_moved(field)
+            }
+            return closed && look != 0 ? false : nil
+        }
+        guard case .char(let scalar)? = typedKey(event) else {
+            if event.keyCode == backspace, !composing.isEmpty {
+                composing.removeLast()
+                mnf_console_erased(console)
+                if composing.isEmpty {
+                    // An empty marked text ends the composition.
+                    client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+                } else {
+                    showComposing(in: client)
+                }
+                return true
+            }
+            // Enter, Tab, arrows, shortcuts, and Backspace into text that
+            // is already the document's: the word is finished first, and
+            // what was typed before cannot be reopened.
+            commitComposing(in: client)
+            mnf_console_forget(console)
+            return false
+        }
+        var out = MnfText()
+        if look == 2, composing.isEmpty, let first = lastTyped {
+            // The first letter is in the document already: the marked text
+            // takes its place.
+            mnf_console_forget(console)
+            _ = mnf_word_key(console, first.value, &out)
+            composing = String(Character(first))
+            takeOver = true
+        }
+        let verdict = mnf_word_key(console, scalar.value, &out)
+        if verdict == MNF_REPLACE {
+            defer { mnf_edit_free(out.text, out.len) }
+            for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
+                if unit.value == 0x7F { if !composing.isEmpty { composing.removeLast() } } else { composing.unicodeScalars.append(unit) }
+            }
+        } else {
+            composing.unicodeScalars.append(scalar)
+        }
+        // A word ends at anything that is not a letter or a digit.
+        if let last = composing.last, !(last.isLetter || last.isNumber) {
+            if takeOver {
+                showComposing(in: client)
+            }
+            commitComposing(in: client)
+            mnf_console_forget(console)
+        } else {
+            showComposing(in: client)
+        }
+        return true
     }
 
     // Applications whose answers do not describe the text at the caret and
@@ -251,6 +391,8 @@ final class InputController: IMKInputController {
             // Numbers about the field, never its text.
             var actual = NSRange(location: NSNotFound, length: 0)
             let tail = client.string(from: NSRange(location: caret, length: 2), actualRange: &actual)
+            // What kind of characters surround the caret, not which ones.
+            log.notice("kinds: before \(Self.kinds(before), privacy: .public) after \(Self.kinds(tail), privacy: .public)")
             var single = NSRange(location: NSNotFound, length: 0)
             let one = client.string(from: NSRange(location: caret, length: 1), actualRange: &single)
             var whole = NSRange(location: NSNotFound, length: 0)
@@ -366,6 +508,22 @@ final class InputController: IMKInputController {
         #endif
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0
+    }
+
+    /// One letter per character: l letter, d digit, s space, n line end,
+    /// z zero width, b no-break space, o anything else.
+    private static func kinds(_ text: String?) -> String {
+        guard let text else { return "none" }
+        return String(
+            text.unicodeScalars.suffix(4).map { scalar -> Character in
+                switch scalar.value {
+                case 0x20: return "s"
+                case 0x0A, 0x0D, 0x2028, 0x2029: return "n"
+                case 0x200B, 0x200C, 0x200D, 0xFEFF, 0x2060: return "z"
+                case 0xA0: return "b"
+                default: return scalar.properties.isAlphabetic ? "l" : (scalar.properties.numericType != nil ? "d" : "o")
+                }
+            })
     }
 
     /// The text ending at `caret`, nil when the field does not return exactly that.

@@ -50,6 +50,15 @@ pub struct Reading<'a> {
     /// the caret whenever there is one: no answer there means the end of
     /// the text.
     pub browser: bool,
+    /// An application whose answers lag behind its text. Only a word typed
+    /// under this crate's eyes is edited, and only while the answers agree
+    /// with it.
+    pub lagging: bool,
+    /// No key went through this session for a while. A lagging
+    /// application renews its answers only when a key goes through, so the
+    /// answer to this key may describe text a click or the page has since
+    /// changed.
+    pub idle: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,6 +107,9 @@ struct Pending {
     was_caret: u64,
     /// The first read-back found the text as it was.
     late: bool,
+    /// Which edit of the session this is: a timer set for an earlier edit
+    /// must not judge this one.
+    serial: u64,
     /// The word a line end replaces: typed into the engine once written.
     line_end: Option<String>,
 }
@@ -111,6 +123,17 @@ pub struct Field {
     edit_ban: bool,
     pending: Option<Pending>,
     refusal: Option<Refusal>,
+    /// For a lagging application: the word typed since its start, as the
+    /// keys and edits of this session leave it.
+    typed: String,
+    /// For a lagging application: the word at the caret is not one this
+    /// session saw from its start. Nothing is edited until the next word.
+    unknown_word: bool,
+    /// For a lagging application, after a key that followed a pause: the
+    /// word as it is if the text was changed during the pause, the key
+    /// being its first letter. The next answer tells which holds.
+    fresh_start: Option<String>,
+    edits: u64,
 }
 
 impl Default for Field {
@@ -121,7 +144,17 @@ impl Default for Field {
 
 impl Field {
     pub fn new() -> Self {
-        Self { word: Word::new(), password_ban: false, edit_ban: false, pending: None, refusal: None }
+        Self {
+            word: Word::new(),
+            password_ban: false,
+            edit_ban: false,
+            pending: None,
+            refusal: None,
+            typed: String::new(),
+            unknown_word: false,
+            fresh_start: None,
+            edits: 0,
+        }
     }
 
     /// The session was activated: the only thing that lifts a ban.
@@ -130,12 +163,16 @@ impl Field {
         self.edit_ban = false;
         self.pending = None;
         self.word.reset();
+        self.typed.clear();
+        self.unknown_word = false;
     }
 
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
         self.pending = None;
         self.word.moved();
+        self.typed.clear();
+        self.unknown_word = true;
     }
 
     /// The shell saw a password signal between keys: a field can be a
@@ -151,6 +188,10 @@ impl Field {
     /// against the text it should have left.
     pub fn erased(&mut self) {
         self.pending = None;
+        if self.typed.pop().is_none() {
+            // Erased into text this session did not type.
+            self.unknown_word = true;
+        }
     }
 
     pub fn banned(&self) -> bool {
@@ -160,6 +201,89 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        if !reading.lagging {
+            return self.decide(key, reading);
+        }
+        let Key::Char(ch) = key else {
+            // A new line starts a new word; nothing is put back at its end.
+            self.refusal = None;
+            self.pending = None;
+            self.word.reset();
+            self.typed.clear();
+            self.unknown_word = false;
+            return Outcome::Pass;
+        };
+        let ends_word = trailing_word(ch.encode_utf8(&mut [0; 4])).is_none_or(str::is_empty);
+        let shown = reading.before.and_then(trailing_word);
+        let fresh_start = self.fresh_start.take();
+        let continues = !self.unknown_word && shown == Some(self.typed.as_str());
+        if !continues && fresh_start.is_some() && shown == fresh_start.as_deref() {
+            // The text did change during the pause: the word starts at the
+            // key that followed it.
+            self.typed = fresh_start.unwrap_or_default();
+            self.unknown_word = false;
+            self.pending = None;
+            self.word.reset();
+            let alone = reading.before == Some(self.typed.as_str()) && reading.selection == Some((1, 0));
+            if alone && reading.password == Answer::No && reading.secure_input == Answer::No && reading.after.unwrap_or(None).is_none() {
+                // That key was typed into an empty field: the same end to a
+                // password ban as an empty field read before a key.
+                self.password_ban = false;
+            }
+        }
+        if reading.idle && !ends_word {
+            // This answer may be old. Unless the key edits, it goes
+            // through and renews it, and the next answer tells whether the
+            // word starts here.
+            self.fresh_start = Some(ch.to_string());
+        }
+        if self.unknown_word {
+            if ends_word {
+                self.unknown_word = false;
+                self.typed.clear();
+            }
+            self.pending = None;
+            return self.refuse(Refusal::Mismatch);
+        }
+        // The answer is believed only when it ends with exactly the word
+        // this session typed.
+        if shown != Some(self.typed.as_str()) {
+            self.unknown_word = !ends_word;
+            self.typed.clear();
+            self.pending = None;
+            return self.refuse(Refusal::Mismatch);
+        }
+        let outcome = self.decide(key, reading);
+        match &outcome {
+            Outcome::Replace(_) if reading.idle => {
+                // Not on an answer that may be old: the key goes through
+                // as typed and renews it.
+                self.pending = None;
+                self.typed.push(ch);
+                self.typed = trailing_word(&self.typed).unwrap_or("").to_owned();
+                return self.refuse(Refusal::Mismatch);
+            }
+            Outcome::Replace(edit) => {
+                self.fresh_start = None;
+                let keep = self.typed.encode_utf16().count().saturating_sub(edit.delete_utf16);
+                let mut word: String = String::from_utf16_lossy(&self.typed.encode_utf16().take(keep).collect::<Vec<_>>());
+                word.push_str(&edit.insert);
+                self.typed = trailing_word(&word).unwrap_or("").to_owned();
+            }
+            // The key is typed while an earlier edit has yet to show.
+            Outcome::Pass if matches!(self.refusal, None | Some(Refusal::EditPending)) => {
+                self.typed.push(ch);
+                self.typed = trailing_word(&self.typed).unwrap_or("").to_owned();
+            }
+            Outcome::Pass => {
+                self.typed.clear();
+                self.unknown_word = !ends_word;
+            }
+        }
+        outcome
+    }
+
+    fn decide(&mut self, key: Key, reading: &Reading) -> Outcome {
         self.refusal = None;
         if let Some(pending) = self.pending.take() {
             let shown = reading.selection.map(|s| s.0) == Some(pending.caret)
@@ -236,7 +360,9 @@ impl Field {
             read_back_utf16: expect.encode_utf16().count(),
             pass_key: line_end.is_some(),
         };
+        self.edits += 1;
         self.pending = Some(Pending {
+            serial: self.edits,
             expect,
             caret: caret - delete_utf16 as u64 + grown,
             was: text.to_owned(),
@@ -271,11 +397,16 @@ impl Field {
         Written::Late
     }
 
+    /// Names the edit just made, for [`Field::settle`].
+    pub fn edit_serial(&self) -> u64 {
+        self.edits
+    }
+
     /// The shell's second read of a late edit, the last word on it: true
     /// when it shows, banned when it does not. Does nothing when a key
     /// settled the edit meanwhile.
-    pub fn settle(&mut self, read_back: Option<&str>, caret: Option<u64>) -> bool {
-        let Some(pending) = self.pending.take_if(|p| p.late) else { return true };
+    pub fn settle(&mut self, serial: u64, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let Some(pending) = self.pending.take_if(|p| p.late && p.serial == serial) else { return true };
         if read_back == Some(pending.expect.as_str()) && caret == Some(pending.caret) {
             self.confirm(pending);
             true
@@ -391,6 +522,7 @@ pub enum Refusal {
     EditPending = 12,
     Distrusted = 13,
     HiddenInput = 14,
+    Mismatch = 15,
 }
 
 fn is_combining(c: char) -> bool {

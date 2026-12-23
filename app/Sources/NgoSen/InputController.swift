@@ -96,8 +96,16 @@ final class InputController: IMKInputController {
         super.deactivateServer(sender)
     }
 
+    /// When the last key went through, and whether this one came after a
+    /// pause long enough for a click or the page to have changed the text.
+    private var lastKey = Date.distantPast
+    private var idle = true
+    private static let pause: TimeInterval = 1
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
+        idle = Date().timeIntervalSince(lastKey) > Self.pause
+        lastKey = Date()
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
         }
@@ -125,17 +133,18 @@ final class InputController: IMKInputController {
     // that have no other way to type. None at present.
     private static let distrusted: Set<String> = []
 
-    /// Measured: asked for the one character after the caret, Safari answers
-    /// whenever there is one, and only then. Its length is always 0.
-    /// Chrome and Edge answer the same way but lag behind the page: after a
-    /// page empties a field they describe the old text, and an edit built
-    /// on that loses letters. They stay out.
-    private static let browsers: Set<String> = ["com.apple.Safari"]
+    /// Measured: asked for the one character after the caret, these answer
+    /// whenever there is one, and only then. Their length is always 0.
+    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac"]
+
+    /// Chrome and Edge answer like Safari but a step behind the page: after
+    /// a page empties a field they still describe the old text.
+    private static let lagging: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac"]
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",
         "text after unreadable", "selection", "inside a word", "word too long", "detached mark", "edit pending",
-        "distrusted application", "hidden input",
+        "distrusted application", "hidden input", "word not typed here",
     ]
     private var lastRefusal: UInt32 = 0
 
@@ -284,7 +293,9 @@ final class InputController: IMKInputController {
                 distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 terminal: terminal ? 1 : 0,
                 hidden_input: hidden,
-                browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
+                browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                lagging: Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                idle: idle ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         noteRefusal(in: client)
@@ -318,13 +329,14 @@ final class InputController: IMKInputController {
         if written == 2 {
             // The text is as it was: some applications show an edit a moment later.
             let want = edit.read_back_utf16
+            let serial = mnf_edit_serial(field)
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(MNF_SETTLE_MS))) { [weak self] in
                 guard let self else { return }
                 let at = client.selectedRange()
                 let has = at.location != NSNotFound
                 let late = has ? self.textBefore(at.location, units: want, in: client) : nil
                 let shown = self.withUnits(late) { units, count in
-                    mnf_settle(self.field, units, count, has ? 1 : 0, UInt64(has ? at.location : 0))
+                    mnf_settle(self.field, serial, units, count, has ? 1 : 0, UInt64(has ? at.location : 0))
                 }
                 if shown != 1 { log.notice("late edit never showed, session banned") }
             }

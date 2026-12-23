@@ -6,7 +6,7 @@ use crate::memory::PasswordMemory;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 7;
+pub const ABI_VERSION: u32 = 8;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -44,6 +44,10 @@ pub struct MnfReading {
     /// Not 0 for a browser where no answer about the character after the
     /// caret means the end of the text.
     pub browser: u8,
+    /// Not 0 for an application whose answers lag behind its text.
+    pub lagging: u8,
+    /// Not 0 when no key went through the session for a while.
+    pub idle: u8,
 }
 
 #[repr(C)]
@@ -198,6 +202,8 @@ pub unsafe extern "C" fn mnf_key(
             terminal: r.terminal != 0,
             hidden_input: answer(r.hidden_input),
             browser: r.browser != 0,
+            lagging: r.lagging != 0,
+            idle: r.idle != 0,
         };
         match field.key(key, &reading) {
             Outcome::Pass => PASS,
@@ -241,17 +247,26 @@ pub unsafe extern "C" fn mnf_written(field: *mut Field, read_back: *const u16, l
     })
 }
 
-/// The second read of a late edit: 1 when it shows or was settled already,
+/// Names the edit just made, for [`mnf_settle`]. 0 for a null field.
+///
+/// # Safety
+/// As [`mnf_written`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_edit_serial(field: *const Field) -> u64 {
+    unsafe { field.as_ref() }.map_or(0, Field::edit_serial)
+}
+
+/// The second read of a late edit, named by its serial: 1 when it shows or was settled already,
 /// 0 when it does not (the field is then banned).
 ///
 /// # Safety
 /// As [`mnf_written`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_settle(field: *mut Field, read_back: *const u16, len: usize, has_caret: u8, caret: u64) -> i32 {
+pub unsafe extern "C" fn mnf_settle(field: *mut Field, serial: u64, read_back: *const u16, len: usize, has_caret: u8, caret: u64) -> i32 {
     let Some(field) = (unsafe { field.as_mut() }) else { return ERROR };
     guard(|| {
         let back = unsafe { text(read_back, len) };
-        field.settle(back.as_deref(), (has_caret != 0).then_some(caret)) as i32
+        field.settle(serial, back.as_deref(), (has_caret != 0).then_some(caret)) as i32
     })
 }
 
@@ -433,6 +448,8 @@ mod tests {
             terminal: 0,
             hidden_input: 0,
             browser: 0,
+            lagging: 0,
+            idle: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

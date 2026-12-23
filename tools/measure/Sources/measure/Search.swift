@@ -7,6 +7,10 @@ import Carbon
 
 let escape: CGKeyCode = 53
 
+/// With `--spotlight` the panel is opened with the system's shortcut, as
+/// Spotlight. Measured on macOS 27.3: the same process as the Apps panel.
+let spotlight = CommandLine.arguments.contains("--spotlight")
+
 func panelProcess() -> pid_t? {
     NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.campo").first?.processIdentifier
 }
@@ -44,14 +48,20 @@ func runSearch(marks: Bool) -> Int32 {
         let wanted = currentSource()
         // Opening toggles the panel: only when it is not already up.
         if panelProcess().flatMap(searchField) == nil {
-            try run("/usr/bin/open", ["-a", "Apps"])
+            if spotlight {
+                // The system's own shortcut; whether it opened the panel is
+                // checked below before any letter is typed.
+                try press(49, command: true)
+            } else {
+                try run("/usr/bin/open", ["-a", "Apps"])
+            }
         }
         var pid: pid_t?
         for _ in 0..<40 where pid == nil {
             usleep(200_000)
             pid = panelProcess().flatMap { searchField(of: $0) != nil ? $0 : nil }
         }
-        guard let pid else { throw Failure("the Apps panel did not open with its search field in focus") }
+        guard let pid else { throw Failure("the search panel did not open with its search field in focus") }
         let panel = Target(owner: .panel(pid), mark: "")
         target = panel
         usleep(800_000)

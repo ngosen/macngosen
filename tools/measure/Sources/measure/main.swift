@@ -301,17 +301,21 @@ let cases = [
 func usage() -> Never {
     print(
         """
-        usage: measure terminal <bundle id> marks|passive|abc
+        usage: measure terminal <bundle id> marks|passive|abc|plain|switched
                measure field marks|abc
-               measure web <bundle id> marks|abc|shown-first
-               measure document <bundle id> marks|abc
+               measure web <bundle id> marks|abc|shown-first|plain|switched
+               measure document <bundle id> marks|abc|plain|switched
+               measure docs <bundle id> <address> marks|abc|plain|switched
                measure search marks|abc
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
                  --allow-other-tools run although another typing tool is running
         modes: marks: the input method, marks expected; passive: the input
-               method, no marks expected; abc: the plain keyboard
+               method, no marks expected; abc: the plain keyboard; plain:
+               the input method with the application on the list of those
+               typed in without marks; switched: listed and unlisted in
+               the middle of a word
         """)
     exit(64)
 }
@@ -340,19 +344,21 @@ if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(argu
 if arguments.count >= 3, arguments[1] == "search", ["marks", "abc"].contains(arguments[2]) {
     exit(runSearch(marks: arguments[2] == "marks"))
 }
-if arguments.count >= 4, arguments[1] == "document", ["marks", "abc"].contains(arguments[3]) {
+// The two modes that measure the list of applications typed in without marks.
+if let at = arguments.firstIndex(where: { ["plain", "switched"].contains($0) }), [3, 4].contains(at) { Plain.mode = arguments[at] }
+if arguments.count >= 4, arguments[1] == "document", ["marks", "abc", "plain", "switched"].contains(arguments[3]) {
     exit(runDocument(bundle: arguments[2], marks: arguments[3] == "marks"))
 }
-if arguments.count >= 5, arguments[1] == "docs", ["marks", "abc"].contains(arguments[4]) {
+if arguments.count >= 5, arguments[1] == "docs", ["marks", "abc", "plain", "switched"].contains(arguments[4]) {
     exit(runDocs(bundle: arguments[2], url: arguments[3], marks: arguments[4] == "marks"))
 }
 if arguments.count >= 5, arguments[1] == "sheet", ["marks", "abc"].contains(arguments[4]) {
     exit(runSheet(bundle: arguments[2], url: arguments[3], marks: arguments[4] == "marks"))
 }
-if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first"].contains(arguments[3]) {
+if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first", "plain", "switched"].contains(arguments[3]) {
     exit(runWeb(bundle: arguments[2], mode: arguments[3]))
 }
-guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive", "abc"].contains(arguments[3]) else { usage() }
+guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive", "abc", "plain", "switched"].contains(arguments[3]) else { usage() }
 let bundle = arguments[2]
 let expectMarks = arguments[3] == "marks"
 if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {
@@ -440,6 +446,7 @@ do {
     // has focus, some runs never reach the input method.
     try select(arguments[3] == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
     let wantedSource = currentSource()
+    Plain.begin(bundle)
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -458,7 +465,17 @@ do {
     guard currentSource() == wantedSource else { throw Failure("input source changed to \(currentSource()) when the window opened") }
     usleep(500_000)
 
-    for test in cases {
+    let listed = Case(
+        name: "9",
+        steps: {
+            try $0.line("echo vie")
+            Plain.on(bundle)
+            try $0.line("e")
+            Plain.off()
+            try $0.line("jt > 9")
+            try $0.key(enter)
+        }, marks: "vieejt", passive: "vieejt")
+    for test in Plain.mode == "switched" ? [listed] : cases {
         try test.steps(target)
         usleep(700_000)
         let path = folder.appendingPathComponent(test.name).path
@@ -483,4 +500,4 @@ do {
     status = 3
 }
 restore()
-exit(status)
+exit(max(status, Plain.end()))

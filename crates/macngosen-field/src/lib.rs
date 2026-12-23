@@ -9,6 +9,7 @@ pub mod electron;
 pub mod standin;
 pub mod ffi;
 pub mod memory;
+pub mod plain;
 pub mod tty;
 
 use wingosen_typing::{LEAD_CHARS, Word, is_word_char, joins_word, suffix_edit, trailing_word};

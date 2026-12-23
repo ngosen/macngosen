@@ -53,6 +53,21 @@ func modified(_ file: URL) -> Date? {
     (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
 }
 
+// Listed and unlisted in the middle of a word. Where the text can be read
+// back the word may still get its marks; what must not come out is a word
+// edited from what was remembered before the letter typed unseen.
+private func switchedCase(_ bundle: String) -> DocumentCase {
+    DocumentCase(
+        name: "listed in mid-word",
+        steps: {
+            try $0.line("vie")
+            Plain.on(bundle)
+            try $0.line("e")
+            Plain.off()
+            try $0.line("jt")
+        }, marks: "việt", abc: "vieejt")
+}
+
 func runDocument(bundle: String, marks: Bool) -> Int32 {
     if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
     let before = currentSource()
@@ -73,8 +88,9 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         } else {
             try "".write(to: file, atomically: true, encoding: .utf8)
         }
-        try select(marks ? inputMethod : "com.apple.keylayout.ABC")
+        try select(marks || Plain.active ? inputMethod : "com.apple.keylayout.ABC")
         let wanted = currentSource()
+        Plain.begin(bundle)
         try run("/usr/bin/open", ["-b", bundle, file.path])
         opened = true
         var ready = false
@@ -84,7 +100,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         }
         guard ready else { throw Failure("the document did not open in front, or a dialog is in the way") }
         usleep(1_500_000)
-        for test in documentCases {
+        for test in Plain.mode == "switched" ? [switchedCase(bundle)] : documentCases {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             // Empty the document: select all, erase. Both go only to the
             // window carrying this run's mark.
@@ -101,8 +117,8 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
             try target.check()
             let got = saved(file)
             let want = marks ? test.marks : test.abc
-            if got == want {
-                print("document \(test.name): ok [\(want)]")
+            if got == want || (Plain.mode == "switched" && got == test.marks) {
+                print("document \(test.name): ok [\(got ?? "")]")
             } else {
                 print("document \(test.name): WRONG got [\(got ?? "unreadable")] want [\(want)]")
                 status = 1
@@ -118,6 +134,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         usleep(800_000)
     }
     tidy.finish()
+    status = max(status, Plain.end())
     if let previous = source(before) { TISSelectInputSource(previous) }
     try? FileManager.default.removeItem(at: folder)
     return status

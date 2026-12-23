@@ -106,6 +106,29 @@ final class InputController: IMKInputController {
     private var idle = true
     private static let pause: TimeInterval = 1
 
+    /// The application is on the user's list of those to type in without marks.
+    private var plain = false
+
+    private func isPlain(_ bundle: String) -> Bool {
+        #if FAULTS
+            if faulted("ignore-plain") { return false }
+        #endif
+        guard let list = UserDefaults.standard.stringArray(forKey: "PlainApps"), !list.isEmpty else { return false }
+        return mnf_plain_app(list.joined(separator: "\n"), bundle) == 1
+    }
+
+    /// Nothing remembered describes the text any more. The bans a password
+    /// or a wrong edit left stay.
+    private func forget(in client: IMKTextInput) {
+        commitComposing(in: client)
+        mnf_console_forget(console)
+        mnf_moved(field)
+        // A first letter remembered is no longer the character before the caret.
+        mnf_standin_broke(standIn)
+        afterLetter = false
+        lastTyped = nil
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
         // Keys this input method pressed itself: the application's, untouched.
@@ -121,19 +144,23 @@ final class InputController: IMKInputController {
             // remembered describes the text any more. Some clients announce
             // neither the end nor the start of a session.
             switches = KeyboardSwitches.count
-            commitComposing(in: client)
-            mnf_console_forget(console)
-            mnf_moved(field)
-            // A first letter remembered from before the switch is no longer
-            // the character before the caret.
-            mnf_standin_broke(standIn)
-            afterLetter = false
-            lastTyped = nil
+            forget(in: client)
         }
         if isOwn(event) {
             if shapes { log.notice("own key") }
             return false
         }
+        let bundle = client.bundleIdentifier() ?? ""
+        let listed = isPlain(bundle)
+        if listed != plain {
+            // Keys typed while the application was listed were not followed.
+            plain = listed
+            forget(in: client)
+            // The focus may have moved meanwhile: the box is asked again.
+            FocusedBox.forget()
+            log.notice("plain: \(listed ? "on" : "off", privacy: .public)")
+        }
+        if listed { return false }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {

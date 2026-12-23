@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 13;
+pub const ABI_VERSION: u32 = 14;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -414,6 +414,23 @@ pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char, held: u3
         return 0;
     }
     unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes, held, u32::try_from(caret).ok()) as u8)
+}
+
+/// 1 when the user's list of applications to type in without marks
+/// (`list`, one entry a line) names `bundle`; 0 otherwise and on bad input.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_plain_app(list: *const std::ffi::c_char, bundle: *const std::ffi::c_char) -> u8 {
+    if list.is_null() || bundle.is_null() {
+        return 0;
+    }
+    let text = |pointer| unsafe { std::ffi::CStr::from_ptr(pointer) }.to_str().ok();
+    match (text(list), text(bundle)) {
+        (Some(list), Some(bundle)) => u8::from(crate::plain::listed(list, bundle)),
+        _ => 0,
+    }
 }
 
 /// The process that holds the terminals of application `pid`, or 0.

@@ -166,7 +166,8 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     do {
         guard let start = fetch(export) else { throw Failure("the document cannot be read back") }
         original = start
-        try select(marks ? inputMethod : "com.apple.keylayout.ABC")
+        try select(marks || Plain.active ? inputMethod : "com.apple.keylayout.ABC")
+        Plain.begin(bundle)
         try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", page])
         opened = true
         var ready = false
@@ -184,7 +185,17 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         // To the end of the document, on a line of its own.
         try target.key(down, command: true)
         try target.key(enter)
-        for step in docsSteps {
+        let listed = DocsStep(
+            name: "listed after the first letter",
+            run: { target in
+                try target.line("m")
+                Plain.on(bundle)
+                try target.line("o")
+                Plain.off()
+                try target.line("i")
+                try target.key(enter)
+            })
+        for step in Plain.mode == "switched" ? [listed] : docsSteps {
             sleep(2)
             try step.run(target)
         }
@@ -193,7 +204,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         guard got.hasPrefix(start) else { throw Failure("the text that was there before has changed") }
         let added = got.dropFirst(start.count).split(separator: "\n", omittingEmptySubsequences: false)
         let rows = added.map { $0.replacingOccurrences(of: "\t", with: "") }.filter { !$0.isEmpty }
-        let want = marks ? docsMarks : docsPlain
+        let want = Plain.mode == "switched" ? ["moi"] : marks ? docsMarks : docsPlain
         for (number, row) in rows.enumerated() {
             let wanted = number < want.count ? want[number] : "nothing"
             if row == wanted {
@@ -228,6 +239,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     if opened, (try? target.check()) != nil { try? press(13, command: true) }
     usleep(300_000)
     tidy.finish()
+    status = max(status, Plain.end())
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

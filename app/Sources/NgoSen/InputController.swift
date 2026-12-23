@@ -125,9 +125,12 @@ final class InputController: IMKInputController {
     // that have no other way to type. None at present.
     private static let distrusted: Set<String> = []
 
-    /// Measured: asked for the one character after the caret, these answer
-    /// whenever there is one, and only then. Their length is always 0.
-    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac"]
+    /// Measured: asked for the one character after the caret, Safari answers
+    /// whenever there is one, and only then. Its length is always 0.
+    /// Chrome and Edge answer the same way but lag behind the page: after a
+    /// page empties a field they describe the old text, and an edit built
+    /// on that loses letters. They stay out.
+    private static let browsers: Set<String> = ["com.apple.Safari"]
 
     private static let refusals = [
         "none", "banned", "secure input", "password", "no document access", "no caret", "text before unreadable",

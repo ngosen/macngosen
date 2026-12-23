@@ -138,22 +138,27 @@ final class PageServer: @unchecked Sendable {
         <!doctype html><meta charset="utf-8"><title>\(mark)</title>
         <input id="plain" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" size="60">
         <input id="secret" type="password" autocomplete="new-password" size="60">
+        <textarea id="area" autocapitalize="off" autocorrect="off" spellcheck="false" cols="60" rows="3"></textarea>
+        <div id="rich" contenteditable="true" autocapitalize="off" autocorrect="off" spellcheck="false" style="border:1px solid #888;min-height:2em"></div>
         <script>
         const plain = document.getElementById('plain'), secret = document.getElementById('secret');
+        const area = document.getElementById('area'), rich = document.getElementById('rich');
         let seq = 0;
         function run(c) {
-          if (c === 'reset') { plain.value = ''; secret.value = ''; secret.type = 'password'; }
+          if (c === 'reset') { plain.value = ''; secret.value = ''; secret.type = 'password'; area.value = ''; rich.textContent = ''; }
           else if (c === 'show') secret.type = 'text';
           else if (c === 'hide') secret.type = 'password';
           else if (c === 'plain') plain.focus();
           else if (c === 'secret') secret.focus();
+          else if (c === 'area') area.focus();
+          else if (c === 'rich') rich.focus();
           else if (c === 'blur') document.activeElement.blur();
         }
         async function tick() {
           const a = document.activeElement;
           try {
             const r = await fetch('state', { method: 'POST', body: JSON.stringify({
-              focus: document.hasFocus(), active: a ? a.id : '', plain: plain.value, secret: secret.value, type: secret.type, seq }) });
+              focus: document.hasFocus(), active: a ? a.id : '', plain: plain.value, secret: secret.value, area: area.value, rich: rich.textContent, type: secret.type, seq }) });
             const c = await r.json();
             if (c.seq > seq) { for (const x of c.cmds) run(x); seq = c.seq; }
           } catch (e) {}
@@ -172,38 +177,65 @@ struct WebCase {
     let steps: (Target, PageServer) throws -> Void
     let marks: String
     let abc: String
+    /// A fake password typed into the password field first, without
+    /// leaving the browser, as after a login form.
+    var afterPassword = false
 }
 
-let webCases = [
-    WebCase(name: "plain sentence", field: "plain", before: [], steps: { target, _ in try target.line("xin chaof banj") }, marks: "xin chào bạn", abc: "xin chaof banj"),
-    WebCase(
-        name: "plain backspace", field: "plain", before: [],
-        steps: { target, _ in
-            try target.line("vieet")
-            try target.key(backspace)
-            try target.key(backspace)
-            try target.line("eejt")
-        }, marks: "việt", abc: "vieeejt"),
-    WebCase(name: "plain english", field: "plain", before: [], steps: { target, _ in try target.line("issue ") }, marks: "issue ", abc: "issue "),
-    // The caret moved into the text: the letter goes in where it stands
-    // and nothing around it changes.
-    WebCase(
-        name: "caret inside", field: "plain", before: [],
-        steps: { target, _ in
-            try target.line("ab cd")
-            try target.key(123)
-            try target.key(123)
-            usleep(200_000)
-            try target.line("s")
-        }, marks: "ab scd", abc: "ab scd"),
-    WebCase(
-        name: "caret before the last letter", field: "plain", before: [],
-        steps: { target, _ in
-            try target.line("ab cd")
-            try target.key(123)
-            usleep(200_000)
-            try target.line("s")
-        }, marks: "ab csd", abc: "ab csd"),
+/// The ordinary cases, for one kind of field.
+func ordinaryCases(_ field: String) -> [WebCase] {
+    [
+        WebCase(name: "\(field) sentence", field: field, before: [], steps: { target, _ in try target.line("xin chaof banj") }, marks: "xin chào bạn", abc: "xin chaof banj"),
+        WebCase(
+            name: "\(field) backspace", field: field, before: [],
+            steps: { target, _ in
+                try target.line("vieet")
+                try target.key(backspace)
+                try target.key(backspace)
+                try target.line("eejt")
+            }, marks: "việt", abc: "vieeejt"),
+        WebCase(name: "\(field) english", field: field, before: [], steps: { target, _ in try target.line("issue ") }, marks: "issue ", abc: "issue "),
+        // The caret moved into the text: the letter goes in where it
+        // stands and nothing around it changes.
+        WebCase(
+            name: "\(field) caret inside", field: field, before: [],
+            steps: { target, _ in
+                try target.line("ab cd")
+                try target.key(123)
+                try target.key(123)
+                usleep(200_000)
+                try target.line("s")
+            }, marks: "ab scd", abc: "ab scd"),
+        WebCase(
+            name: "\(field) caret before the last letter", field: field, before: [],
+            steps: { target, _ in
+                try target.line("ab cd")
+                try target.key(123)
+                usleep(200_000)
+                try target.line("s")
+            }, marks: "ab csd", abc: "ab csd"),
+        // The page empties the field and the next word is typed at once,
+        // as in a chat box after a message is sent.
+        WebCase(
+            name: "\(field) emptied by the page", field: field, before: [],
+            steps: { target, server in
+                try target.line("chaof")
+                try server.send(["reset", field])
+                usleep(150_000)
+                try target.line("banj as")
+            }, marks: "bạn á", abc: "banj as"),
+    ]
+}
+
+let webCases =
+    ordinaryCases("plain") + ordinaryCases("area") + ordinaryCases("rich") + passwordCases
+    + [
+        WebCase(
+            name: "plain after a password", field: "plain", before: [], steps: { target, _ in try target.line("vieejt") }, marks: "việt", abc: "vieejt",
+            afterPassword: true)
+    ]
+
+let passwordCases = [
     // Fake passwords from here on. A password bans rewriting for the session.
     WebCase(name: "password hidden", field: "secret", before: [], steps: { target, _ in try target.line("banj as") }, marks: "banj as", abc: "banj as"),
     WebCase(
@@ -271,6 +303,16 @@ func runWeb(bundle: String, mode: String) -> Int32 {
                 ready = (try? target.check()) != nil
             }
             guard ready else { throw Failure("the page did not take focus for \(test.name)") }
+            if test.afterPassword {
+                wantedField = "secret"
+                try server.send(["secret"])
+                usleep(500_000)
+                try target.line("banj as")
+                usleep(300_000)
+                wantedField = test.field
+                try server.send([test.field])
+                usleep(300_000)
+            }
             // macOS itself switches to a Latin keyboard inside a password field.
             guard test.field == "secret" || currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             // A browser hands the field to the input method a moment after
@@ -278,7 +320,8 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             usleep(settle)
             try test.steps(target, server)
             usleep(700_000)
-            let got = server.latest()?[test.field] as? String
+            // An editable block ends a line with a no-break space.
+            let got = (server.latest()?[test.field] as? String)?.replacingOccurrences(of: "\u{a0}", with: " ")
             let want = mode == "abc" ? test.abc : test.marks
             if mode == "shown-first" {
                 print("web \(test.name): observed [\(got ?? "no value")]")

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 20
+#define MNF_ABI_VERSION 21
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -131,6 +131,12 @@ char *mnf_rules_json(const char *rules);
 // `text` converted by the Convert settings among `stored`: the line to show
 // under the result, a line break, then the result. Give it to mnf_string_free.
 char *mnf_convert(const char *stored, const char *text);
+
+// The backup file of everything in `state`, or null. Give it to mnf_string_free.
+char *mnf_backup(const char *state, const char *made);
+// A backup file restored over `state`: "ok", what to say and the new state on
+// lines of their own, or "no" and why. Give it to mnf_string_free.
+char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const char *name);
 
 // How each setting is stored: name, tab, "number" or "text", a line each.
 // Lives as long as the process.

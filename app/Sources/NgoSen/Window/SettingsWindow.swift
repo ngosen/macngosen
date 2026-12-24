@@ -1,6 +1,7 @@
 import AppKit
 import CField
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Enamel, the one colour of Ngó Sen's own: darker on light surfaces, the lighter step on dark
 /// ones, where the dark one cannot be told from the grey behind it.
@@ -13,6 +14,7 @@ let enamel = Color(nsColor: NSColor(name: nil) { look in
 /// The page about Ngó Sen: the one page that is not rows of settings.
 let aboutTitle = "Giới thiệu"
 let appsTitle = "Theo từng app"
+let backupTitle = "Sao lưu"
 
 /// Each page's symbol, by its title; the titles come from Rust.
 func icon(of page: String) -> String {
@@ -159,6 +161,51 @@ struct ConvertFields: View {
     }
 }
 
+/// Everything stored, out to a file and back from one.
+struct BackupPage: View {
+    @EnvironmentObject private var store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section {
+                SettingRow(
+                    title: "Sao lưu ra tệp",
+                    help: "Mọi cài đặt, cài đặt theo từng app, bảng gõ tắt, Chữ của tôi và chữ viết tắt để nguyên. "
+                        + "Ai có tệp cũng đọc được: đừng đưa người khác nếu gõ tắt có địa chỉ hay số tài khoản."
+                ) {
+                    Button("Sao lưu…", action: save).buttonStyle(.borderedProminent)
+                }
+                SettingRow(
+                    title: "Khôi phục từ tệp",
+                    help: "Cài đặt và các bảng trong tệp thay cho những gì đang dùng; dùng ngay, hoàn tác được. "
+                        + "Nhận cả tệp của Ngó Sen trên Windows và Linux."
+                ) {
+                    Button("Khôi phục…", action: open)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyyMMdd-HHmmss"
+        panel.title = "Sao lưu ra tệp"
+        panel.nameFieldStringValue = "ngosen-backup-\(stamp.string(from: Date())).json"
+        panel.allowedContentTypes = [.json]
+        if panel.runModal() == .OK, let file = panel.url { store.backup(to: file) }
+    }
+
+    private func open() {
+        let panel = NSOpenPanel()
+        panel.title = "Khôi phục từ tệp"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let file = panel.url { store.restore(from: file) }
+    }
+}
+
 struct AboutPage: View {
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -215,17 +262,20 @@ struct SavedBar: View {
 
     var body: some View {
         HStack {
-            Text("Đã lưu “\(saved.label)”.")
+            Text(saved.text).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button("Hoàn tác") { store.undo() }.keyboardShortcut("z", modifiers: .command)
+            if saved.undoes {
+                Button("Hoàn tác") { store.undo() }.keyboardShortcut("z", modifiers: .command)
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(enamel.opacity(0.5)))
         .padding(.horizontal, 20).padding(.bottom, 14)
         .task(id: saved.serial) {
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            store.dismiss(saved.serial)
+            guard let stays = saved.stays else { return }
+            try? await Task.sleep(nanoseconds: UInt64(stays * 1_000_000_000))
+            if !Task.isCancelled { store.dismiss(saved.serial) }
         }
         .accessibilityElement(children: .contain)
     }
@@ -239,7 +289,7 @@ struct SettingsView: View {
     private var titles: [String] {
         var all = store.pages.map(\.title)
         all.insert(appsTitle, at: all.firstIndex(of: "Chuyển mã") ?? all.endIndex)
-        return all + [aboutTitle]
+        return all + [backupTitle, aboutTitle]
     }
 
     var body: some View {
@@ -267,6 +317,8 @@ struct SettingsView: View {
                     RowsPage(page: spec)
                 } else if page == appsTitle {
                     AppsPage()
+                } else if page == backupTitle {
+                    BackupPage()
                 } else {
                     AboutPage()
                 }

@@ -2,10 +2,12 @@
 //! the ones of the Windows window (`ngosen_settings::pages`), less what macOS does not act on yet,
 //! so that the two do not drift apart. Nothing here needs macOS.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ngosen_settings::pages::{self, Block, Side, State};
-use ngosen_settings::{apps, keys, words};
+use ngosen_settings::backup::{self, Backup, Place};
+use ngosen_settings::store::{Area, Registry, Value};
+use ngosen_settings::{apps, chat, keys, words};
 use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
@@ -67,6 +69,124 @@ pub fn convert(stored: &str, text: &str) -> (String, String) {
         Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
         None => (String::new(), "Không chuyển được đoạn này.".into()),
     }
+}
+
+/// Everything stored, held in memory for the shared backup code. It travels as lines: `v`, name,
+/// `number` or `text`, value; `l`, name, one item of a list; `k`, a chat abbreviation kept as
+/// typed. No value holds a line break: the shared code takes none in a macro, a word or a rule.
+struct Held {
+    values: BTreeMap<(Area, String), Value>,
+    kept: BTreeSet<String>,
+}
+
+/// The macro table has a key of its own on Windows and a name of its own here.
+const MACROS: &str = "MacroTable";
+
+impl Held {
+    fn from(state: &str) -> Held {
+        let mut values = BTreeMap::new();
+        let mut lists: BTreeMap<(Area, String), Vec<String>> = BTreeMap::new();
+        let mut kept = BTreeSet::new();
+        let spot = |name: &str| if name == MACROS { (Area::Macros, "Table".to_string()) } else { (Area::Main, name.to_string()) };
+        for line in state.lines() {
+            let mut parts = line.splitn(3, '\t');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some("v"), Some(name), Some(rest)) => {
+                    let value = match rest.split_once('\t') {
+                        Some(("number", n)) => n.parse().ok().map(Value::dword),
+                        Some(("text", t)) => Some(Value::text(t)),
+                        _ => None,
+                    };
+                    values.extend(value.map(|v| (spot(name), v)));
+                }
+                (Some("l"), Some(name), Some(item)) => lists.entry(spot(name)).or_default().push(item.to_string()),
+                (Some("k"), Some(key), None) => drop(kept.insert(key.to_lowercase())),
+                _ => {}
+            }
+        }
+        values.extend(lists.into_iter().map(|(spot, items)| (spot, Value::list(&items))));
+        Held { values, kept }
+    }
+
+    fn state(&self) -> String {
+        let mut out = String::new();
+        for ((area, name), value) in &self.values {
+            let name = if *area == Area::Macros { MACROS } else { name };
+            if let Some(n) = value.as_dword() {
+                out += &format!("v\t{name}\tnumber\t{n}\n");
+            } else if let Some(text) = value.as_text() {
+                out += &format!("v\t{name}\ttext\t{}\n", text);
+            } else {
+                for item in value.as_list().unwrap_or_default() {
+                    out += &format!("l\t{name}\t{}\n", item);
+                }
+            }
+        }
+        self.kept.iter().for_each(|key| out += &format!("k\t{key}\n"));
+        out
+    }
+}
+
+impl Registry for Held {
+    fn read(&self, area: Area, name: &str) -> std::io::Result<Option<Value>> {
+        // macOS has no installs from before the newer defaults.
+        if name == keys::SETTINGS_VERSION {
+            return Ok(Some(Value::dword(1)));
+        }
+        Ok(self.values.get(&(area, name.to_string())).cloned())
+    }
+    fn write(&mut self, area: Area, name: &str, value: Option<&Value>) -> std::io::Result<()> {
+        match value {
+            Some(v) => drop(self.values.insert((area, name.to_string()), v.clone())),
+            None => drop(self.values.remove(&(area, name.to_string()))),
+        }
+        Ok(())
+    }
+}
+
+impl Place for Held {
+    fn read_kept(&self) -> std::io::Result<BTreeSet<String>> {
+        Ok(self.kept.clone())
+    }
+    fn write_kept(&mut self, key: &str, kept: bool) -> std::io::Result<()> {
+        if kept { self.kept.insert(key.to_string()) } else { self.kept.remove(key) };
+        Ok(())
+    }
+}
+
+/// The backup file of everything in `state`. `made`: the local time, as 2026-12-20T09:05:07.
+pub fn backup_text(state: &str, made: &str) -> Option<String> {
+    let data = Backup::take(&Held::from(state), &chat::keys()).ok()?;
+    Some(data.write(env!("CARGO_PKG_VERSION"), made))
+}
+
+/// What is stored once the backup file `bytes` is restored over `state`, and what to tell the
+/// user; or why nothing changed. `name`: the file's name, for the message.
+pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, String), String> {
+    let mut data = backup::read_file(bytes)?;
+    if let Some(rules) = &mut data.apps {
+        // A rule of a Windows program names no application here.
+        let before = rules.len();
+        rules.retain(|rule| !rule.exe.ends_with(".exe"));
+        data.skipped += before - rules.len();
+    }
+    let mut held = Held::from(state);
+    let steps = backup::restore(&mut held, &mut data, &chat::keys())
+        .map_err(|_| "Không khôi phục được. Mọi thứ vẫn như trước.".to_string())?;
+    let after = held.state();
+    let from = if data.from_linux { " (tệp của bản Linux)" } else { "" };
+    let mut said = if steps.is_empty() || after == Held::from(state).state() {
+        format!("Cài đặt không phải đổi: đã giống “{name}”.")
+    } else {
+        format!("Đã khôi phục từ “{name}”{from}: {}.", data.summary())
+    };
+    if data.skipped > 0 {
+        said += &format!(" Bỏ qua {} mục bản này không dùng được.", data.skipped);
+    }
+    if data.from_linux {
+        said += " Chế độ từng app, emoji, cách gõ tự đặt và phím tắt của Linux không chuyển sang được.";
+    }
+    Ok((after, said))
 }
 
 /// How one application types.
@@ -359,6 +479,60 @@ mod tests {
         let json = pages_json("");
         assert!(json.contains("{\"kind\":\"convert\"}"), "{json}");
         assert!(!json.contains("ConvertHotkey"), "{json}");
+    }
+
+    const STATE: &str = "v\tInputMethod\ttext\tVNI\nv\tShortOnsets\tnumber\t1\nl\tAppRules\tcom.apple.textedit\toff\t\t\tTextEdit\nl\tMacroTable\tvn\tViệt Nam\nl\tDictionaryWords\tđắk\n";
+
+    #[test]
+    fn a_backup_restores_into_an_empty_place() {
+        let file = backup_text(STATE, "2026-12-24T14:30:00").unwrap();
+        assert!(file.contains("\"windows\""), "{file}");
+        let (state, summary) = restore_text("", file.as_bytes(), "a.json").unwrap();
+        for line in STATE.lines() {
+            assert!(state.lines().any(|l| l == line), "missing {line:?} in {state:?}");
+        }
+        assert!(summary.contains("1 gõ tắt") && summary.contains("cài đặt riêng của 1 app"), "{summary}");
+    }
+
+    #[test]
+    fn a_restore_replaces_what_is_there() {
+        let file = backup_text(STATE, "2026-12-24T14:30:00").unwrap();
+        let now = "v\tInputMethod\ttext\tTelex\nv\tW2U\ttext\teverywhere\nl\tAppRules\ta.b\toff\t\t\tA\n";
+        let (state, _) = restore_text(now, file.as_bytes(), "a.json").unwrap();
+        assert!(state.contains("v\tInputMethod\ttext\tVNI\n"), "{state}");
+        // Never changed when the backup was made: back to following the default.
+        assert!(!state.contains("W2U"), "{state}");
+        assert!(!state.contains("a.b"), "{state}");
+    }
+
+    #[test]
+    fn what_is_not_a_backup_changes_nothing() {
+        for bad in ["", "not json", "{}", "{\"windows\":3}"] {
+            let why = restore_text(STATE, bad.as_bytes(), "a.json").unwrap_err();
+            assert!(why.contains("Chưa đổi gì"), "{bad}: {why}");
+        }
+    }
+
+    #[test]
+    fn rules_of_windows_programs_are_not_restored() {
+        let there = "l\tAppRules\tchrome.exe\toff\t\t\tChrome\nl\tAppRules\tcom.apple.textedit\toff\t\t\tTextEdit\n";
+        let file = backup_text(there, "2026-12-24T14:30:00").unwrap();
+        let (state, said) = restore_text("", file.as_bytes(), "a.json").unwrap();
+        assert!(!state.contains("chrome.exe") && state.contains("com.apple.textedit"), "{state}");
+        assert!(said.contains("Bỏ qua 1 mục"), "{said}");
+    }
+
+    #[test]
+    fn a_kept_abbreviation_and_a_macro_come_back() {
+        let there = "l\tMacroTable\tdc\tSố 1 Phố Huế\nk\tko\n";
+        let file = backup_text(there, "2026-12-24T14:30:00").unwrap();
+        let (state, _) = restore_text("", file.as_bytes(), "a.json").unwrap();
+        assert!(state.contains("l\tMacroTable\tdc\tSố 1 Phố Huế\n"), "{state}");
+        assert!(state.contains("k\tko\n"), "{state}");
+        // The same file again changes nothing.
+        let (again, said) = restore_text(&state, file.as_bytes(), "a.json").unwrap();
+        assert_eq!(again, state);
+        assert!(said.starts_with("Cài đặt không phải đổi"), "{said}");
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

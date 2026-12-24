@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 20;
+pub const ABI_VERSION: u32 = 21;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -549,6 +549,41 @@ pub unsafe extern "C" fn mnf_convert(stored: *const std::ffi::c_char, text: *con
     let done = catch_unwind(|| macngosen_settings::convert(stored.unwrap_or(""), text.unwrap_or("")));
     let (result, status) = done.unwrap_or_else(|_| (String::new(), "Không chuyển được đoạn này.".into()));
     owned(format!("{status}\n{result}"))
+}
+
+/// The backup file of everything in `state` (lines as `macngosen_settings::backup_text` takes
+/// them), or null. `made`: the local time. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_backup(state: *const std::ffi::c_char, made: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (state, made) = unsafe { (c_text(state), c_text(made)) };
+    let file = catch_unwind(|| macngosen_settings::backup_text(state.unwrap_or(""), made.unwrap_or("")));
+    file.ok().flatten().map_or(std::ptr::null_mut(), owned)
+}
+
+/// The backup file `bytes` restored over `state`: "ok", a line break, what to tell the user, a
+/// line break and the new state; or "no", a line break and why nothing changed. Give the string
+/// back to `mnf_string_free`.
+///
+/// # Safety
+/// `state` and `name` are null or NUL-terminated strings; `bytes` points to `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_restore(
+    state: *const std::ffi::c_char,
+    bytes: *const u8,
+    len: usize,
+    name: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (state, name) = unsafe { (c_text(state), c_text(name)) };
+    let bytes = if bytes.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(bytes, len) } };
+    let done = catch_unwind(|| macngosen_settings::restore_text(state.unwrap_or(""), bytes, name.unwrap_or("")));
+    owned(match done {
+        Ok(Ok((state, said))) => format!("ok\n{said}\n{state}"),
+        Ok(Err(why)) => format!("no\n{why}"),
+        Err(_) => "no\nKhông khôi phục được. Mọi thứ vẫn như trước.".into(),
+    })
 }
 
 /// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.

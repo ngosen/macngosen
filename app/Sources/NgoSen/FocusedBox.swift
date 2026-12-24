@@ -159,3 +159,75 @@ enum FocusedBox {
         return false
     }
 }
+
+/// Asks a Chromium browser, through Accessibility, whether the box with the
+/// focus is its address bar. Reads roles, never text.
+///
+/// Asked only when a key has met a selection there, not at every key: a
+/// browser that is asked starts describing its pages, which costs it time.
+enum AddressBar {
+    private static var browser: pid_t = 0
+    private static var answer = false
+    private static var answered = Date.distantPast
+    private static var asking = false
+    /// Counts what may have moved the focus: an answer asked for before is
+    /// about another box.
+    private static var moves = 0
+    private static let queue = DispatchQueue(label: "io.github.ngosen.inputmethod.bar")
+    /// A key that follows later than this comes after a pause and edits
+    /// nothing anyway.
+    private static let lasts: TimeInterval = 1
+
+    static func known(for pid: pid_t) -> Bool {
+        browser == pid && answer && Date().timeIntervalSince(answered) < lasts
+    }
+
+    /// A key may have moved the focus to another box.
+    static func forget() {
+        answer = false
+        answered = .distantPast
+        moves += 1
+    }
+
+    /// Never asks the user for the permission: without it the address bar
+    /// types as it does today.
+    static func ask(_ pid: pid_t) {
+        guard AXIsProcessTrusted(), !asking else { return }
+        asking = true
+        let asked = moves
+        queue.async {
+            let found = question(pid)
+            DispatchQueue.main.async {
+                asking = false
+                guard asked == moves else { return }
+                browser = pid
+                answer = found
+                answered = Date()
+            }
+        }
+    }
+
+    /// Runs on `queue` only.
+    private static func question(_ pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success, let focused,
+            CFGetTypeID(focused) == AXUIElementGetTypeID()
+        else { return false }
+        var element = focused as! AXUIElement
+        var roles: [String] = []
+        // Measured: the toolbar is the second ancestor, the window the eighth.
+        for _ in 0..<16 {
+            var role: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success, let name = role as? String else { return false }
+            roles.append(name)
+            var parent: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success, let parent,
+                CFGetTypeID(parent) == AXUIElementGetTypeID()
+            else { break }
+            element = parent as! AXUIElement
+        }
+        return roles.joined(separator: " ").withCString { mnf_address_bar($0) } == 1
+    }
+}

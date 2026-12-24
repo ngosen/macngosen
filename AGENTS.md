@@ -21,7 +21,16 @@ pause. Backspace into text that was not typed here, and an answer that does not 
 remembered, are followed the same way: the key goes through and the next answer tells whether it
 started a word (an address bar emptied and typed into). Enter puts an English word back only when
 the answer is fresh and ends with exactly the word typed; the first key after that is not edited
-while the edit is unreported (measured in Chrome: one key, and the line typed next has its marks). A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
+while the edit is unreported (measured in Chrome: one key, and the line typed next has its marks).
+In the address bar a suggestion is selected text after the caret, and nothing is edited next to a
+selection: the key goes through, and the keys of the word are remembered. Once the suggestion is
+gone the word is worked out again from those keys and written once (at the next letter, at the
+space or at Enter). Only in the address bar, which is asked for through Accessibility (a text
+field under the window's toolbar; roles only; asked when a key has met a selection, never by a
+prompt): no page can change that text between two keys. Without the permission, and in a field
+of a page, the word stays as typed. Backspace, a pause, a caret that is not where the keys left
+it, and a word whose first key was not followed end it. A suggestion still selected when the word
+ends leaves the word without marks. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
 the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
@@ -66,8 +75,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   its end with a pasted table, read back as text, own typing undone, clipboard restored) or
   `omnibox <bundle id>` (the address bar: for a Chromium browser a second instance with a profile
   of its own whose traffic all ends in a proxy inside the tool, each case judged, and a case that
-  needs a suggestion and met none not concluded; four cases are wrong today, the word typed while
-  a suggestion is selected. For Safari the user's own bar, only reported: Return is never pressed
+  needs a suggestion and met none not concluded. For Safari the user's own bar, only reported: Return is never pressed
   and nothing read is printed but the tool's own spellings and lengths), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the

@@ -215,6 +215,7 @@ final class InputController: IMKInputController {
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
             if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
+            AddressBar.forget()
             return false
         }
         let edited = type(key, in: client)
@@ -617,8 +618,11 @@ final class InputController: IMKInputController {
             // The session ban lifts as soon as Secure Input is off again.
             if mnf_refusal(field) == 1, !IsSecureEventInputEnabled(), faulted("ban-lifts") { mnf_activated(field) }
             let blind = IsSecureEventInputEnabled() && faulted("no-password")
+            // A selection is reported as none: text is edited next to it.
+            let unselected = hasCaret && selection.length > 0 && faulted("ignore-selection")
         #else
             let blind = false
+            let unselected = false
         #endif
         // A terminal read in place is asked about hidden prompts as well:
         // a local prompt turns echo off before any other signal shows.
@@ -631,6 +635,9 @@ final class InputController: IMKInputController {
             case .char(let scalar): (UInt8(MNF_KEY_CHAR), scalar.value)
             case .enter: (UInt8(MNF_KEY_ENTER), 0)
             }
+        let front = NSWorkspace.shared.frontmostApplication
+        let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()
+        let bar = browser && AddressBar.known(for: front?.processIdentifier ?? 0)
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
                 secure_input: IsSecureEventInputEnabled() && !blind ? 1 : 0,
@@ -638,7 +645,7 @@ final class InputController: IMKInputController {
                 document_access: client.supportsProperty(access) ? 1 : 0,
                 has_selection: hasCaret ? 1 : 0,
                 caret: UInt64(caret),
-                selection_len: UInt64(hasCaret ? selection.length : 0),
+                selection_len: UInt64(hasCaret && !unselected ? selection.length : 0),
                 before: units,
                 before_len: count,
                 after_state: after.state,
@@ -649,9 +656,13 @@ final class InputController: IMKInputController {
                 browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 lagging: Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 idle: idle ? 1 : 0,
-                keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0)
+                keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                address_bar: bar ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
+        // A key that met a selection: a suggestion, if this is the address bar.
+        if browser, hasCaret, selection.length > 0, let pid = front?.processIdentifier { AddressBar.ask(pid) }
+        if shapes, browser { log.notice("bar: \(bar ? 1 : 0, privacy: .public)") }
         noteRefusal(in: client)
         if shapes {
             // Counts and yes/no answers only, behind a switch that is off by default.

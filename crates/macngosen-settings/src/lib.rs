@@ -14,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 15] = [
+pub const OFFERED: [&str; 16] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -26,6 +26,7 @@ pub const OFFERED: [&str; 15] = [
     "DoubleHyphenToEmDash",
     "Macros",
     "ChatShorthand",
+    "AutoCapitalizeAfterPunctuation",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -411,6 +412,7 @@ fn help_here(name: &str, help: &str) -> String {
         "DoubleHyphenToEmDash" => "Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
         // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
         "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Chưa bung trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.".into(),
+        "AutoCapitalizeAfterPunctuation" => format!("{help} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh."),
         _ => help.into(),
     }
 }
@@ -767,6 +769,13 @@ mod tests {
         assert!(chat_set_kept(&file, "dc\nnot-one\n"));
         assert_eq!(chat_kept(&file), "dc\n");
         let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn the_quick_page_has_the_capitals() {
+        let capital = row("", 1, "AutoCapitalizeAfterPunctuation");
+        assert_eq!(capital.value, "0");
+        assert!(capital.help.contains("Chưa chạy trong"), "{}", capital.help);
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

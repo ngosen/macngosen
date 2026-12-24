@@ -22,6 +22,8 @@ case "--status":
     exit(0)
 case "--register":
     let status = register(bundle: Bundle.main)
+    // The installer starts this through the user's session and sees no output: the log tells.
+    Logger(subsystem: "io.github.ngosen.inputmethod", category: "server").notice("register: \(status, privacy: .public)")
     print("register: \(status)")
     printStatus(bundleID: bundleID)
     exit(status == noErr ? 0 : 1)

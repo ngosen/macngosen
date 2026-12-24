@@ -1,0 +1,23 @@
+Ngó Sen cho macOS
+
+CÀI
+1. Bấm đúp "Cài Ngó Sen.pkg".
+2. Bản này chưa được Apple công chứng, nên macOS sẽ báo không mở được.
+   Mở Cài đặt hệ thống > Quyền riêng tư & Bảo mật, kéo xuống cuối,
+   bấm "Vẫn mở" cạnh dòng nhắc tới "Cài Ngó Sen.pkg", rồi làm theo trình cài.
+3. Mở Cài đặt hệ thống > Bàn phím > Nguồn đầu vào > Sửa, bấm dấu +,
+   chọn Tiếng Việt, thêm "Ngó Sen".
+   Chưa thấy "Ngó Sen" trong danh sách thì đăng xuất rồi đăng nhập lại.
+4. Chọn Ngó Sen ở biểu tượng bàn phím trên thanh menu.
+
+GÕ TRONG WARP VÀ CỬA SỔ DÒNG LỆNH CỦA VS CODE
+Hai nơi này cần quyền Trợ năng (Accessibility) cho Ngó Sen, cấp trong
+Cài đặt hệ thống > Quyền riêng tư & Bảo mật; tên mục tuỳ bản macOS.
+Trang "Kiểm tra máy" trong cửa sổ Cài đặt của Ngó Sen cho biết đã cấp chưa.
+Không cấp thì ở hai nơi đó chữ ra không dấu; các ứng dụng khác vẫn gõ bình thường.
+
+GỠ
+Xoá "Ngó Sen" khỏi Nguồn đầu vào, rồi xoá thư mục
+/Library/Input Methods/NgoSen.app (máy sẽ hỏi mật khẩu quản trị).
+
+Mã nguồn và báo lỗi: https://github.com/ngosen/macngosen

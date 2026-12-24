@@ -311,11 +311,27 @@ fn quick_each_is_off_until_switched_on() {
 }
 
 #[test]
-fn quick_nothing_is_replaced_where_the_answers_lag() {
+fn quick_pairs_typed_here_are_replaced_where_the_answers_lag() {
     let _one = stored(&QUICK);
     let mut browser = Box::new();
     browser.lagging = true;
-    assert_eq!(browser.keys("a  b--c"), "a  b--c");
+    assert_eq!(browser.keys("a  b--c"), "a. b\u{2014}c");
+    // The words around a pair keep their marks.
+    let mut browser = Box::new();
+    browser.lagging = true;
+    assert_eq!(browser.keys("vieejt  rooif--nhes"), "việt. rồi\u{2014}nhé");
+}
+
+#[test]
+fn quick_nothing_is_replaced_in_an_address_bar_or_a_terminal() {
+    let _one = stored(&QUICK);
+    let mut bar = Box::new();
+    bar.lagging = true;
+    bar.address_bar = true;
+    assert_eq!(bar.keys("a  b--c"), "a  b--c");
+    let mut terminal = Box::new();
+    terminal.terminal = true;
+    assert_eq!(terminal.keys("a  b--c"), "a  b--c");
 }
 
 #[test]

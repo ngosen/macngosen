@@ -667,8 +667,8 @@ fn help_here(name: &str, help: &str) -> String {
     match name {
         "AutoNonVnRestore" => "Chữ không phải tiếng Việt trả về đúng các phím đã gõ.".into(),
         // Where the text is read a step late or not at all, the pair stays as typed.
-        "DoubleSpaceToPeriod" => format!("{help} Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh."),
-        "DoubleHyphenToEmDash" => "Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
+        "DoubleSpaceToPeriod" => format!("{help} Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh."),
+        "DoubleHyphenToEmDash" => "Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
         // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
         "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Chưa bung trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.".into(),
         // The Windows text names the Windows programs it does not run in.

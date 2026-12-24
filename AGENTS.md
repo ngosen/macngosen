@@ -23,7 +23,10 @@ where the text is read as it is: not in a terminal, not where answers lag; the f
 must be right before the caret), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
 The page "Chuyển mã" converts text between the old charsets and Unicode in the window, with the
 shared conversion code; text that is not in the source charset is left as it is. The key that
-converts a selection in an application is not there yet. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+converts a selection in an application is not there yet. The page "Sao lưu" writes everything
+stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
+Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
+not use yet (macros, own words, kept abbreviations) are carried along. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;

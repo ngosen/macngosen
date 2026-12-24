@@ -41,8 +41,11 @@ final class SettingsStore: NSObject, ObservableObject {
     @Published private(set) var saved: Saved?
 
     struct Saved: Equatable {
-        let label: String
+        let text: String
         let serial: Int
+        var undoes = true
+        /// Seconds it stays; nil until the next change.
+        var stays: Double? = 5
     }
 
     /// The rules of single apps.
@@ -93,7 +96,7 @@ final class SettingsStore: NSObject, ObservableObject {
         reload()
         serial += 1
         undoLast = undo
-        saved = Saved(label: label, serial: serial)
+        saved = Saved(text: "Đã lưu “\(label)”.", serial: serial)
     }
 
     /// Changes one thing of an application's own settings, or adds the application.
@@ -107,6 +110,49 @@ final class SettingsStore: NSObject, ObservableObject {
         let before = Stored.rules()
         Stored.removeRule(of: app)
         if Stored.rules() != before { made(name) { Stored.write(rules: before) } }
+    }
+
+    /// Says something that is not a single setting saved.
+    private func say(_ text: String, undo: (() -> Void)? = nil) {
+        reload()
+        serial += 1
+        undoLast = undo
+        // What replaced everything stays until it is read; the way back goes with it.
+        saved = Saved(text: text, serial: serial, undoes: undo != nil, stays: undo == nil ? 10 : nil)
+    }
+
+    func backup(to file: URL) {
+        let made = ISO8601DateFormatter.string(
+            from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate])
+        guard let raw = mnf_backup(Stored.state(), made) else {
+            return say("Chưa sao lưu: có phần cài đặt không đọc được. Thử lại sau.")
+        }
+        defer { mnf_string_free(raw) }
+        do {
+            try Data(String(cString: raw).utf8).write(to: file, options: .atomic)
+            say("Đã sao lưu ra “\(file.lastPathComponent)”.")
+        } catch {
+            say("Không ghi được tệp này. Thử lưu vào thư mục khác.")
+        }
+    }
+
+    func restore(from file: URL) {
+        let name = file.lastPathComponent
+        // The size is asked first: a file that is no backup is not read whole.
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= 64 * 1024 * 1024 else {
+            return say("Tệp “\(name)” quá lớn để là tệp sao lưu của Ngó Sen. Chưa đổi gì.")
+        }
+        guard let bytes = try? Data(contentsOf: file) else { return say("Không đọc được tệp “\(name)”. Chưa đổi gì.") }
+        let before = Stored.state()
+        let raw = bytes.withUnsafeBytes { mnf_restore(before, $0.bindMemory(to: UInt8.self).baseAddress, bytes.count, name) }
+        guard let raw else { return }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, parts[0] == "ok" else { return say(parts.count > 1 ? parts[1] : "Không khôi phục được.") }
+        if parts[2] == before { return say(parts[1]) }
+        Stored.write(state: parts[2])
+        say(parts[1]) { Stored.write(state: before) }
     }
 
     private func item(_ name: String) -> PageItem? {

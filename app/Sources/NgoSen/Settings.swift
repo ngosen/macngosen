@@ -142,6 +142,56 @@ enum Stored {
         }
     }
 
+    /// The chat abbreviations kept as typed.
+    static let keptKey = "ChatKept"
+    /// What is the Mac's own and no part of a backup.
+    private static let own: Set<String> = ["AskedAccessibility", "PlainApps"]
+
+    private static var domain: [String: Any] {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        let name = id.hasSuffix(SettingsWindow.suffix) ? String(id.dropLast(SettingsWindow.suffix.count)) : id
+        defaults.synchronize()
+        return (UserDefaults.standard.persistentDomain(forName: name) ?? [:])
+            .filter { !own.contains($0.key) && !$0.key.hasPrefix("NS") && !$0.key.hasPrefix("Apple") }
+    }
+
+    /// Everything stored, as the backup code in Rust takes it.
+    static func state() -> String {
+        var all = ""
+        let plain = { (text: String) in !text.contains(where: { $0 == "\n" || $0 == "\t" }) }
+        for (name, value) in domain.sorted(by: { $0.key < $1.key }) {
+            switch value {
+            case let items as [String] where name == keptKey:
+                for item in items where plain(item) { all += "k\t\(item)\n" }
+            case let items as [String]:
+                for item in items where !item.contains("\n") { all += "l\t\(name)\t\(item)\n" }
+            case let text as String where plain(text):
+                all += "v\t\(name)\ttext\t\(text)\n"
+            case let number as NSNumber:
+                all += "v\t\(name)\tnumber\t\(number.intValue)\n"
+            default: break
+            }
+        }
+        return all
+    }
+
+    /// Stores `state` in place of what is stored now.
+    static func write(state: String) {
+        var values: [String: Any] = [:], lists: [String: [String]] = [:]
+        for line in state.split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 2, parts[0] == "k" { lists[keptKey, default: []].append(parts[1]) }
+            guard parts.count == 3 else { continue }
+            if parts[0] == "l" { lists[parts[1], default: []].append(parts[2]) }
+            let value = parts[2].split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard parts[0] == "v", value.count == 2 else { continue }
+            values[parts[1]] = value[0] == "number" ? (Int(value[1]) ?? 0) as Any : value[1] as Any
+        }
+        values.merge(lists) { _, list in list }
+        for name in domain.keys where values[name] == nil { defaults.removeObject(forKey: name) }
+        for (name, value) in values where !own.contains(name) { defaults.set(value, forKey: name) }
+    }
+
     /// The rules of single apps, a line each, as Ngó Sen on Windows keeps them.
     static let rulesKey = "AppRules"
 

@@ -31,7 +31,8 @@ check "connection name is <bundle id>_Connection" test "$(value InputMethodConne
 check "input source id is the bundle id" test "$(value TISInputSourceID)" = "$id"
 # The name in the class data is what the Objective-C runtime looks up; the
 # symbol next to the class list entry is not always printed.
-has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -Eq "^ +name +0x[0-9a-f]+ $1\$"; }
+# Not grep -q: it stops at the first match, and otool cut off in mid-output fails the pipe.
+has_class() { otool -ov "$app/Contents/MacOS/NgoSen" | grep -E "^ +name +0x[0-9a-f]+ $1\$" >/dev/null; }
 check "controller class is in the binary's class list" has_class "$class"
 check "executable named in Info.plist exists" test -x "$app/Contents/MacOS/$(value CFBundleExecutable)"
 check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(value tsInputMethodIconFileKey)"

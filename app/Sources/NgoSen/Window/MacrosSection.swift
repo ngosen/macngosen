@@ -1,0 +1,97 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The table of abbreviations: the two fields that add a line, a search, and the lines.
+struct MacrosSection: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var key = ""
+    @State private var text = ""
+    @State private var wanted = ""
+    /// The abbreviation being changed; nil while a line is added.
+    @State private var editing: String?
+
+    /// A form with thousands of rows is slow; a search brings any line up.
+    private let most = 50
+
+    var body: some View {
+        let view = store.macroView(editing: editing, key: key, text: text, wanted: wanted)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(editing.map { "Sửa gõ tắt “\($0)”" } ?? "Thêm gõ tắt")
+            HStack(spacing: 8) {
+                TextField("Chữ tắt", text: $key, prompt: Text("Chữ tắt")).frame(width: 110).onSubmit { put(view) }
+                TextField("Chữ thay", text: $text, prompt: Text("Chữ thay")).onSubmit { put(view) }
+                if editing != nil { Button("Huỷ", action: clear) }
+                Button(view.button) { put(view) }.buttonStyle(.borderedProminent).disabled(!view.usable)
+            }
+            .textFieldStyle(.roundedBorder).labelsHidden()
+            Text(view.hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        if view.count == 0 {
+            Text("Chưa có gõ tắt nào. Thêm ở trên, hoặc nhập từ tệp. Đang dùng UniKey? Nhập tệp gõ tắt của nó (ukmacro.txt).")
+                .font(.callout).foregroundStyle(.secondary)
+        } else {
+            TextField("Tìm gõ tắt", text: $wanted, prompt: Text("Tìm trong \(view.count) gõ tắt")).textFieldStyle(.roundedBorder).labelsHidden()
+            if view.rows.isEmpty {
+                Text("Không có gõ tắt nào khớp “\(wanted.trimmingCharacters(in: .whitespaces))”.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(view.rows.prefix(most)) { row in
+                HStack(spacing: 12) {
+                    Text(row.key).fontWeight(.semibold).frame(width: 110, alignment: .leading)
+                    Text(row.text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Spacer()
+                    Button("Sửa") { (editing, key, text) = (row.key, row.key, row.text) }
+                        .accessibilityLabel("Sửa gõ tắt \(row.key)")
+                    Button { remove(row.key) } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Xoá gõ tắt \(row.key)").help("Xoá")
+                }
+                .buttonStyle(.borderless)
+            }
+            if view.rows.count > most {
+                Text("Còn \(view.rows.count - most) gõ tắt nữa. Tìm để thấy dòng cần sửa.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        HStack {
+            Text("Đừng lưu mật khẩu vào đây.").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Menu("Tệp") {
+                Button("Nhập từ tệp…", action: importFile)
+                Button("Xuất cho UniKey…") { exportFile(unikey: true) }.disabled(view.count == 0)
+                Button("Xuất bản sao đầy đủ…") { exportFile(unikey: false) }.disabled(view.count == 0)
+            }
+            .fixedSize()
+        }
+    }
+
+    private func clear() {
+        (editing, key, text) = (nil, "", "")
+    }
+
+    private func put(_ view: SettingsStore.MacroView) {
+        if view.usable, store.putMacro(editing: editing, key: key, text: text) { clear() }
+    }
+
+    private func remove(_ row: String) {
+        if editing == row { clear() }
+        store.removeMacro(row)
+    }
+
+    private func importFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Nhập gõ tắt từ tệp"
+        panel.allowedContentTypes = [.plainText]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let file = panel.url { store.importMacros(from: file) }
+    }
+
+    private func exportFile(unikey: Bool) {
+        let panel = NSSavePanel()
+        panel.title = unikey ? "Xuất cho UniKey" : "Xuất bản sao đầy đủ"
+        panel.nameFieldStringValue = unikey ? "ukmacro.txt" : "ngosen-macros.txt"
+        panel.allowedContentTypes = [.plainText]
+        if panel.runModal() == .OK, let file = panel.url { store.exportMacros(to: file, unikey: unikey) }
+    }
+}

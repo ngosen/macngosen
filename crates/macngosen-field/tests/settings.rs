@@ -309,3 +309,61 @@ fn an_app_with_a_rule_types_by_it_and_the_next_app_by_the_general_settings() {
     assert!(!settings::apply_for("", rules, "com.example.other").1);
     assert_eq!(typed("vieejt "), "việt ");
 }
+
+/// The table of abbreviations for one test; cleared when the guard goes.
+struct Table {
+    _one: MutexGuard<'static, ()>,
+}
+
+impl Drop for Table {
+    fn drop(&mut self) {
+        settings::apply_macros(false, true, "");
+    }
+}
+
+fn with_macros(on: bool, capitalize: bool, table: &str) -> Table {
+    let guard = with("Telex", false);
+    settings::apply_macros(on, capitalize, table);
+    Table { _one: guard }
+}
+
+#[test]
+fn an_abbreviation_is_replaced_when_the_word_ends() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\nđc\tđịa chỉ\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys("vn "), "Việt Nam ");
+    assert_eq!(field.keys("o vn, "), "Việt Nam o Việt Nam, ");
+    // The abbreviation is matched as shown: đc is typed ddc.
+    let mut field = Box::new();
+    assert_eq!(field.keys("ddc "), "địa chỉ ");
+}
+
+#[test]
+fn an_abbreviation_takes_the_case_it_was_typed_in() {
+    let _table = with_macros(true, true, "vn\tviệt nam\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys("Vn VN vn "), "Việt nam VIỆT NAM việt nam ");
+    drop(_table);
+    let _table = with_macros(true, false, "vn\tviệt nam\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys("VN "), "việt nam ");
+}
+
+#[test]
+fn abbreviations_switched_off_or_removed_stay_as_typed() {
+    let table = with_macros(false, true, "vn\tViệt Nam\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys("vn "), "vn ");
+    drop(table);
+    let _table = with_macros(true, true, "");
+    let mut field = Box::new();
+    assert_eq!(field.keys("vn "), "vn ");
+}
+
+#[test]
+fn a_password_field_takes_no_abbreviation() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\n");
+    let mut field = Box::new();
+    field.password = true;
+    assert_eq!(field.keys("vn "), "vn ");
+}

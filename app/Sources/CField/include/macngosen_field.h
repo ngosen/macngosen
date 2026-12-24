@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 21
+#define MNF_ABI_VERSION 22
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -137,6 +137,20 @@ char *mnf_backup(const char *state, const char *made);
 // A backup file restored over `state`: "ok", what to say and the new state on
 // lines of their own, or "no" and why. Give it to mnf_string_free.
 char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const char *name);
+
+// Takes up the table of abbreviations (a line each: abbreviation, tab, text)
+// as the stored settings switch it.
+void mnf_macros(const char *stored, const char *table);
+// The table's editing, in Rust. Strings returned go to mnf_string_free.
+// View: JSON {button, usable, hint, count, rows}; `editing` null when adding.
+char *mnf_macro_view(const char *table, const char *editing, const char *key, const char *text, const char *wanted);
+// What to say, a line break, the new table; put gives null for a line that is not usable.
+char *mnf_macro_put(const char *table, const char *editing, const char *key, const char *text);
+char *mnf_macro_without(const char *table, const char *key);
+// "ok", what to say and the table on lines of their own; or "no" and why.
+char *mnf_macro_import(const char *table, const uint8_t *bytes, size_t len, const char *name);
+// The file UniKey reads (unikey 1) or a copy that keeps every line.
+char *mnf_macro_file(const char *table, uint8_t unikey);
 
 // How each setting is stored: name, tab, "number" or "text", a line each.
 // Lives as long as the process.

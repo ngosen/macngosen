@@ -24,6 +24,7 @@ enum Settings {
     /// window or with `defaults write`.
     static func refresh(for bundle: String) {
         let lines = Stored.lines(), rules = Stored.rules()
+        MacroWatch.shared.refresh(with: lines)
         let all = lines + "\u{0}" + rules + "\u{0}" + bundle
         if applied == all { return }
         applied = all
@@ -142,6 +143,18 @@ enum Stored {
         }
     }
 
+    /// The table of abbreviations: a line each, the abbreviation, a tab and its text.
+    static let macrosKey = "MacroTable"
+
+    static func macros() -> String {
+        (defaults.stringArray(forKey: macrosKey) ?? []).filter { !$0.contains("\n") }.map { $0 + "\n" }.joined()
+    }
+
+    static func write(macros: String) {
+        let lines = macros.split(separator: "\n").map(String.init)
+        if lines.isEmpty { defaults.removeObject(forKey: macrosKey) } else { defaults.set(lines, forKey: macrosKey) }
+    }
+
     /// The chat abbreviations kept as typed.
     static let keptKey = "ChatKept"
     /// What is the Mac's own and no part of a backup.
@@ -242,5 +255,33 @@ enum Stored {
         guard let changed = mnf_rules_removed(rules(), bundle) else { return }
         defer { mnf_string_free(changed) }
         write(rules: String(cString: changed))
+    }
+}
+
+/// Hands the table of abbreviations to the engine when it or its switches changed. The table can
+/// hold two thousand lines, so it is read when told of a change and not at every key.
+final class MacroWatch: NSObject {
+    static let shared = MacroWatch()
+    private var stale = true
+    private var read = Date.distantPast
+    private var given: String?
+
+    override private init() {
+        super.init()
+        Stored.defaults.addObserver(self, forKeyPath: Stored.macrosKey, options: [], context: nil)
+    }
+
+    override func observeValue(
+        forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?
+    ) {
+        DispatchQueue.main.async { self.stale = true }
+    }
+
+    /// `lines`: the stored settings, which switch the table on and off.
+    func refresh(with lines: String) {
+        // A change the notification did not bring is still seen within seconds.
+        if !stale, given == lines, Date().timeIntervalSince(read) < 3 { return }
+        (stale, given, read) = (false, lines, Date())
+        mnf_macros(lines, Stored.macros())
     }
 }

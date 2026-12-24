@@ -136,3 +136,62 @@ struct ChatList: View {
         }
     }
 }
+
+/// The user's own words: a box that adds one and the list, in a sheet like the chat abbreviations.
+struct MineList: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var open = false
+    @State private var typed = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let view = store.mineView(typed: typed)
+        HStack {
+            Text(view.count == 0 ? "Chưa có chữ nào." : "Đang có \(view.count) chữ.").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button("Xem và thêm chữ") { open = true }
+        }
+        .sheet(isPresented: $open) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Chữ của tôi").font(.headline)
+                HStack {
+                    TextField("Chữ muốn thêm", text: $typed, prompt: Text("Chữ muốn thêm, ví dụ: pắk"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).focused($typing).onSubmit(add)
+                    Button("Thêm", action: add).disabled(!view.usable)
+                }
+                // The line is always there, so the list does not jump while a word is typed.
+                Text(view.hint.isEmpty ? " " : view.hint).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if view.words.isEmpty {
+                    Text("Chưa có chữ nào. Thêm chữ Ngó Sen hay trả về phím đã gõ, như tên riêng.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(view.words, id: \.self) { word in
+                        HStack {
+                            Text(word)
+                            Spacer()
+                            Button { store.removeWord(word) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Xoá chữ \(word)").help("Xoá")
+                        }
+                    }
+                    .listStyle(.inset)
+                }
+                HStack {
+                    Spacer()
+                    Button("Xong") { open = false }.keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(20)
+            .frame(width: 420, height: 440)
+            .tint(enamel)
+            .onAppear { typing = true }
+        }
+    }
+
+    private func add() {
+        if store.addWord(typed) { typed = "" }
+        typing = true
+    }
+}

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 23
+#define MNF_ABI_VERSION 24
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -159,6 +159,13 @@ char *mnf_macro_file(const char *table, uint8_t unikey);
 uint8_t mnf_can_take_back(const MnfField *field);
 // Switches the chat abbreviations as the stored settings say; `file` counts
 // those kept as typed (its folder must exist).
+/* The user's own words, a line each: taken up when the stored settings switch them on. */
+void mnf_words(const char *stored, const char *words);
+/* JSON for the box that adds a word. Free with mnf_string_free. */
+char *mnf_mine_view(const char *stored, const char *words, const char *typed);
+/* What to say, a line break, the new words; mnf_mine_put is null when the word cannot be added. */
+char *mnf_mine_put(const char *words, const char *typed);
+char *mnf_mine_without(const char *words, const char *word);
 void mnf_chat(const char *stored, const char *file);
 // JSON [{key, text, kept}]; give it to mnf_string_free.
 char *mnf_chat_list(const char *file);

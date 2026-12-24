@@ -52,6 +52,9 @@ final class SettingsStore: NSObject, ObservableObject {
     @Published private(set) var rules: [Stored.Rule] = []
     /// The table of abbreviations, a line each.
     @Published private(set) var macros = ""
+    /// The user's own words, a line each, and the stored settings they were read with.
+    @Published private(set) var words = ""
+    private var settings = ""
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
     /// Counts the reloads that found something changed.
@@ -83,10 +86,13 @@ final class SettingsStore: NSObject, ObservableObject {
     }
 
     func reload() {
-        let lines = Stored.lines(), rules = Stored.rules(), table = Stored.macros()
-        if lines + "\u{0}" + rules + "\u{0}" + table == shown { return }
-        shown = lines + "\u{0}" + rules + "\u{0}" + table
+        let lines = Stored.lines(), rules = Stored.rules(), table = Stored.macros(), mine = Stored.words()
+        let all = [lines, rules, table, mine].joined(separator: "\u{0}")
+        if all == shown { return }
+        shown = all
         macros = table
+        words = mine
+        settings = lines
         stamp += 1
         self.rules = Stored.ruleList()
         guard let raw = mnf_settings_pages(lines) else { return }
@@ -160,6 +166,39 @@ final class SettingsStore: NSObject, ObservableObject {
 
     func removeMacro(_ key: String) {
         _ = took(mnf_macro_without(Stored.macros(), key))
+    }
+
+    /// What the box over the user's own words shows.
+    struct MineView: Decodable {
+        var usable = false
+        var hint = ""
+        var count = 0
+        var words: [String] = []
+    }
+
+    func mineView(typed: String) -> MineView {
+        guard let raw = mnf_mine_view(settings, words, typed) else { return MineView() }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode(MineView.self, from: Data(String(cString: raw).utf8))) ?? MineView()
+    }
+
+    /// Stores the words Rust gave with what to say first, a line break, then the words.
+    private func tookWords(_ raw: UnsafeMutablePointer<CChar>?) -> Bool {
+        guard let raw else { return false }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let before = Stored.words()
+        Stored.write(words: parts.count > 1 ? parts[1] : "")
+        say(parts[0], stays: 5) { Stored.write(words: before) }
+        return true
+    }
+
+    func addWord(_ typed: String) -> Bool {
+        tookWords(mnf_mine_put(Stored.words(), typed))
+    }
+
+    func removeWord(_ word: String) {
+        _ = tookWords(mnf_mine_without(Stored.words(), word))
     }
 
     func importMacros(from file: URL) {

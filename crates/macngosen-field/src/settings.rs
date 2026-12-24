@@ -61,6 +61,21 @@ pub fn apply_chat(on: bool, kept: Option<&std::path::Path>) {
     wingosen_typing::set_chat_shorthand(on, kept);
 }
 
+/// Takes up the user's own words (a line each), which count as Vietnamese: never given back as
+/// the keys typed, never fixed into another word. Switched off, there are none.
+pub fn apply_words(on: bool, words: &str) {
+    static GIVEN: Mutex<Option<Vec<String>>> = Mutex::new(None);
+    let stored: Vec<String> = if on { words.lines().map(str::to_owned).collect() } else { Vec::new() };
+    let words = wingosen_typing::dictionary_words(&stored);
+    let mut given = GIVEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if given.as_ref() != Some(&words) {
+        wingosen_typing::set_dictionary_words(&words);
+        *given = Some(words);
+        // A word being typed was judged by the older lists.
+        CHANGES.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// Takes up the settings for the application `bundle`: the stored ones with what its rule among
 /// `rules` (a line each) changes. Returns the index of the input method in use there, and whether
 /// the application is switched off.

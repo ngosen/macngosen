@@ -9,12 +9,12 @@ use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
 use ngosen_settings::store::{Area, Registry, Value};
 use ngosen_settings::macros::{self, Pair};
-use ngosen_settings::{apps, chat, keys, words};
+use ngosen_settings::{apps, chat, keys, mine, words};
 use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 16] = [
+pub const OFFERED: [&str; 17] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -27,6 +27,7 @@ pub const OFFERED: [&str; 16] = [
     "Macros",
     "ChatShorthand",
     "AutoCapitalizeAfterPunctuation",
+    "EnableDictionary",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -74,6 +75,51 @@ pub fn convert(stored: &str, text: &str) -> (String, String) {
         Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
         None => (String::new(), "Không chuyển được đoạn này.".into()),
     }
+}
+
+/// Whether the stored settings switch the user's own words on.
+pub fn words_on(stored: &str) -> bool {
+    keys::spec("EnableDictionary").is_some_and(|spec| spec.read(find(stored, "EnableDictionary").map(str::trim), true) == "1")
+}
+
+/// The user's own words travel as lines, a word each, sorted.
+fn mine_words(words: &str) -> Vec<String> {
+    wingosen_typing::dictionary_words(&words.lines().map(str::to_owned).collect::<Vec<_>>())
+}
+
+fn mine_lines(words: &[String]) -> String {
+    words.iter().map(|word| format!("{word}\n")).collect()
+}
+
+/// What the box over the user's words shows for what is typed in it:
+/// `{usable, hint, count, words}`. `on`: whether the words are switched on.
+pub fn mine_view(words: &str, typed: &str, on: bool) -> String {
+    let words = mine_words(words);
+    let (usable, hint) = match mine::candidate(typed, &words) {
+        Ok(_) => (true, String::new()),
+        Err(why) => (false, why),
+    };
+    let hint = if hint.is_empty() && !on && !words.is_empty() {
+        "“Chữ của tôi” đang tắt nên những chữ bên dưới chưa có tác dụng.".to_string()
+    } else {
+        hint
+    };
+    let list: Vec<String> = words.iter().map(|word| quote(word)).collect();
+    format!("{{\"usable\":{usable},\"hint\":{},\"count\":{},\"words\":[{}]}}", quote(&hint), words.len(), list.join(","))
+}
+
+/// The words with `typed` added in its place, and what to say; None when it cannot be added.
+pub fn mine_put(words: &str, typed: &str) -> Option<(String, String)> {
+    let words = mine_words(words);
+    let word = mine::candidate(typed, &words).ok()?;
+    Some((mine_lines(&mine::with(&words, &word)), format!("Đã thêm “{word}” vào Chữ của tôi.")))
+}
+
+/// The words without `word`, and what to say.
+pub fn mine_without(words: &str, word: &str) -> (String, String) {
+    let mut words = mine_words(words);
+    words.retain(|w| w != word);
+    (mine_lines(&words), format!("Đã xoá “{word}” khỏi Chữ của tôi."))
 }
 
 /// Whether the stored settings switch the chat abbreviations on.
@@ -440,6 +486,8 @@ enum Item {
     Macros,
     /// The chat abbreviations, each with its switch to keep it as typed.
     Chat,
+    /// The user's own words, with the box that adds one.
+    Mine,
 }
 
 struct Section {
@@ -483,6 +531,9 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                 all.last_mut().unwrap().items.push(Item::Row(row));
                 if name == "ChatShorthand" {
                     all.last_mut().unwrap().items.push(Item::Chat);
+                }
+                if name == "EnableDictionary" {
+                    all.last_mut().unwrap().items.push(Item::Mine);
                 }
             }
             // Two choices side by side on Windows: two rows here.
@@ -538,6 +589,7 @@ pub fn pages_json(stored: &str) -> String {
         Item::Convert => "{\"kind\":\"convert\"}".to_string(),
         Item::Macros => "{\"kind\":\"macros\"}".to_string(),
         Item::Chat => "{\"kind\":\"chat\"}".to_string(),
+        Item::Mine => "{\"kind\":\"mine\"}".to_string(),
         Item::Note(text) => format!("{{\"kind\":\"note\",\"text\":{}}}", quote(text)),
         Item::Try(label, help) => format!("{{\"kind\":\"try\",\"label\":{},\"help\":{}}}", quote(label), quote(help)),
     };
@@ -776,6 +828,36 @@ mod tests {
         let capital = row("", 1, "AutoCapitalizeAfterPunctuation");
         assert_eq!(capital.value, "0");
         assert!(capital.help.contains("Chưa chạy trong"), "{}", capital.help);
+    }
+
+    #[test]
+    fn the_advanced_page_has_the_users_words_under_their_switch() {
+        assert_eq!(row("", 2, "EnableDictionary").label, "Dùng Chữ của tôi");
+        assert_eq!(row("", 2, "EnableDictionary").value, "0");
+        let json = pages_json("");
+        let (switch, list) = (json.find("\"EnableDictionary\"").unwrap(), json.find("{\"kind\":\"mine\"}").unwrap());
+        assert!(switch < list, "{json}");
+        assert!(words_on("EnableDictionary\t1\n") && !words_on(""));
+    }
+
+    #[test]
+    fn a_word_is_added_in_its_place_and_removed() {
+        let (words, said) = mine_put("pắk\n", " Búc ").unwrap();
+        assert_eq!((words.as_str(), said.as_str()), ("búc\npắk\n", "Đã thêm “búc” vào Chữ của tôi."));
+        assert_eq!(mine_put(&words, "búc"), None);
+        assert_eq!(mine_put(&words, "hai chữ"), None);
+        assert_eq!(mine_without(&words, "búc"), ("pắk\n".to_string(), "Đã xoá “búc” khỏi Chữ của tôi.".to_string()));
+    }
+
+    #[test]
+    fn the_box_says_why_a_word_cannot_be_added() {
+        let view = mine_view("pắk\n", "pắk", true);
+        assert!(view.contains("\"usable\":false") && view.contains("đã có trong danh sách"), "{view}");
+        let view = mine_view("pắk\n", "búc", true);
+        assert!(view.contains("\"usable\":true") && view.contains("\"words\":[\"pắk\"]"), "{view}");
+        // Switched off, the words wait.
+        let view = mine_view("pắk\n", "", false);
+        assert!(view.contains("đang tắt"), "{view}");
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

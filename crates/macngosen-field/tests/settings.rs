@@ -539,3 +539,38 @@ fn the_first_key_after_a_changed_setting_is_a_capital_too() {
     settings::apply_stored(CAPITALS);
     assert_eq!(field.keys("xin chao. ban"), "Xin chao. Ban");
 }
+
+/// The user's own words for one test; none when the guard goes.
+struct Mine {
+    _one: MutexGuard<'static, ()>,
+}
+
+impl Drop for Mine {
+    fn drop(&mut self) {
+        settings::apply_words(false, "");
+    }
+}
+
+fn with_words(on: bool, words: &str) -> Mine {
+    let guard = with("Telex", true);
+    settings::apply_words(on, words);
+    Mine { _one: guard }
+}
+
+#[test]
+fn a_word_of_the_users_own_is_not_given_back_as_keys() {
+    {
+        let _one = with("Telex", true);
+        assert_eq!(typed("pawsk busc "), "pawsk busc ");
+    }
+    let _mine = with_words(true, "pắk\nbúc\n");
+    assert_eq!(typed("pawsk busc "), "pắk búc ");
+    // Any other word is still given back.
+    assert_eq!(typed("bluws "), "bluws ");
+}
+
+#[test]
+fn the_users_words_do_nothing_while_switched_off() {
+    let _mine = with_words(false, "pắk\n");
+    assert_eq!(typed("pawsk "), "pawsk ");
+}

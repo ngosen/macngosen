@@ -2,6 +2,7 @@
 # The one check to run before merging: builds the app and verifies the bundle.
 #
 #   tools/check.sh
+#   RELEASE=1 VERSION=1.0.0 tools/check.sh    the same checks on build/NgoSen.app
 #
 # Each bundle check guards a way macOS is reported to refuse an input method
 # without saying why.
@@ -10,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 cargo test -p macngosen-field -p macngosen-settings
 tools/build.sh
-app=build/NgoSenDev.app
+app=build/$([ "${RELEASE:-}" = 1 ] && echo NgoSen || echo NgoSenDev).app
 plist=$app/Contents/Info.plist
 fails=0
 total=0
@@ -46,6 +47,13 @@ helper_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$helper/Contents/Info.p
 check "settings window has an identifier of its own" test "$(helper_value CFBundleIdentifier)" = "$id.settings"
 check "settings window is no input method" test -z "$(helper_value InputMethodConnectionName)$(helper_value TISInputSourceID)"
 check "settings window's executable exists" test -x "$helper/Contents/MacOS/$(helper_value CFBundleExecutable)"
+check "application icon named in Info.plist exists" test -s "$app/Contents/Resources/$(value CFBundleIconFile).icns"
+if [ "${RELEASE:-}" = 1 ]; then
+    # Permanent once users install a release: a change here is the maintainer's to make.
+    check "release has the identifier chosen for it" test "$id" = io.github.ngosen.inputmethod.NgoSen
+    check "release runs on Apple silicon and Intel" test "$(lipo -archs "$app/Contents/MacOS/NgoSen" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64"
+    check "release carries the version asked for" test "$(value CFBundleShortVersionString)" = "${VERSION:-}"
+fi
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 

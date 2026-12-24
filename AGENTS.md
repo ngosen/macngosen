@@ -171,6 +171,16 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   cases as expected; 1: a case differs; 3: stopped, nothing can be concluded.
 - Core tests on this Mac: `cargo test` in `ngosen/ngosen`'s `bamboo-rs/`, and
   `cargo test -p wingosen-typing` in `ngosen/wingosen`. Both pass on `aarch64-apple-darwin`.
+- `RELEASE=1 VERSION=x.y.z tools/build.sh` builds `build/NgoSen.app`, what users install: the
+  identifier `io.github.ngosen.inputmethod.NgoSen` (chosen by the maintainer on 24/12/2026),
+  both architectures, the application icon made from `app/Resources/AppIcon-source.png`, and the
+  hardened runtime when `MACNGOSEN_SIGN_IDENTITY` names an identity. `RELEASE=1 VERSION=x.y.z
+  tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
+  `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`; it signs with
+  `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
+  only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
+  installer's record, and leaves the user's settings. The installer has not been run, and nothing has been signed with a
+  Developer ID or notarized: this Mac has a development certificate only.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
 - `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the
   `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half has not been run:
@@ -188,8 +198,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
 
 - Never log typed text or keys. An input method sees passwords; logs record events, not text.
   The one file that holds typed words is `learned-diacritics`, a feature the user can switch off.
-- The bundle identifier is permanent once users install a release: choosing it is a maintainer
-  decision.
+- The bundle identifier of the release, `io.github.ngosen.inputmethod.NgoSen`, is permanent once
+  users install it: changing it is a maintainer decision. `tools/check.sh` holds it.
 - Signing keys, certificates and notarization credentials never enter the repository.
 
 ## Workflow

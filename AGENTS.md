@@ -176,7 +176,10 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   both architectures, the application icon made from `app/Resources/AppIcon-source.png`, and the
   hardened runtime when `MACNGOSEN_SIGN_IDENTITY` names an identity. `RELEASE=1 VERSION=x.y.z
   tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
-  `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`; it signs with
+  `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`, and
+  `build/NgoSen-x.y.z.dmg`, the download: that installer and `tools/release/DOC-TRUOC.txt`. The
+  first releases are not notarized (the maintainer's choice, 24/12/2026), so the text tells how to
+  allow the installer in System Settings. It signs with
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
   only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
   installer's record, and leaves the user's settings. The installer has not been run, and nothing has been signed with a

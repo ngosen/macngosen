@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes the installer of a release from build/NgoSen.app.
+# Makes the installer of a release from build/NgoSen.app, and the disk image that carries it.
 #
 #   RELEASE=1 VERSION=1.0.0 tools/build.sh && VERSION=1.0.0 tools/package.sh
 #
@@ -52,13 +52,20 @@ pkgbuild --root "$work/root" --component-plist "$work/components.plist" --script
 echo "made: $pkg"
 
 if [ -z "${MACNGOSEN_INSTALLER_IDENTITY:-}" ]; then
-  echo "package: not signed, for testing on this machine only"
-  exit 0
-fi
-if [ -z "${MACNGOSEN_NOTARY_PROFILE:-}" ]; then
+  echo "package: not signed: macOS asks the user to allow it in System Settings"
+elif [ -z "${MACNGOSEN_NOTARY_PROFILE:-}" ]; then
   echo "package: signed but not notarized: macOS will warn on other machines"
-  exit 0
+else
+  xcrun notarytool submit "$pkg" --keychain-profile "$MACNGOSEN_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$pkg"
+  echo "notarized: $pkg"
 fi
-xcrun notarytool submit "$pkg" --keychain-profile "$MACNGOSEN_NOTARY_PROFILE" --wait
-xcrun stapler staple "$pkg"
-echo "notarized: $pkg"
+
+# The disk image people download: the installer and how to open it.
+dmg=build/NgoSen-$version.dmg
+rm -rf "$work/dmg" "$dmg"
+mkdir -p "$work/dmg"
+cp "$pkg" "$work/dmg/Cài Ngó Sen.pkg"
+cp tools/release/DOC-TRUOC.txt "$work/dmg/Đọc trước.txt"
+hdiutil create -quiet -volname "Ngó Sen $version" -srcfolder "$work/dmg" -format UDZO -fs HFS+ "$dmg"
+echo "made: $dmg"

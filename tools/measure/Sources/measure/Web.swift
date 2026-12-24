@@ -303,6 +303,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         try select(mode == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
         let wanted = currentSource()
         Plain.begin(bundle)
+        Method.begin()
         // A window of its own where the browser has one to give; the user's
         // tabs are not touched.
         if bundle == "com.apple.Safari" {
@@ -326,6 +327,13 @@ func runWeb(bundle: String, mode: String) -> Int32 {
                         try target.line("jt")
                     }, marks: "việt", abc: "vieejt")
             ]
+        }
+        if Method.vni, mode == "marks" {
+            cases = ["plain", "area", "rich"].flatMap { field in
+                vniLines.map { line in
+                    WebCase(name: "\(field) vni \(line.0)", field: field, before: [], steps: { target, _ in try target.line(line.1) }, marks: line.2, abc: line.1)
+                }
+            }
         }
         if let at = CommandLine.arguments.firstIndex(of: "--type"), at + 1 < CommandLine.arguments.count {
             cases = CommandLine.arguments[at + 1].split(separator: ",").map { piece in

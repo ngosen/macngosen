@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 15;
+pub const ABI_VERSION: u32 = 16;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -448,6 +448,19 @@ pub unsafe extern "C" fn mnf_plain_app(list: *const std::ffi::c_char, bundle: *c
         (Some(list), Some(bundle)) => u8::from(crate::plain::listed(list, bundle)),
         _ => 0,
     }
+}
+
+/// Takes up the typing settings for every field of the process: the input
+/// method by name (a name not offered types Telex) and whether the tone mark
+/// goes on the newer place. Returns the index of the input method in use:
+/// 0 Telex, 1 VNI, 2 Telex + VNI.
+///
+/// # Safety
+/// `method` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_settings(method: *const std::ffi::c_char, modern_tone: u8) -> u8 {
+    let name = if method.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(method) }.to_str().ok() };
+    catch_unwind(|| crate::settings::apply(name.unwrap_or(""), modern_tone != 0) as u8).unwrap_or(0)
 }
 
 /// The process that holds the terminals of application `pid`, or 0.

@@ -1,0 +1,162 @@
+//! Typing settings are one set for the whole process, so these tests have
+//! a binary of their own and run one at a time.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use macngosen_field::console::{Console, Sent};
+use macngosen_field::{Answer, Field, Key, Outcome, Reading, settings};
+
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn with(method: &str, modern_tone: bool) -> MutexGuard<'static, ()> {
+    let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    settings::apply(method, modern_tone);
+    guard
+}
+
+/// A field that makes every edit at once and answers truthfully.
+struct Box {
+    field: Field,
+    text: String,
+    /// Answers as Chrome does: a browser whose text is a step behind.
+    lagging: bool,
+    address_bar: bool,
+}
+
+impl Box {
+    fn new() -> Self {
+        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false }
+    }
+
+    fn keys(&mut self, keys: &str) -> &str {
+        for ch in keys.chars() {
+            let units: Vec<u16> = self.text.encode_utf16().collect();
+            let before = self.text.clone();
+            let reading = Reading {
+                secure_input: Answer::No,
+                password: Answer::No,
+                document_access: Answer::Yes,
+                selection: Some((units.len() as u64, 0)),
+                before: Some(&before),
+                after: Some(None),
+                distrusted: false,
+                terminal: false,
+                hidden_input: Answer::No,
+                browser: self.lagging,
+                lagging: self.lagging,
+                idle: false,
+                keeps_old_answer: false,
+                address_bar: self.address_bar,
+            };
+            match self.field.key(Key::Char(ch), &reading) {
+                Outcome::Pass => self.text.push(ch),
+                Outcome::Replace(edit) => {
+                    self.text = String::from_utf16(&units[..units.len() - edit.delete_utf16]).unwrap();
+                    self.text.push_str(&edit.insert);
+                    let back = self.text.clone();
+                    self.field.written(Some(&back), Some(back.encode_utf16().count() as u64));
+                    if edit.pass_key {
+                        self.text.push(ch);
+                    }
+                }
+            }
+        }
+        &self.text
+    }
+}
+
+fn typed(keys: &str) -> String {
+    Box::new().keys(keys).to_owned()
+}
+
+#[test]
+fn vni_types_marks_with_digits() {
+    let _one = with("VNI", true);
+    assert_eq!(typed("vie65t "), "việt ");
+    assert_eq!(typed("d9i5 ho5c "), "đị học ");
+    // Telex keys are letters here.
+    assert_eq!(typed("vieejt "), "vieejt ");
+}
+
+#[test]
+fn vni_leaves_a_number_alone() {
+    let _one = with("VNI", true);
+    assert_eq!(typed("2026 "), "2026 ");
+    assert_eq!(typed("a 12 "), "a 12 ");
+}
+
+#[test]
+fn telex_with_vni_takes_both() {
+    let _one = with("Telex + VNI", true);
+    assert_eq!(typed("vieejt vie65t "), "việt việt ");
+}
+
+#[test]
+fn the_tone_goes_where_the_setting_says() {
+    {
+        let _one = with("Telex", true);
+        assert_eq!(typed("hoaf "), "hoà ");
+    }
+    let _one = with("Telex", false);
+    assert_eq!(typed("hoaf "), "hòa ");
+}
+
+#[test]
+fn a_name_not_offered_types_telex() {
+    let _one = with("VIQR", true);
+    assert_eq!(settings::apply("VIQR", true), 0);
+    assert_eq!(settings::apply("", true), 0);
+    assert_eq!(settings::apply("vni", true), 1);
+    assert_eq!(settings::apply("Telex + VNI", true), 2);
+    settings::apply("nothing", true);
+    assert_eq!(typed("vieejt "), "việt ");
+}
+
+#[test]
+fn a_change_in_mid_word_leaves_the_word_and_takes_the_next() {
+    let _one = with("Telex", true);
+    let mut field = Box::new();
+    assert_eq!(field.keys("vie"), "vie");
+    settings::apply("VNI", true);
+    // The word begun with the other rules is not followed any further.
+    assert_eq!(field.keys("ej "), "vieej ");
+    assert_eq!(field.keys("vie65t "), "vieej việt ");
+}
+
+#[test]
+fn a_terminal_word_takes_the_change_too() {
+    let _one = with("Telex", true);
+    let mut console = Console::new();
+    let mut line = String::new();
+    let mut keys = |console: &mut Console, keys: &str| {
+        for ch in keys.chars() {
+            match console.key(ch, || Answer::No) {
+                Sent::Pass => line.push(ch),
+                Sent::Text(text) => {
+                    for c in text.chars() {
+                        if c == '\u{7f}' { line.pop(); } else { line.push(c); }
+                    }
+                }
+            }
+        }
+        line.clone()
+    };
+    assert_eq!(keys(&mut console, "as "), "á ");
+    settings::apply("VNI", true);
+    assert_eq!(keys(&mut console, "a1 as "), "á á as ");
+}
+
+#[test]
+fn vni_in_a_browser_page() {
+    let _one = with("VNI", true);
+    for (keys, text) in [
+        ("xin cha2o ba5n", "xin chào bạn"),
+        ("tie61ng d9a6y ngu7o7i2 d9u7o7ng2", "tiếng đây người đường"),
+        ("na8m 2026 ", "năm 2026 "),
+        ("issue ", "issue "),
+    ] {
+        let mut page = Box::new();
+        page.lagging = true;
+        assert_eq!(page.keys(keys), text);
+    }
+}

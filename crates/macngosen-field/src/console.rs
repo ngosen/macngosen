@@ -18,6 +18,8 @@ pub enum Sent {
 pub struct Console {
     tail: ConsoleTail,
     word: Word,
+    /// The settings changes this terminal has taken up.
+    settings_seen: u64,
 }
 
 impl Console {
@@ -41,6 +43,12 @@ impl Console {
     /// key would rewrite the word: anything but a clear "no" forgets the
     /// word and passes the key.
     pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
+        if self.settings_seen != crate::settings::changes() {
+            // A word begun by the old rules is not followed any further.
+            self.settings_seen = crate::settings::changes();
+            self.word.reload();
+            self.tail.reset();
+        }
         let before = self.tail.word().to_owned();
         if before.is_empty() {
             self.word.reset();

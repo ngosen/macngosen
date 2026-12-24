@@ -5,7 +5,12 @@ Delta on top of the workspace `AGENTS.md`. macOS input method for Ngó Sen.
 ## Status
 
 An input method that rewrites the word before the caret in place where the field allows it, and
-passes keys through everywhere else. Telex only, no settings. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
+passes keys through everywhere else. The input menu of macOS carries the settings, under the
+input source's name and only while a session of this input method is live in the application in
+front: the input method (Telex, VNI, Telex + VNI), where the tone mark goes, and "off in this
+application", which is the `PlainApps` list below. The engine keeps one set of settings for the
+process; which names are valid is decided in Rust, the stored choice is compared at every key (so
+`defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
 applications the old end of the word is removed with Backspace keys pressed for the user and the new
 end typed as key events; without the permission Warp types without marks. The one password signal is the application in front holding Secure
@@ -79,7 +84,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   and nothing read is printed but the tool's own spellings and lengths), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
-  log whether the input method was called). `tools/measure/controls/` holds the fault controls and the
+  log whether the input method was called). `--vni` with `marks` in `terminal`, `web` and `document`
+  sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it
   runs, needs Accessibility permission for the program it runs in, and refuses to start while

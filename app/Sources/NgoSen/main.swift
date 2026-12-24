@@ -41,6 +41,7 @@ case .none:
 let server = IMKServer(name: connection, bundleIdentifier: bundleID)
 Logger(subsystem: "io.github.ngosen.inputmethod", category: "server")
     .notice("server started: \(server == nil ? "no" : "yes", privacy: .public)")
+Settings.refresh()
 PasswordWatch.shared.start()
 KeyboardSwitches.watch()
 FocusedBox.watch(InputController.boxes)

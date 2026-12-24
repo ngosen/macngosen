@@ -425,7 +425,7 @@ fn an_abbreviation_with_a_digit_or_a_symbol_is_replaced_at_the_space() {
 }
 
 #[test]
-fn an_abbreviation_with_a_symbol_is_replaced_where_answers_lag_but_not_in_an_address_or_a_terminal() {
+fn an_abbreviation_with_a_symbol_is_replaced_where_answers_lag_but_not_in_an_address_bar() {
     let _table = with_macros(true, true, "a1\tmột\n>=\t≥\n");
     let mut browser = Box::new();
     browser.lagging = true;
@@ -434,9 +434,45 @@ fn an_abbreviation_with_a_symbol_is_replaced_where_answers_lag_but_not_in_an_add
     bar.lagging = true;
     bar.address_bar = true;
     assert_eq!(bar.keys("a1 >= "), "a1 >= ");
-    let mut terminal = Box::new();
-    terminal.terminal = true;
-    assert_eq!(terminal.keys("a1 >= "), "a1 >= ");
+}
+
+/// What a terminal's line shows for `keys`, typed through the console.
+fn in_terminal(keys: &str, hides: Answer) -> String {
+    let (mut console, mut line) = (macngosen_field::console::Console::new(), String::new());
+    for c in keys.chars() {
+        match console.terminal_key(c, || hides) {
+            macngosen_field::console::Sent::Pass => line.push(c),
+            macngosen_field::console::Sent::Text(text) => {
+                for c in text.chars() {
+                    if c == '\u{7f}' {
+                        line.pop();
+                    } else {
+                        line.push(c);
+                    }
+                }
+            }
+        }
+    }
+    line
+}
+
+#[test]
+fn in_a_terminal_abbreviations_are_replaced_but_never_where_input_is_hidden() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\na1\tmột\n>=\t≥\n");
+    assert_eq!(in_terminal("echo vn a1 x >= y ", Answer::No), "echo Việt Nam một x ≥ y ");
+    // Inside a longer run, and with a letter the typing changed, it is not the abbreviation.
+    assert_eq!(in_terminal("ba1 ", Answer::No), "ba1 ");
+    for hides in [Answer::Yes, Answer::Unknown] {
+        assert_eq!(in_terminal("vn a1 >= ", hides), "vn a1 >= ");
+    }
+}
+
+#[test]
+fn in_a_terminal_read_in_place_an_abbreviation_with_a_symbol_is_replaced_at_a_space() {
+    let _table = with_macros(true, true, "a1\tmột\n>=\t≥\n");
+    let mut field = Box::new();
+    field.terminal = true;
+    assert_eq!(field.keys("echo a1 x >= y "), "echo một x ≥ y ");
 }
 
 #[test]

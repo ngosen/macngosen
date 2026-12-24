@@ -474,6 +474,7 @@ do {
     let wantedSource = currentSource()
     Plain.begin(bundle)
     Method.begin()
+    Macros.begin()
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -506,7 +507,15 @@ do {
     let vniCases = zip(["va", "vb", "vc", "vd", "ve"], vniLines).map { file, line in
         Case(name: file, steps: { try $0.line("echo \(line.1) > \(file)"); try $0.key(enter) }, marks: line.2.trimmingCharacters(in: .whitespaces), passive: line.1)
     }
-    for test in Plain.mode == "switched" ? [listed] : Method.vni ? vniCases : cases {
+    // The run's own abbreviations, typed into a command. Quotes keep `>=`, where it stays,
+    // from being a redirection.
+    let macroCases = [
+        ("ma", "vn x", "Việt Nam x"), ("mb", "a1 x", "một x"), ("mc", "'x >= y'", "x ≥ y"), ("md", "ba1 x", "ba1 x"),
+        ("me", "vieejt a1", "việt một"),
+    ].map { file, keys, want in
+        Case(name: file, steps: { try $0.line("echo \(keys) > \(file)"); try $0.key(enter) }, marks: want, passive: keys)
+    }
+    for test in Plain.mode == "switched" ? [listed] : Macros.on ? macroCases : Method.vni ? vniCases : cases {
         try test.steps(target)
         usleep(700_000)
         let path = folder.appendingPathComponent(test.name).path

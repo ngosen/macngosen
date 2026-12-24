@@ -37,8 +37,10 @@ handed to the engine when it changes, not at every key. An abbreviation with a d
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is
-believed only when the answer shows it. Not in a terminal, not in the address bar; punctuation
-does not end one yet. The chat
+believed only when the answer shows it. Not in the address bar. In a terminal only Space
+writes it (Enter runs the line as typed) and never where input is hidden: a terminal read in
+place goes through the field, one that is not (iTerm2) follows the keys beside the remembered
+word and writes only over keys the typing left unchanged. Punctuation does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
 at a word end, and Backspace right after brings the abbreviation back: the shell asks the field
 before a plain Backspace erases. Where answers lag the word is one typed here from its start,
@@ -157,7 +159,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`
   switches the capital that starts a sentence on for the run and types its cases; `--pairs` does
-  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own, `--guess` for fixing mistyped words and guessing marks (learning off for the run),
+  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own (also in `terminal`), `--guess` for fixing mistyped words and guessing marks (learning off for the run),
   `--chat` for chat abbreviations (a
   take-back is counted in the user's `chat-shorthand.tsv`: each field takes back abbreviations of
   its own, once, and the file is to be emptied or put back after a run). `--vni` with `marks` in `terminal`, `web` and `document`

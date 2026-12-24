@@ -376,7 +376,7 @@ pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wan
     let table = macro_table(table);
     let edit = macros::edit(&table, editing, key, text);
     // Keys with digits or symbols are written over the text typed, so only where it is read as it is.
-    const WHERE: &str = "không đổi trong thanh địa chỉ và cửa sổ dòng lệnh";
+    const WHERE: &str = "không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách";
     let hint = if edit.usable && wingosen_typing::symbol_key(key) {
         format!("Chữ tắt có số hoặc ký hiệu đổi khi gõ dấu cách hoặc Enter; {WHERE}.")
     } else {
@@ -426,7 +426,7 @@ pub fn macro_import(table: &str, bytes: &[u8], name: &str) -> Result<(String, St
     };
     let (found, skipped) = macros::parse_file(&text);
     let merged = macros::merge(&macro_table(table), &found);
-    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " không đổi trong thanh địa chỉ và cửa sổ dòng lệnh.");
+    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách.");
     Ok((macro_lines(&merged.table), said))
 }
 
@@ -1021,7 +1021,7 @@ mod tests {
     #[test]
     fn a_key_with_a_digit_or_a_symbol_says_where_it_is_not_replaced() {
         let view = macro_view(TABLE, None, "h2o", "nước", "");
-        assert!(view.contains("đổi khi gõ dấu cách hoặc Enter; không đổi trong thanh địa chỉ và cửa sổ dòng lệnh"), "{view}");
+        assert!(view.contains("đổi khi gõ dấu cách hoặc Enter; không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách"), "{view}");
         assert!(!view.contains("Excel"), "{view}");
     }
 

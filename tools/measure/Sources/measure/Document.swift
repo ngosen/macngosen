@@ -92,8 +92,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         let wanted = currentSource()
         Plain.begin(bundle)
         Method.begin()
-        Capitals.begin()
-        Pairs.begin()
+        allSwitched.forEach { $0.begin() }
         try run("/usr/bin/open", ["-b", bundle, file.path])
         opened = true
         var ready = false

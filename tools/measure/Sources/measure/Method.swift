@@ -33,20 +33,22 @@ enum Method {
 final class Switched {
     let on: Bool
     private let keys: [CFString]
+    private let values: [CFPropertyList]
     private let domain = inputMethod as CFString
     private var before: [CFPropertyList?] = []
     private var touched = false
 
-    init(_ flag: String, _ keys: [String]) {
+    init(_ flag: String, _ keys: [String], values: [CFPropertyList]? = nil) {
         on = CommandLine.arguments.contains(flag)
         self.keys = keys.map { $0 as CFString }
+        self.values = values ?? keys.map { _ in 1 as CFNumber }
     }
 
     func begin() {
         guard on, !touched else { return }
         before = keys.map { CFPreferencesCopyAppValue($0, domain) }
         touched = true
-        for key in keys { CFPreferencesSetAppValue(key, 1 as CFNumber, domain) }
+        for (key, value) in zip(keys, values) { CFPreferencesSetAppValue(key, value, domain) }
         CFPreferencesAppSynchronize(domain)
         // The input method learns of it from the preferences service.
         usleep(700_000)
@@ -63,10 +65,27 @@ final class Switched {
 let Capitals = Switched("--capitals", ["AutoCapitalizeAfterPunctuation"])
 let Pairs = Switched("--pairs", ["DoubleSpaceToPeriod", "DoubleHyphenToEmDash"])
 
+// A table of the run's own: abbreviations with a digit, with a symbol, and a plain one.
+let Macros = Switched(
+    "--macros", ["Macros", "MacroTable"],
+    values: [1 as CFNumber, ["a1\tmột", ">=\t≥", "vn\tViệt Nam"] as CFArray])
+let allSwitched = [Capitals, Pairs, Macros]
+
 /// What an option types instead of the ordinary cases: a name, keys, the text expected.
 var optionLines: [(String, String, String)]? {
-    Capitals.on ? capitalLines.map { ("capital \($0.0)", $0.1, $0.2) } : Pairs.on ? pairLines.map { ("pair \($0.0)", $0.1, $0.2) } : nil
+    if Capitals.on { return capitalLines.map { ("capital \($0.0)", $0.1, $0.2) } }
+    if Pairs.on { return pairLines.map { ("pair \($0.0)", $0.1, $0.2) } }
+    if Macros.on { return macroLines.map { ("abbreviation \($0.0)", $0.1, $0.2) } }
+    return nil
 }
+
+let macroLines = [
+    ("with a digit", "1 a1 x", "1 một x"),
+    ("with a symbol", "2 x >= y", "2 x ≥ y"),
+    ("marks around", "3 vieejt a1 rooif", "3 việt một rồi"),
+    ("inside a longer run stays", "4 ba1 x", "4 ba1 x"),
+    ("of letters", "5 vn x", "5 Việt Nam x"),
+]
 
 let pairLines = [
     ("two spaces", "1 xong  rooif", "1 xong. rồi"),

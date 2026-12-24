@@ -318,6 +318,8 @@ func usage() -> Never {
                  --capitals          with marks in web and document: the capital that
                                      starts a sentence is on and its cases are typed
                  --pairs             the same for two spaces and two hyphens
+                 --macros            the same for abbreviations, with a table of the
+                                     run's own (the stored one is put back)
                  --vni               with marks in terminal, web and document: the
                                      input method types VNI and VNI cases are typed
         modes: marks: the input method, marks expected; passive: the input
@@ -348,8 +350,7 @@ overlap = arguments.contains("--overlap")
 atexit {
     release()
     Method.end()
-    Capitals.end()
-    Pairs.end()
+    allSwitched.forEach { $0.end() }
 }
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {

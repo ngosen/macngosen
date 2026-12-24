@@ -304,8 +304,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         let wanted = currentSource()
         Plain.begin(bundle)
         Method.begin()
-        Capitals.begin()
-        Pairs.begin()
+        allSwitched.forEach { $0.begin() }
         // A window of its own where the browser has one to give; the user's
         // tabs are not touched.
         if bundle == "com.apple.Safari" {

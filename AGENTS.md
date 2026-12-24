@@ -178,7 +178,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
   `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`; it signs with
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
-  only when they are set. The installer has not been run, and nothing has been signed with a
+  only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
+  installer's record, and leaves the user's settings. The installer has not been run, and nothing has been signed with a
   Developer ID or notarized: this Mac has a development certificate only.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
 - `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the

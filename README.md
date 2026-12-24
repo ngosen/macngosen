@@ -6,6 +6,7 @@
 
 **Bộ gõ tiếng Việt dùng InputMethodKit, với lõi gõ chung cho macOS, Linux và Windows.**
 
+[![Release](https://img.shields.io/github/v/release/ngosen/macngosen?include_prereleases&label=version&color=1f6e5c)](https://github.com/ngosen/macngosen/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-1f6e5c)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-13%2B-c9a96e)](#cai-dat)
 
@@ -17,7 +18,7 @@
 
 **Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-> **Tình trạng:** đây là bản sớm, chưa có tệp phát hành công khai. Để cung cấp một trình cài đặt macOS mở mà không cảnh báo, Apple yêu cầu tài khoản Apple Developer trả phí 99 USD mỗi năm để có chứng chỉ Developer ID và công chứng phần mềm. Dự án chưa có tài khoản đó, vì vậy hiện chưa có bản tải xuống. Bạn vẫn có thể cài bằng cách build từ mã nguồn theo hướng dẫn bên dưới; việc này mất vài phút và không cần tài khoản Apple Developer.
+> **Tình trạng:** 0.1.0 là bản phát hành đầu tiên, còn sớm, với tệp dựng sẵn để tải xuống. Bản này chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm, mà dự án chưa có. Vì vậy, macOS chặn trình cài đặt ở lần đầu; các bước bên dưới chỉ cách cho phép mở.
 
 ### Điểm khác biệt
 
@@ -67,7 +68,22 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 ## 📦 Cài đặt
 
-Ngó Sen hiện được cài từ mã nguồn. Cần có:
+### Tải bản dựng sẵn
+
+1. Tải `NgoSen-0.1.0.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
+2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**. Khi macOS báo không thể mở, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh dòng có tên trình cài đặt, rồi chạy lại. Trình cài đặt hỏi mật khẩu quản trị viên và cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng trên máy.
+3. Vào **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese** và thêm **Ngó Sen**. Nếu chưa thấy trong danh sách, hãy đăng xuất rồi đăng nhập lại, sau đó thêm lần nữa.
+4. Chọn **Ngó Sen** từ biểu tượng bàn phím trên thanh menu.
+
+Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên **Ngó Sen Dev**. Có thể cài cả hai cùng lúc.
+
+Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ cần cho Warp và terminal tích hợp của VS Code.
+
+Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
+
+### Tự build từ mã nguồn
+
+Cần có:
 
 - **Xcode Command Line Tools:** mở Terminal và chạy `xcode-select --install`.
 - **Rust:** cài bằng [rustup](https://rustup.rs).
@@ -118,7 +134,7 @@ RELEASE=1 VERSION=0.1.0 tools/build.sh
 VERSION=0.1.0 tools/package.sh
 ```
 
-Hai lệnh này tạo `build/NgoSen-0.1.0.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Tệp chưa được phát hành vì khi không có công chứng của Apple, macOS chặn nó trên máy khác; trình cài đặt cũng chưa được thử rộng rãi.
+Hai lệnh này tạo `build/NgoSen-0.1.0.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
 
 <a id="thiet-lap-sau-khi-cai"></a>
 
@@ -152,7 +168,7 @@ Ngay trong menu nhập liệu có các lựa chọn **Telex**, **VNI**, **Telex 
 <details>
 <summary><b>Cấu hình dành cho người rành kỹ thuật</b></summary>
 
-Bản build từ mã nguồn lưu cài đặt trong miền preferences `io.github.ngosen.inputmethod.NgoSenDev`. `PlainApps` là danh sách mã định danh của các ứng dụng cần gõ nguyên trạng; dấu `*` ở cuối khớp với phần đầu của mã định danh:
+Bản build từ mã nguồn lưu cài đặt trong miền preferences `io.github.ngosen.inputmethod.NgoSenDev`. Bản tải xuống dùng miền `io.github.ngosen.inputmethod.NgoSen`. `PlainApps` là danh sách mã định danh của các ứng dụng cần gõ nguyên trạng; dấu `*` ở cuối khớp với phần đầu của mã định danh:
 
 ```sh
 defaults write io.github.ngosen.inputmethod.NgoSenDev PlainApps -array "dev.warp.Warp-Stable" "com.example.*"
@@ -200,7 +216,9 @@ Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệ
 
 ## 🗑️ Gỡ cài đặt
 
-Xóa **Ngó Sen Dev** trong **System Settings > Keyboard > Input Sources**, rồi chạy lệnh sau trong repository:
+Để gỡ bản tải xuống, xóa **Ngó Sen** trong **System Settings > Keyboard > Input Sources**, rồi xóa `/Library/Input Methods/NgoSen.app`. macOS sẽ hỏi mật khẩu quản trị viên. Cài đặt và các từ đã học vẫn nằm trong `~/Library/Preferences` và `~/Library/Application Support/io.github.ngosen.inputmethod.NgoSen`.
+
+Để gỡ bản build từ mã nguồn, xóa **Ngó Sen Dev** trong **System Settings > Keyboard > Input Sources**, rồi chạy lệnh sau trong repository:
 
 ```sh
 tools/uninstall.sh
@@ -231,4 +249,4 @@ Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng
 
 ## English
 
-Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). It is an early version and there is no public release yet because the project is waiting for a paid Apple Developer account for Developer ID signing and notarization. For now, install it from source with `git clone https://github.com/ngosen/macngosen.git`, `cd macngosen`, `tools/build.sh`, and `tools/install.sh`. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). Version 0.1.0 is an early first release; download `NgoSen-0.1.0.dmg` from [Releases](https://github.com/ngosen/macngosen/releases). It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

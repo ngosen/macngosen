@@ -54,6 +54,12 @@ pub fn apply_macros(on: bool, capitalize: bool, table: &str) {
     wingosen_typing::set_macros(on, capitalize, table.lines().map(str::to_owned).collect());
 }
 
+/// Switches the chat abbreviations the core ships ("ko" for "không"). `kept`: the file of those
+/// the user keeps as typed, which the engine also counts take-backs in; None for no such file.
+pub fn apply_chat(on: bool, kept: Option<&std::path::Path>) {
+    wingosen_typing::set_chat_shorthand(on, kept);
+}
+
 /// Takes up the settings for the application `bundle`: the stored ones with what its rule among
 /// `rules` (a line each) changes. Returns the index of the input method in use there, and whether
 /// the application is switched off.

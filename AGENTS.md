@@ -30,7 +30,13 @@ not use yet (macros, own words, kept abbreviations) are carried along. Abbreviat
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
 handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
-is kept but not expanded yet: Windows does that in its shell. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+is kept but not expanded yet: Windows does that in its shell. The chat
+abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
+at a word end only where the text is read as it is, because Backspace right after must bring the
+abbreviation back: the shell asks the field before a plain Backspace erases. Those kept as typed
+are counted in `chat-shorthand.tsv` in the input method's Application Support folder, shared
+with the settings window, which lists them in a sheet (fifty rows put into the page's form leave
+its rows drawn over each other). The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;

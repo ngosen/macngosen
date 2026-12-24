@@ -95,3 +95,44 @@ struct MacrosSection: View {
         if panel.runModal() == .OK, let file = panel.url { store.exportMacros(to: file, unikey: unikey) }
     }
 }
+
+/// The chat abbreviations of the core, each with its switch to keep it as typed. They open in a
+/// sheet: fifty rows put into the page's form leave its other rows drawn over each other.
+struct ChatList: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var open = false
+
+    var body: some View {
+        HStack {
+            Text("Chữ nào muốn luôn để nguyên như gõ thì chọn trong danh sách.").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button("Xem danh sách") { open = true }
+        }
+        .sheet(isPresented: $open) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Chữ viết tắt khi chat").font(.headline)
+                // Read when shown: the input method counts in the same file.
+                List(store.chatRows()) { row in
+                    HStack(spacing: 12) {
+                        Text(row.key).fontWeight(.semibold).frame(width: 90, alignment: .leading)
+                        Text(row.text).foregroundStyle(.secondary)
+                        Spacer()
+                        Toggle("Để nguyên", isOn: Binding(get: { row.kept }, set: { store.keepChat(row.key, $0) }))
+                            .toggleStyle(.checkbox)
+                            .accessibilityLabel("Để nguyên \(row.key)")
+                    }
+                }
+                .id(store.chatStamp)
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                HStack {
+                    Text("Chữ đã chọn để nguyên đứng đầu danh sách.").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Xong") { open = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+            .frame(width: 460, height: 480)
+            .tint(enamel)
+        }
+    }
+}

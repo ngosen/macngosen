@@ -66,6 +66,43 @@ impl Box {
     }
 }
 
+impl Box {
+    /// Backspace: the field may bring back what the last word end changed; else a character goes.
+    fn backspace(&mut self) -> &str {
+        let units: Vec<u16> = self.text.encode_utf16().collect();
+        let before = self.text.clone();
+        let reading = Reading {
+            secure_input: Answer::No,
+            password: if self.password { Answer::Yes } else { Answer::No },
+            document_access: Answer::Yes,
+            selection: Some((units.len() as u64, 0)),
+            before: Some(&before),
+            after: Some(None),
+            distrusted: false,
+            terminal: false,
+            hidden_input: Answer::No,
+            browser: self.lagging,
+            lagging: self.lagging,
+            idle: false,
+            keeps_old_answer: false,
+            address_bar: self.address_bar,
+        };
+        match self.field.take_back(&reading) {
+            Some(edit) => {
+                self.text = String::from_utf16(&units[..units.len() - edit.delete_utf16]).unwrap();
+                self.text.push_str(&edit.insert);
+                let back = self.text.clone();
+                self.field.written(Some(&back), Some(back.encode_utf16().count() as u64));
+            }
+            None => {
+                self.text.pop();
+                self.field.erased();
+            }
+        }
+        &self.text
+    }
+}
+
 fn typed(keys: &str) -> String {
     Box::new().keys(keys).to_owned()
 }
@@ -366,4 +403,79 @@ fn a_password_field_takes_no_abbreviation() {
     let mut field = Box::new();
     field.password = true;
     assert_eq!(field.keys("vn "), "vn ");
+}
+
+/// Chat abbreviations for one test; switched off when the guard goes.
+struct Chat {
+    _one: MutexGuard<'static, ()>,
+}
+
+impl Drop for Chat {
+    fn drop(&mut self) {
+        settings::apply_chat(false, None);
+    }
+}
+
+fn with_chat(on: bool) -> Chat {
+    let guard = with("Telex", false);
+    settings::apply_chat(on, None);
+    Chat { _one: guard }
+}
+
+#[test]
+fn a_chat_abbreviation_is_written_out_at_a_space() {
+    let _chat = with_chat(true);
+    assert_eq!(typed("ko dc "), "không được ");
+    // Ordinary words go on as before.
+    assert_eq!(typed("vieejt ko "), "việt không ");
+}
+
+#[test]
+fn backspace_right_after_brings_the_abbreviation_back() {
+    let _chat = with_chat(true);
+    let mut field = Box::new();
+    assert_eq!(field.keys("a ko "), "a không ");
+    assert_eq!(field.backspace(), "a ko");
+    // Only right after: later Backspace erases a character.
+    let mut field = Box::new();
+    assert_eq!(field.keys("ko a"), "không a");
+    assert_eq!(field.backspace(), "không ");
+    assert_eq!(field.backspace(), "không");
+}
+
+#[test]
+fn chat_abbreviations_stay_where_backspace_cannot_bring_them_back() {
+    let _chat = with_chat(true);
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("ko "), "ko ");
+    let mut field = Box::new();
+    field.password = true;
+    assert_eq!(field.keys("ko "), "ko ");
+}
+
+#[test]
+fn chat_abbreviations_switched_off_stay_as_typed() {
+    let _chat = with_chat(false);
+    assert_eq!(typed("ko dc "), "ko dc ");
+}
+
+#[test]
+fn switching_chat_abbreviations_off_ends_them_also_after_a_take_back() {
+    let file = std::env::temp_dir().join(format!("macngosen-chat-{}.tsv", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let guard = with("Telex", false);
+    settings::apply_chat(true, Some(&file));
+    let chat = Chat { _one: guard };
+    let mut field = Box::new();
+    assert_eq!(field.keys("ko "), "không ");
+    assert_eq!(field.backspace(), "ko");
+    let mut field = Box::new();
+    assert_eq!(field.keys("dc a"), "được a");
+    assert_eq!(field.backspace(), "được ");
+    settings::apply_chat(false, Some(&file));
+    assert_eq!(typed("ko "), "ko ");
+    assert_eq!(typed("a ko dc "), "a ko dc ");
+    drop(chat);
+    let _ = std::fs::remove_file(&file);
 }

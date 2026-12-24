@@ -155,8 +155,23 @@ enum Stored {
         if lines.isEmpty { defaults.removeObject(forKey: macrosKey) } else { defaults.set(lines, forKey: macrosKey) }
     }
 
-    /// The chat abbreviations kept as typed.
-    static let keptKey = "ChatKept"
+    /// Where the chat abbreviations kept as typed are counted: a file the input method and the
+    /// settings window share, in the format of Ngó Sen on Windows.
+    static let chatFile: String = {
+        let id = Bundle.main.bundleIdentifier ?? "NgoSen"
+        let name = id.hasSuffix(SettingsWindow.suffix) ? String(id.dropLast(SettingsWindow.suffix.count)) : id
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let folder = base.appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("chat-shorthand.tsv").path
+    }()
+
+    private static func kept() -> String {
+        guard let raw = mnf_chat_kept(chatFile) else { return "" }
+        defer { mnf_string_free(raw) }
+        return String(cString: raw)
+    }
     /// What is the Mac's own and no part of a backup.
     private static let own: Set<String> = ["AskedAccessibility", "PlainApps"]
 
@@ -174,8 +189,6 @@ enum Stored {
         let plain = { (text: String) in !text.contains(where: { $0 == "\n" || $0 == "\t" }) }
         for (name, value) in domain.sorted(by: { $0.key < $1.key }) {
             switch value {
-            case let items as [String] where name == keptKey:
-                for item in items where plain(item) { all += "k\t\(item)\n" }
             case let items as [String]:
                 for item in items where !item.contains("\n") { all += "l\t\(name)\t\(item)\n" }
             case let text as String where plain(text):
@@ -185,15 +198,16 @@ enum Stored {
             default: break
             }
         }
+        for key in kept().split(separator: "\n") { all += "k\t\(key)\n" }
         return all
     }
 
     /// Stores `state` in place of what is stored now.
     static func write(state: String) {
-        var values: [String: Any] = [:], lists: [String: [String]] = [:]
+        var values: [String: Any] = [:], lists: [String: [String]] = [:], kept = ""
         for line in state.split(separator: "\n") {
             let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            if parts.count == 2, parts[0] == "k" { lists[keptKey, default: []].append(parts[1]) }
+            if parts.count == 2, parts[0] == "k" { kept += parts[1] + "\n" }
             guard parts.count == 3 else { continue }
             if parts[0] == "l" { lists[parts[1], default: []].append(parts[2]) }
             let value = parts[2].split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
@@ -203,6 +217,7 @@ enum Stored {
         values.merge(lists) { _, list in list }
         for name in domain.keys where values[name] == nil { defaults.removeObject(forKey: name) }
         for (name, value) in values where !own.contains(name) { defaults.set(value, forKey: name) }
+        _ = mnf_chat_set_kept(chatFile, kept)
     }
 
     /// The rules of single apps, a line each, as Ngó Sen on Windows keeps them.
@@ -258,7 +273,7 @@ enum Stored {
     }
 }
 
-/// Hands the table of abbreviations to the engine when it or its switches changed. The table can
+/// Hands the table of abbreviations and the switch of the chat ones to the engine when they changed. The table can
 /// hold two thousand lines, so it is read when told of a change and not at every key.
 final class MacroWatch: NSObject {
     static let shared = MacroWatch()
@@ -283,5 +298,6 @@ final class MacroWatch: NSObject {
         if !stale, given == lines, Date().timeIntervalSince(read) < 3 { return }
         (stale, given, read) = (false, lines, Date())
         mnf_macros(lines, Stored.macros())
+        mnf_chat(lines, Stored.chatFile)
     }
 }

@@ -176,6 +176,34 @@ final class SettingsStore: NSObject, ObservableObject {
         say(parts[1], stays: nil) { Stored.write(macros: before) }
     }
 
+    /// A chat abbreviation of the core's list.
+    struct ChatRow: Decodable, Identifiable {
+        let key: String
+        let text: String
+        let kept: Bool
+        var id: String { key }
+    }
+
+    /// Counts the changes to the kept ones: they live in a file, which nothing reports.
+    @Published private(set) var chatStamp = 0
+
+    func chatRows() -> [ChatRow] {
+        guard let raw = mnf_chat_list(Stored.chatFile) else { return [] }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode([ChatRow].self, from: Data(String(cString: raw).utf8))) ?? []
+    }
+
+    func keepChat(_ key: String, _ keep: Bool) {
+        guard mnf_chat_keep(Stored.chatFile, key, keep ? 1 : 0) == 1 else {
+            return say("Không ghi được danh sách chữ viết tắt. Thử lại sau.")
+        }
+        chatStamp += 1
+        say(keep ? "“\(key)” sẽ để nguyên như gõ." : "“\(key)” sẽ bung lại.", stays: 5) {
+            _ = mnf_chat_keep(Stored.chatFile, key, keep ? 0 : 1)
+            self.chatStamp += 1
+        }
+    }
+
     func exportMacros(to file: URL, unikey: Bool) {
         guard let raw = mnf_macro_file(Stored.macros(), unikey ? 1 : 0) else { return }
         defer { mnf_string_free(raw) }

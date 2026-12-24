@@ -103,7 +103,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         guard ready else { throw Failure("the document did not open in front, or a dialog is in the way") }
         usleep(1_500_000)
         let vniCases = vniLines.map { line in DocumentCase(name: "vni \(line.0)", steps: { try $0.line(line.1) }, marks: line.2, abc: line.1) }
-        let optionCases = optionLines?.map { line in DocumentCase(name: line.0, steps: { try $0.line(line.1) }, marks: line.2, abc: line.1) }
+        let optionCases = optionLines()?.map { line in DocumentCase(name: line.0, steps: { try $0.option(line.1) }, marks: line.2, abc: line.1) }
         for test in Plain.mode == "switched" ? [switchedCase(bundle)] : optionCases ?? (Method.vni ? vniCases : documentCases) {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             // Empty the document: select all, erase. Both go only to the

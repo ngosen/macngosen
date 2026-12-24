@@ -303,11 +303,32 @@ impl Field {
     /// abbreviation back. None when there is nothing to bring back or the text is not what that
     /// word end left; the Backspace then erases as usual ([`Field::erased`]).
     pub fn take_back(&mut self, reading: &Reading) -> Option<Edit> {
-        if !self.word.can_take_back() || reading.lagging || reading.terminal {
+        if !self.word.can_take_back() || reading.terminal {
             return None;
         }
         let (text, caret) = self.may_edit(reading).ok()?;
-        let (del_chars, insert) = self.word.take_back(text)?;
+        // Where the answer is still the one from before the word end, that edit's own result
+        // stands in for it. Any other text that does not end as the word end left it brings
+        // nothing back.
+        let stood_in = self.pending.as_ref().filter(|p| {
+            reading.lagging && p.late && caret == p.was_caret && (p.was.ends_with(text) || text.ends_with(p.was.as_str()))
+        });
+        let (owned, caret) = stood_in.map_or((None, caret), |p| (Some(p.expect.clone()), p.caret));
+        let text = owned.as_deref().unwrap_or(text);
+        let (del_chars, mut insert) = self.word.take_back(text)?;
+        // Measured in Chrome: the Backspace erases a character there even when the edit took
+        // the key. So the key goes through after the edit, and erases the space written back
+        // for it.
+        let through = reading.lagging;
+        if through {
+            insert.push(' ');
+        }
+        if reading.lagging {
+            // The letters after an abbreviation brought back are not followed as a word.
+            self.drop_keys();
+            self.typed.clear();
+            self.unknown_word = true;
+        }
         let delete_utf16: usize = text.chars().rev().take(del_chars).map(char::len_utf16).sum();
         let kept = &text[..text.len() - text.chars().rev().take(del_chars).map(char::len_utf8).sum::<usize>()];
         let expect = format!("{kept}{insert}");
@@ -315,7 +336,7 @@ impl Field {
         self.edits += 1;
         self.pending = Some(Pending {
             serial: self.edits,
-            lagging: false,
+            lagging: reading.lagging,
             expect: expect.clone(),
             caret: caret - delete_utf16 as u64 + grown,
             was: text.to_owned(),
@@ -323,7 +344,7 @@ impl Field {
             late: false,
             line_end: None,
         });
-        Some(Edit { delete_utf16, insert, read_back_utf16: expect.encode_utf16().count(), pass_key: false })
+        Some(Edit { delete_utf16, insert, read_back_utf16: expect.encode_utf16().count(), pass_key: through })
     }
 
     /// The application erased a character (Backspace). The next read shows
@@ -883,7 +904,7 @@ impl Field {
                 }
                 // A chat abbreviation is written out only where Backspace can bring it back
                 // (`take_back`): the text must be read as it is.
-                self.word.set_gives_back(!reading.lagging && !reading.terminal);
+                self.word.set_gives_back(!reading.terminal && !reading.address_bar);
                 self.word.sync_text(text);
                 if !self.word.end_changes(ch) {
                     return Outcome::Pass;

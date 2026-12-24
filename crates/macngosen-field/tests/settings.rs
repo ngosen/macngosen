@@ -94,6 +94,11 @@ impl Box {
                 self.text.push_str(&edit.insert);
                 let back = self.text.clone();
                 self.field.written(Some(&back), Some(back.encode_utf16().count() as u64));
+                if edit.pass_key {
+                    // The key goes through after the edit.
+                    self.text.pop();
+                    self.field.erased();
+                }
             }
             None => {
                 self.text.pop();
@@ -502,11 +507,29 @@ fn backspace_right_after_brings_the_abbreviation_back() {
 fn chat_abbreviations_stay_where_backspace_cannot_bring_them_back() {
     let _chat = with_chat(true);
     let mut field = Box::new();
-    field.lagging = true;
-    assert_eq!(field.keys("ko "), "ko ");
-    let mut field = Box::new();
     field.password = true;
     assert_eq!(field.keys("ko "), "ko ");
+    let mut field = Box::new();
+    field.lagging = true;
+    field.address_bar = true;
+    assert_eq!(field.keys("ko "), "ko ");
+    let mut field = Box::new();
+    field.terminal = true;
+    assert_eq!(field.keys("ko "), "ko ");
+}
+
+#[test]
+fn where_answers_lag_a_chat_abbreviation_typed_here_is_written_out_and_taken_back() {
+    let _chat = with_chat(true);
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("a ko dc vieejt "), "a không được việt ");
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("a ko "), "a không ");
+    assert_eq!(field.backspace(), "a ko");
+    // The next word is typed as usual.
+    assert_eq!(field.keys(" vieejt "), "a ko việt ");
 }
 
 #[test]

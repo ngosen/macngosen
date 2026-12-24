@@ -336,10 +336,10 @@ func runWeb(bundle: String, mode: String) -> Int32 {
                 }
             }
         }
-        if let lines = optionLines, mode == "marks" {
-            cases = ["plain", "area", "rich"].flatMap { field in
-                lines.map { line in
-                    WebCase(name: "\(field) \(line.0)", field: field, before: [], steps: { target, _ in try target.line(line.1) }, marks: line.2, abc: line.1)
+        if optionLines() != nil, mode == "marks" {
+            cases = ["plain", "area", "rich"].enumerated().flatMap { at, field in
+                (optionLines(at) ?? []).map { line in
+                    WebCase(name: "\(field) \(line.0)", field: field, before: [], steps: { target, _ in try target.option(line.1) }, marks: line.2, abc: line.1)
                 }
             }
         }

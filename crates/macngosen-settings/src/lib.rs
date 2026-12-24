@@ -670,7 +670,7 @@ fn help_here(name: &str, help: &str) -> String {
         "DoubleSpaceToPeriod" => format!("{help} Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh."),
         "DoubleHyphenToEmDash" => "Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
         // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
-        "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Chưa bung trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.".into(),
+        "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Không bung trong thanh địa chỉ và cửa sổ dòng lệnh.".into(),
         // The Windows text names the Windows programs it does not run in.
         "FixTypos" | "GuessDiacritics" => {
             let own = help.split(" Chưa chạy trong ").next().unwrap_or(help);
@@ -1046,7 +1046,7 @@ mod tests {
     #[test]
     fn the_quick_page_has_the_chat_abbreviations_with_their_list() {
         assert_eq!(row("", 1, "ChatShorthand").value, "0");
-        assert!(row("", 1, "ChatShorthand").help.contains("Chưa bung trong"), "{}", row("", 1, "ChatShorthand").help);
+        assert!(row("", 1, "ChatShorthand").help.contains("Không bung trong thanh địa chỉ"), "{}", row("", 1, "ChatShorthand").help);
         let json = pages_json("");
         let (switch, list) = (json.find("\"ChatShorthand\"").unwrap(), json.find("{\"kind\":\"chat\"}").unwrap());
         assert!(switch < list, "{json}");

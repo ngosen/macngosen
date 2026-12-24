@@ -34,7 +34,10 @@ not use yet (macros, own words, kept abbreviations) are carried along. Abbreviat
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
 handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
-is kept but not expanded yet: Windows does that in its shell. The chat
+(`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
+the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
+over the keys when they are right before the caret at a word start. Only where the text is read
+as it is; punctuation does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
 at a word end only where the text is read as it is, because Backspace right after must bring the
 abbreviation back: the shell asks the field before a plain Backspace erases. Those kept as typed

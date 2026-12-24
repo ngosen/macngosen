@@ -388,6 +388,29 @@ fn an_abbreviation_takes_the_case_it_was_typed_in() {
 }
 
 #[test]
+fn an_abbreviation_with_a_digit_or_a_symbol_is_replaced_at_the_space() {
+    let _table = with_macros(true, true, "a1\tmột\n>=\t≥\nh2o\tnước\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys("a1 "), "một ");
+    assert_eq!(field.keys("x >= y "), "một x ≥ y ");
+    let mut field = Box::new();
+    assert_eq!(field.keys("h2o "), "nước ");
+    // Symbols before the abbreviation stay as typed.
+    let mut field = Box::new();
+    assert_eq!(field.keys("(>= "), "(≥ ");
+    // Inside a longer run it is not the abbreviation.
+    let mut field = Box::new();
+    assert_eq!(field.keys("ba1 xh2o "), "ba1 xh2o ");
+}
+
+#[test]
+fn an_abbreviation_with_a_symbol_stays_when_abbreviations_are_off() {
+    let _table = with_macros(false, true, ">=\t≥\n");
+    let mut field = Box::new();
+    assert_eq!(field.keys(">= "), ">= ");
+}
+
+#[test]
 fn abbreviations_switched_off_or_removed_stay_as_typed() {
     let table = with_macros(false, true, "vn\tViệt Nam\n");
     let mut field = Box::new();

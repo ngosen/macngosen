@@ -375,12 +375,12 @@ pub fn macros_on(stored: &str) -> (bool, bool) {
 pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wanted: &str) -> String {
     let table = macro_table(table);
     let edit = macros::edit(&table, editing, key, text);
-    // Keys with digits or symbols are replaced by the shell on Windows; the shell here has no such step yet.
-    let symbol = edit.usable && wingosen_typing::symbol_key(key);
-    let hint = if symbol {
-        "Chữ tắt có số hoặc ký hiệu lưu được nhưng chưa đổi trên Mac.".to_string()
+    // Keys with digits or symbols are written over the text typed, so only where it is read as it is.
+    const WHERE: &str = "chưa đổi trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh";
+    let hint = if edit.usable && wingosen_typing::symbol_key(key) {
+        format!("Chữ tắt có số hoặc ký hiệu đổi khi gõ dấu cách hoặc Enter; {WHERE}.")
     } else {
-        edit.hint.replace("Chữ tắt gồm chữ cái, số hoặc ký hiệu như >= hay g.h, tối đa 32.", "Chữ tắt gồm chữ cái, tối đa 32.")
+        edit.hint
     };
     let rows: Vec<String> = macros::search(&table, wanted)
         .into_iter()
@@ -426,7 +426,7 @@ pub fn macro_import(table: &str, bytes: &[u8], name: &str) -> Result<(String, St
     };
     let (found, skipped) = macros::parse_file(&text);
     let merged = macros::merge(&macro_table(table), &found);
-    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " chưa đổi trên Mac.");
+    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " chưa đổi trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.");
     Ok((macro_lines(&merged.table), said))
 }
 
@@ -1016,9 +1016,9 @@ mod tests {
     }
 
     #[test]
-    fn a_key_with_a_digit_or_a_symbol_says_it_does_not_work_here_yet() {
+    fn a_key_with_a_digit_or_a_symbol_says_where_it_is_not_replaced() {
         let view = macro_view(TABLE, None, "h2o", "nước", "");
-        assert!(view.contains("chưa đổi trên Mac"), "{view}");
+        assert!(view.contains("đổi khi gõ dấu cách hoặc Enter; chưa đổi trong trình duyệt họ Chrome"), "{view}");
         assert!(!view.contains("Excel"), "{view}");
     }
 

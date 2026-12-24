@@ -674,7 +674,7 @@ fn help_here(name: &str, help: &str) -> String {
         // The Windows text names the Windows programs it does not run in.
         "FixTypos" | "GuessDiacritics" => {
             let own = help.split(" Chưa chạy trong ").next().unwrap_or(help);
-            format!("{own} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.")
+            format!("{own} Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
         }
         // The key reads and replaces the selection itself, with no clipboard: only where the
         // application lets an input method do that.
@@ -1117,7 +1117,7 @@ mod tests {
     #[test]
     fn the_word_store_has_its_rows_and_values() {
         assert_eq!(row("", 0, "FixTypos").value, "0");
-        assert!(row("", 0, "FixTypos").help.contains("Chưa chạy trong"));
+        assert!(row("", 0, "FixTypos").help.contains("Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh"));
         // Learning has nothing to learn from until one of the two is on.
         assert!(!row("", 0, "LearnDiacritics").enabled);
         assert!(row("FixTypos\t1\n", 0, "LearnDiacritics").enabled);

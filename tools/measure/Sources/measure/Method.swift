@@ -70,7 +70,11 @@ let Macros = Switched(
     "--macros", ["Macros", "MacroTable"],
     values: [1 as CFNumber, ["a1\tmột", ">=\t≥", "vn\tViệt Nam"] as CFArray])
 let Chat = Switched("--chat", ["ChatShorthand"])
-let allSwitched = [Capitals, Pairs, Macros, Chat]
+// Learning is off for the run: its words are not the user's.
+let Guess = Switched(
+    "--guess", ["FixTypos", "GuessDiacritics", "LearnDiacritics"],
+    values: [1 as CFNumber, 1 as CFNumber, 0 as CFNumber])
+let allSwitched = [Capitals, Pairs, Macros, Chat, Guess]
 
 extension Target {
     /// Types `keys`; a `<` in them is Backspace.
@@ -93,6 +97,7 @@ func optionLines(_ field: Int = 0) -> [(String, String, String)]? {
     if Pairs.on { return pairLines.map { ("pair \($0.0)", $0.1, $0.2) } }
     if Macros.on { return macroLines.map { ("abbreviation \($0.0)", $0.1, $0.2) } }
     if Chat.on { return chatLines(field).map { ("chat \($0.0)", $0.1, $0.2) } }
+    if Guess.on { return guessLines.map { ("guess \($0.0)", $0.1, $0.2) } }
     return nil
 }
 
@@ -108,6 +113,15 @@ func chatLines(_ field: Int) -> [(String, String, String)] {
         ("taken back, then typed on", "5 \(two) < vieejt", "5 \(two) việt"),
     ]
 }
+
+/// `<` is Backspace.
+let guessLines = [
+    ("typo fixed", "xem phmi ", "xem phim "),
+    ("marks guessed", "toi di hoc ", "toi đi học "),
+    ("fix taken back", "xem phmi <", "xem phmi"),
+    ("typed marks stay", "vieejt nam ", "việt nam "),
+    ("english stays", "issue ", "issue "),
+]
 
 let macroLines = [
     ("with a digit", "1 a1 x", "1 một x"),

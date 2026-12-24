@@ -1,5 +1,6 @@
 import CField
 import Foundation
+import Carbon
 import SwiftUI
 
 /// One thing on a page, as Rust describes it.
@@ -228,6 +229,84 @@ final class SettingsStore: NSObject, ObservableObject {
         guard let raw = mnf_learned_forget(table, names, Stored.learnedFile, word) else { return }
         defer { mnf_string_free(raw) }
         say(String(cString: raw), stays: 5)
+    }
+
+    /// The machine check, as Rust words it.
+    struct Checks: Decodable {
+        struct Row: Decodable, Identifiable {
+            let kind: String
+            let title: String
+            let detail: String
+            var id: String { title }
+        }
+        var title = ""
+        var help = ""
+        var checks: [Row] = []
+    }
+
+    /// What the check looks at, a line each: gathered here, judged in Rust.
+    private func facts() -> String {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        let own = id.hasSuffix(SettingsWindow.suffix) ? String(id.dropLast(SettingsWindow.suffix.count)) : id
+        let filter = [kTISPropertyBundleID as String: own] as CFDictionary
+        let listed = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.isEmpty == false
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let others = Set(Self.otherTools.filter { running.contains($0.key) }.values).sorted().joined(separator: ", ")
+        let granted = Stored.defaults.object(forKey: Stored.accessibilityKey) as? Bool
+        let count = { (text: String) in text.split(separator: "\n").count }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        return [
+            "listed\t\(listed ? 1 : 0)", "others\t\(others)",
+            "table\t\(Stored.shipped("diacritics.timsen") == nil ? 0 : 1)",
+            "accessibility\t\(granted.map { $0 ? "1" : "0" } ?? "")",
+            "secure\t\(IsSecureEventInputEnabled() ? 1 : 0)",
+            "version\t\(version)", "macos\t\(ProcessInfo.processInfo.operatingSystemVersionString)",
+            "macros\t\(count(Stored.macros()))", "words\t\(count(Stored.words()))", "rules\t\(count(Stored.rules()))",
+        ].joined(separator: "\n") + "\n"
+    }
+
+    /// Other programs that add Vietnamese marks: two at once spoil each other's words.
+    private static let otherTools = [
+        "com.tuyenmai.openkey": "OpenKey", "com.tuyenmai.evkey": "EVKey", "org.tuyenmai.evkey": "EVKey",
+        "com.trankynam.GoTiengViet": "GoTiengViet", "com.khaphan.gonhanh": "GoNhanh", "org.gonhanh.GoNhanh": "GoNhanh",
+        "com.xkey.XKey": "XKey", "com.viettelex.VietTelex": "VietTelex", "com.vielotus.inputmethod.VieLotus": "VieLotus",
+    ]
+
+    func checks() -> Checks {
+        guard let raw = mnf_checks(facts()) else { return Checks() }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode(Checks.self, from: Data(String(cString: raw).utf8))) ?? Checks()
+    }
+
+    func copyMachineInfo() {
+        guard let raw = mnf_machine_info(facts(), Stored.lines()) else { return }
+        defer { mnf_string_free(raw) }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(String(cString: raw), forType: .string)
+        say("Đã chép thông tin máy. Dán vào thư hoặc báo lỗi gửi Ngó Sen.", stays: 5)
+    }
+
+    /// Saves what the input method logged in the last minutes: events, never text typed.
+    func saveLog(to file: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let show = Process()
+            show.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+            // Only what the input method logs itself: lines of macOS about it are not ours to vouch for.
+            let ours = "process == \"NgoSen\" AND subsystem == \"io.github.ngosen.inputmethod\""
+            show.arguments = ["show", "--last", "5m", "--style", "compact", "--predicate", ours]
+            let pipe = Pipe()
+            show.standardOutput = pipe
+            show.standardError = FileHandle.nullDevice
+            var wrote = false
+            if (try? show.run()) != nil {
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                show.waitUntilExit()
+                wrote = show.terminationStatus == 0 && (try? data.write(to: file)) != nil
+            }
+            DispatchQueue.main.async {
+                self.say(wrote ? "Đã lưu nhật ký gõ vào “\(file.lastPathComponent)”." : "Không lưu được nhật ký gõ.", stays: 5)
+            }
+        }
     }
 
     func importMacros(from file: URL) {

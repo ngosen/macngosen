@@ -38,6 +38,7 @@ pub fn apply_stored(stored: &str) -> usize {
         double_space: value("DoubleSpaceToPeriod") == "1",
         double_hyphen: value("DoubleHyphenToEmDash") == "1",
     };
+    *LOCK_KEY.lock().unwrap_or_else(PoisonError::into_inner) = wingosen_typing::lock_word_key(Some(value("LockWordKey"))).flatten();
     let capitals = capital_options((value("AutoCapitalizeAfterPunctuation") == "1").then_some(1), None);
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     if applied.as_ref() != Some(&(settings.clone(), quick, capitals)) {
@@ -137,4 +138,11 @@ pub fn open_store(table: std::path::PathBuf, names: std::path::PathBuf, learned:
 pub(crate) fn guess() -> (wingosen_typing::GuessOptions, Option<&'static wingosen_typing::Store>) {
     let options = *GUESS.lock().unwrap_or_else(PoisonError::into_inner);
     (options, if options.any() { wingosen_typing::store() } else { None })
+}
+
+/// The key a tap of which keeps the word as shown; Ctrl until settings say otherwise.
+static LOCK_KEY: Mutex<Option<wingosen_typing::TapKey>> = Mutex::new(Some(wingosen_typing::TapKey::Ctrl));
+
+pub(crate) fn lock_key() -> Option<wingosen_typing::TapKey> {
+    *LOCK_KEY.lock().unwrap_or_else(PoisonError::into_inner)
 }

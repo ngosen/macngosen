@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 26
+#define MNF_ABI_VERSION 27
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -71,6 +71,9 @@ MnfField *mnf_new(void);
 void mnf_free(MnfField *field);
 void mnf_activated(MnfField *field);
 void mnf_moved(MnfField *field);
+/* A modifier went down (1) or up (0): key 1 Control, 2 Shift, else another modifier. A tap of
+   the lock key alone keeps the word as it is shown. */
+void mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
 void mnf_erased(MnfField *field);
 void mnf_password_seen(MnfField *field);
 // The row of the decision table that refused the last key, 0 for none.

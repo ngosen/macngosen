@@ -174,6 +174,8 @@ pub struct Field {
     quick: QuickPunct,
     /// Follows the keys for the capital that starts a sentence or a line.
     capital: Capitalizer,
+    /// Follows Ctrl and Shift for the tap that keeps a word as shown.
+    tap: wingosen_typing::ModifierTap,
     /// Where the caret is after that key: a second one anywhere else is no pair.
     quick_caret: Option<u64>,
     /// The engine after the keys of an owed word, and the word they make,
@@ -211,6 +213,7 @@ impl Field {
             in_bar: false,
             quick: QuickPunct::default(),
             capital: Capitalizer::default(),
+            tap: wingosen_typing::ModifierTap::new(),
             quick_caret: None,
             catching: None,
         }
@@ -353,6 +356,8 @@ impl Field {
             self.word.reload();
             self.moved();
         }
+        // A key typed while a modifier is held makes its release no tap.
+        self.tap.down(wingosen_typing::TapKey::Other, 0);
         let capital = self.capital_key(key, reading);
         let pair = self.quick_pair(key, reading);
         if let Some(outcome) = pair.and_then(|edit| self.quick_edit(edit, reading)) {
@@ -374,6 +379,20 @@ impl Field {
             Outcome::Replace(_) => self.pending.as_ref().map(|p| p.caret),
         };
         outcome
+    }
+
+    /// A modifier went down or up, or (`Other`, down) a key or click came that this crate does
+    /// not otherwise see. A tap of the lock key alone keeps the word as it is shown: ending it
+    /// changes nothing, and the next key starts a new word after it.
+    pub fn modifier(&mut self, key: wingosen_typing::TapKey, down: bool, now_ms: u64) {
+        if down {
+            return self.tap.down(key, now_ms);
+        }
+        if let wingosen_typing::Tap::Single(tapped) = self.tap.up(key, now_ms)
+            && settings::lock_key() == Some(tapped)
+        {
+            self.word.lock();
+        }
     }
 
     /// Follows the key for the capital that starts a sentence or a line: Some with the capital

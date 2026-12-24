@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 29
+#define MNF_ABI_VERSION 30
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -140,6 +140,11 @@ char *mnf_rules_json(const char *rules);
 // `text` converted by the Convert settings among `stored`: the line to show
 // under the result, a line break, then the result. Give it to mnf_string_free.
 char *mnf_convert(const char *stored, const char *text);
+
+// Whether Control+F9 with these modifiers converts the selection, and the
+// selection converted: null when it stays. Give it to mnf_string_free.
+unsigned char mnf_convert_key(const char *stored, unsigned char shift, unsigned char option, unsigned char command);
+char *mnf_convert_selection(const char *stored, const char *text);
 
 // The backup file of everything in `state`, or null. Give it to mnf_string_free.
 char *mnf_backup(const char *state, const char *made);

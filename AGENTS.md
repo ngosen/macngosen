@@ -23,7 +23,11 @@ where the text is read as it is: not in a terminal, not where answers lag; the f
 must be right before the caret), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
 The page "Chuyển mã" converts text between the old charsets and Unicode in the window, with the
 shared conversion code; text that is not in the source charset is left as it is. The key that
-converts a selection in an application is not there yet. The page "Sao lưu" writes everything
+converts a selection in an application (`ConvertHotkey`, Control+Shift+F9 or Control+Option+F9,
+off until chosen) reads and replaces the selection through the client, not the clipboard: where
+an application gives no selection to an input method the key does nothing and the log says which
+step failed, never the text. The settings window has a main menu so that Command+A, C, V, X and Z
+work in its fields. The page "Sao lưu" writes everything
 stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
 Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line

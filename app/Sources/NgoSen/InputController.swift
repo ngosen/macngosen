@@ -152,6 +152,31 @@ final class InputController: IMKInputController {
         heldModifiers = now
     }
 
+    /// Control+F9 as chosen: the selection converted in place. Read and written through the
+    /// client, so nothing passes through the clipboard. True when the key is the chosen one,
+    /// also when nothing was replaced: it is then not the application's.
+    private func convertSelection(_ event: NSEvent, in client: IMKTextInput) -> Bool {
+        let flags = event.modifierFlags
+        let stored = Stored.lines()
+        guard mnf_convert_key(stored, flags.contains(.shift) ? 1 : 0, flags.contains(.option) ? 1 : 0, flags.contains(.command) ? 1 : 0) != 0
+        else { return false }
+        // Why nothing was replaced is logged as a step, never as text.
+        func stay(_ why: StaticString) -> Bool {
+            log.notice("convert key: nothing replaced, \(String(describing: why), privacy: .public)")
+            NSSound.beep()
+            return true
+        }
+        let range = client.selectedRange()
+        guard range.location != NSNotFound, range.length > 0, range.length <= 100_000 else { return stay("no selection") }
+        guard let chosen = client.attributedSubstring(from: range)?.string, !chosen.isEmpty else { return stay("selection not readable") }
+        guard let raw = mnf_convert_selection(stored, chosen) else { return stay("unchanged") }
+        defer { mnf_string_free(raw) }
+        forget(in: client)
+        client.insertText(String(cString: raw), replacementRange: range)
+        log.notice("convert key: selection replaced")
+        return true
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
             modifiersChanged(event)
@@ -172,6 +197,9 @@ final class InputController: IMKInputController {
             // neither the end nor the start of a session.
             switches = KeyboardSwitches.count
             forget(in: client)
+        }
+        if event.keyCode == 101, event.modifierFlags.contains(.control), convertSelection(event, in: client) {
+            return true
         }
         if isOwn(event) {
             if shapes { log.notice("own key") }

@@ -38,7 +38,10 @@ are counted in `chat-shorthand.tsv` in the input method's Application Support fo
 with the settings window, which lists them in a sheet (fifty rows put into the page's form leave
 its rows drawn over each other). The capital that starts a
 sentence or a line (`AutoCapitalizeAfterPunctuation`, off by default) is an edit that types the
-letter as a capital, by the shared rules, where the text is read as it is. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+letter as a capital, by the shared rules, where the text is read as it is. The user's own words
+(`DictionaryWords`, used while `EnableDictionary` is on) count as Vietnamese for the engine: never
+given back as the keys typed. They are added and removed in a sheet on the page "Nâng cao", checked
+by the shared code, and handed to the engine when they change. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;

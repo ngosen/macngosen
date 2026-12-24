@@ -155,6 +155,18 @@ enum Stored {
         if lines.isEmpty { defaults.removeObject(forKey: macrosKey) } else { defaults.set(lines, forKey: macrosKey) }
     }
 
+    /// The user's own words, in the name Ngó Sen on Windows stores them under.
+    static let wordsKey = "DictionaryWords"
+
+    static func words() -> String {
+        (defaults.stringArray(forKey: wordsKey) ?? []).filter { !$0.contains("\n") }.map { $0 + "\n" }.joined()
+    }
+
+    static func write(words: String) {
+        let lines = words.split(separator: "\n").map(String.init)
+        if lines.isEmpty { defaults.removeObject(forKey: wordsKey) } else { defaults.set(lines, forKey: wordsKey) }
+    }
+
     /// Where the chat abbreviations kept as typed are counted: a file the input method and the
     /// settings window share, in the format of Ngó Sen on Windows.
     static let chatFile: String = {
@@ -284,6 +296,7 @@ final class MacroWatch: NSObject {
     override private init() {
         super.init()
         Stored.defaults.addObserver(self, forKeyPath: Stored.macrosKey, options: [], context: nil)
+        Stored.defaults.addObserver(self, forKeyPath: Stored.wordsKey, options: [], context: nil)
     }
 
     override func observeValue(
@@ -299,5 +312,6 @@ final class MacroWatch: NSObject {
         (stale, given, read) = (false, lines, Date())
         mnf_macros(lines, Stored.macros())
         mnf_chat(lines, Stored.chatFile)
+        mnf_words(lines, Stored.words())
     }
 }

@@ -95,6 +95,8 @@ struct RowsPage: View {
             MacrosSection()
         case "chat":
             ChatList()
+        case "mine":
+            MineList()
         case "convert":
             ConvertFields()
         case "try":

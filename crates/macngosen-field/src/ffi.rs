@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 23;
+pub const ABI_VERSION: u32 = 24;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -713,6 +713,60 @@ pub unsafe extern "C" fn mnf_chat(stored: *const std::ffi::c_char, file: *const 
     let _ = catch_unwind(|| {
         crate::settings::apply_chat(macngosen_settings::chat_on(stored.unwrap_or("")), file.map(std::path::Path::new));
     });
+}
+
+/// Takes up the user's own words (`words`: a line each) when the stored settings switch them on.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_words(stored: *const std::ffi::c_char, words: *const std::ffi::c_char) {
+    let (stored, words) = unsafe { (c_text(stored), c_text(words)) };
+    let _ = catch_unwind(|| {
+        crate::settings::apply_words(macngosen_settings::words_on(stored.unwrap_or("")), words.unwrap_or(""));
+    });
+}
+
+/// What the box over the user's words shows, as JSON (`macngosen_settings::mine_view`). Give the
+/// string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_mine_view(
+    stored: *const std::ffi::c_char,
+    words: *const std::ffi::c_char,
+    typed: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (stored, words, typed) = unsafe { (c_text(stored), c_text(words), c_text(typed)) };
+    let view = catch_unwind(|| {
+        macngosen_settings::mine_view(words.unwrap_or(""), typed.unwrap_or(""), macngosen_settings::words_on(stored.unwrap_or("")))
+    });
+    owned(view.unwrap_or_default())
+}
+
+/// The words with `typed` added: what to say, a line break, the words. Null when it cannot be
+/// added. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_mine_put(words: *const std::ffi::c_char, typed: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (words, typed) = unsafe { (c_text(words), c_text(typed)) };
+    let done = catch_unwind(|| macngosen_settings::mine_put(words.unwrap_or(""), typed.unwrap_or("")));
+    done.ok().flatten().map_or(std::ptr::null_mut(), |(words, said)| owned(format!("{said}\n{words}")))
+}
+
+/// The words without `word`: what to say, a line break, the words. Give the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_mine_without(words: *const std::ffi::c_char, word: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (words, word) = unsafe { (c_text(words), c_text(word)) };
+    let done = catch_unwind(|| macngosen_settings::mine_without(words.unwrap_or(""), word.unwrap_or("")));
+    done.map_or(std::ptr::null_mut(), |(words, said)| owned(format!("{said}\n{words}")))
 }
 
 /// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to

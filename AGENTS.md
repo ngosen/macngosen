@@ -18,7 +18,9 @@ Windows window: `crates/macngosen-settings` builds them from the `ngosen-setting
 ngosen/wingosen (pinned by commit) and keeps the rows of settings macOS acts on, named in
 `OFFERED`. A setting goes on that list only when the input method follows it. So far: the input
 method, w and brackets for ư ơ, one-key finals and onsets, restoring a word that is not Vietnamese,
-and where the tone mark goes, on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
+where the tone mark goes, and two spaces for a period and two hyphens for a long dash (only
+where the text is read as it is: not in a terminal, not where answers lag; the first of the pair
+must be right before the caret), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
 The stored settings go to Rust as lines of name and value at every key. The engine keeps one set of settings for the
 process; which names are valid is decided in Rust, the stored choice is compared at every key (so
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,

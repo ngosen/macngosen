@@ -21,11 +21,12 @@ struct Box {
     /// Answers as Chrome does: a browser whose text is a step behind.
     lagging: bool,
     address_bar: bool,
+    password: bool,
 }
 
 impl Box {
     fn new() -> Self {
-        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false }
+        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false }
     }
 
     fn keys(&mut self, keys: &str) -> &str {
@@ -34,7 +35,7 @@ impl Box {
             let before = self.text.clone();
             let reading = Reading {
                 secure_input: Answer::No,
-                password: Answer::No,
+                password: if self.password { Answer::Yes } else { Answer::No },
                 document_access: Answer::Yes,
                 selection: Some((units.len() as u64, 0)),
                 before: Some(&before),
@@ -241,4 +242,58 @@ fn stored_values_count_as_a_change_only_when_they_differ() {
     // The same values again: the word being typed goes on.
     settings::apply_stored("W2U\teverywhere\n");
     assert_eq!(field.keys("ejt "), "việt ");
+}
+
+const QUICK: [(&str, &str); 2] = [("DoubleSpaceToPeriod", "1"), ("DoubleHyphenToEmDash", "1")];
+
+#[test]
+fn quick_two_spaces_end_a_sentence() {
+    let _one = stored(&QUICK);
+    assert_eq!(typed("xong  roi"), "xong. roi");
+    assert_eq!(typed("a    "), "a. . ");
+    assert_eq!(typed("vieejt  "), "việt. ");
+    assert_eq!(typed("windows  "), "windows. ");
+}
+
+#[test]
+fn quick_two_hyphens_make_a_long_dash() {
+    let _one = stored(&QUICK);
+    assert_eq!(typed("a--b"), "a\u{2014}b");
+    assert_eq!(typed("a - -"), "a - -");
+}
+
+#[test]
+fn quick_each_is_off_until_switched_on() {
+    {
+        let _one = stored(&[]);
+        assert_eq!(typed("a  b--c"), "a  b--c");
+    }
+    let _one = stored(&[("DoubleSpaceToPeriod", "1")]);
+    assert_eq!(typed("a  b--c"), "a. b--c");
+}
+
+#[test]
+fn quick_nothing_is_replaced_where_the_answers_lag() {
+    let _one = stored(&QUICK);
+    let mut browser = Box::new();
+    browser.lagging = true;
+    assert_eq!(browser.keys("a  b--c"), "a  b--c");
+}
+
+#[test]
+fn quick_a_space_typed_somewhere_else_is_no_pair() {
+    let _one = stored(&QUICK);
+    let mut field = Box::new();
+    assert_eq!(field.keys("a "), "a ");
+    // The caret was put after another space with the mouse.
+    field.text = "xyz ".into();
+    assert_eq!(field.keys(" "), "xyz  ");
+}
+
+#[test]
+fn quick_a_password_field_is_left_as_typed() {
+    let _one = stored(&QUICK);
+    let mut field = Box::new();
+    field.password = true;
+    assert_eq!(field.keys("a  b--c"), "a  b--c");
 }

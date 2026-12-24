@@ -14,7 +14,7 @@ pub mod plain;
 pub mod settings;
 pub mod tty;
 
-use wingosen_typing::{LEAD_CHARS, Word, is_word_char, joins_word, suffix_edit, trailing_word};
+use wingosen_typing::{LEAD_CHARS, QuickEdit, QuickPunct, Word, is_word_char, joins_word, suffix_edit, trailing_word};
 
 /// An answer the shell got from the system. `Unknown` covers a failed call,
 /// a missing permission and a value it does not understand.
@@ -170,6 +170,10 @@ pub struct Field {
     /// The word was worked out from its keys once, in an address bar: the
     /// keys go on deciding it to its end.
     in_bar: bool,
+    /// The last key, when it may be the first of two spaces or two hyphens.
+    quick: QuickPunct,
+    /// Where the caret is after that key: a second one anywhere else is no pair.
+    quick_caret: Option<u64>,
     /// The engine after the keys of an owed word, and the word they make,
     /// for the one decision that follows.
     catching: Option<(Word, String)>,
@@ -203,6 +207,8 @@ impl Field {
             owed: false,
             next_caret: None,
             in_bar: false,
+            quick: QuickPunct::default(),
+            quick_caret: None,
             catching: None,
         }
     }
@@ -253,6 +259,8 @@ impl Field {
 
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
+        self.quick.forget();
+        self.quick_caret = None;
         self.pending = None;
         self.word.moved();
         self.typed.clear();
@@ -301,6 +309,70 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        let pair = self.quick_pair(key, reading);
+        if let Some(outcome) = pair.and_then(|edit| self.quick_edit(edit, reading)) {
+            return outcome;
+        }
+        if pair.is_some() {
+            // Not the second of a pair after all: it may be the first of one.
+            self.quick_pair(key, reading);
+        }
+        let outcome = self.typed_key(key, reading);
+        let caret = reading.selection.filter(|s| s.1 == 0).map(|s| s.0);
+        self.quick_caret = match &outcome {
+            Outcome::Pass => caret.map(|at| at + 1),
+            Outcome::Replace(_) => self.pending.as_ref().map(|p| p.caret),
+        };
+        outcome
+    }
+
+    /// Follows the key for two spaces and two hyphens: Some when it is the second of a pair that
+    /// is switched on. Only where the text is read as it is: not in a terminal, and not where the
+    /// answers lag.
+    fn quick_pair(&mut self, key: Key, reading: &Reading) -> Option<QuickEdit> {
+        let options = settings::quick();
+        if !options.any() || reading.lagging || reading.terminal {
+            self.quick.forget();
+            return None;
+        }
+        let typed = if let Key::Char(ch) = key { Some(ch) } else { None };
+        self.quick.key(typed, options, false)
+    }
+
+    /// The edit for the second key of a pair, when the first one is right before the caret.
+    fn quick_edit(&mut self, quick: QuickEdit, reading: &Reading) -> Option<Outcome> {
+        if self.pending.is_some() || self.settings_seen != settings::changes() {
+            return None;
+        }
+        let (text, caret) = self.may_edit(reading).ok()?;
+        if Some(caret) != self.quick_caret || !text.ends_with(quick.from) {
+            return None;
+        }
+        let delete_utf16 = quick.from.encode_utf16().count();
+        let expect = format!("{}{}", &text[..text.len() - quick.from.len()], quick.to);
+        let edit = Edit {
+            delete_utf16,
+            insert: quick.to.to_owned(),
+            read_back_utf16: expect.encode_utf16().count(),
+            pass_key: false,
+        };
+        self.word.reset();
+        self.edits += 1;
+        self.pending = Some(Pending {
+            serial: self.edits,
+            lagging: false,
+            expect,
+            caret: caret - delete_utf16 as u64 + quick.to.encode_utf16().count() as u64,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end: None,
+        });
+        self.quick_caret = None;
+        Some(Outcome::Replace(edit))
+    }
+
+    fn typed_key(&mut self, key: Key, reading: &Reading) -> Outcome {
         if self.settings_seen != settings::changes() {
             // A word begun by the old rules is not followed any further.
             self.settings_seen = settings::changes();

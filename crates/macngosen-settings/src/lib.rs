@@ -9,8 +9,17 @@ use ngosen_settings::{keys, words};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 7] =
-    ["InputMethod", "ModernStyle", "AutoNonVnRestore", "W2U", "BracketTransform", "ShortFinals", "ShortOnsets"];
+pub const OFFERED: [&str; 9] = [
+    "InputMethod",
+    "ModernStyle",
+    "AutoNonVnRestore",
+    "W2U",
+    "BracketTransform",
+    "ShortFinals",
+    "ShortOnsets",
+    "DoubleSpaceToPeriod",
+    "DoubleHyphenToEmDash",
+];
 
 /// The input methods offered, as the Windows window offers them: the table still lists the ones
 /// it no longer does.
@@ -49,6 +58,9 @@ fn state(stored: &str) -> State {
 fn help_here(name: &str, help: &str) -> String {
     match name {
         "AutoNonVnRestore" => "Chữ không phải tiếng Việt trả về đúng các phím đã gõ.".into(),
+        // Where the text is read a step late or not at all, the pair stays as typed.
+        "DoubleSpaceToPeriod" => format!("{help} Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh."),
+        "DoubleHyphenToEmDash" => "Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
         _ => help.into(),
     }
 }
@@ -249,7 +261,7 @@ mod tests {
         let titles = |page| sections("", page).into_iter().map(|s| s.title).collect::<Vec<_>>();
         assert_eq!(titles(0), ["", "Gõ thử"]);
         assert_eq!(titles(1), ["Bớt phím"]);
-        assert_eq!(titles(2), ["Sửa chữ", "Bảng mã và cách bỏ dấu"]);
+        assert_eq!(titles(2), ["Sửa chữ", "Bảng mã và cách bỏ dấu", "Khác"]);
     }
 
     #[test]

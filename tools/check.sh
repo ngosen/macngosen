@@ -55,6 +55,8 @@ if [ "${RELEASE:-}" = 1 ]; then
     # A development certificate is named after an Apple ID, readable in every copy downloaded.
     no_personal_name() { ! codesign -dvv "$app" 2>&1 | grep -q '^Authority=Apple Development'; }
     check "release is not signed with a development certificate" no_personal_name
+    no_home() { ! strings -a "$app/Contents/MacOS/NgoSen" | grep -q "$HOME"; }
+    check "release does not name the builder's home folder" no_home
     check "release carries the version asked for" test "$(value CFBundleShortVersionString)" = "${VERSION:-}"
 fi
 check "signature verifies" codesign --verify --strict "$app"

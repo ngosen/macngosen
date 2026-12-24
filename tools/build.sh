@@ -19,6 +19,8 @@ if [ "${RELEASE:-}" = 1 ]; then
   [ "${FAULTS:-}" = 1 ] && { echo "a build with faults is never a release" >&2; exit 2; }
   name=NgoSen
   UNIVERSAL=1
+  # Panic messages of the libraries carry the paths they were built at: not the builder's home.
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=home"
 fi
 app=build/$name.app
 # UNIVERSAL=1 also builds for Intel and joins the two: what a release ships.

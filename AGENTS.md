@@ -176,7 +176,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   both architectures, the application icon made from `app/Resources/AppIcon-source.png`, signed ad
   hoc, or with the hardened runtime by the Developer ID `MACNGOSEN_RELEASE_IDENTITY` names. It
   never takes `MACNGOSEN_SIGN_IDENTITY`: a development certificate is named after an Apple ID,
-  which every downloaded copy would show; `tools/check.sh` refuses such a release. `RELEASE=1 VERSION=x.y.z
+  which every downloaded copy would show; `tools/check.sh` refuses such a release, and one whose
+  executable names the builder's home folder (the build remaps those paths). `RELEASE=1 VERSION=x.y.z
   tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
   `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`, and
   `build/NgoSen-x.y.z.dmg`, the download: that installer and `tools/release/DOC-TRUOC.txt`. The

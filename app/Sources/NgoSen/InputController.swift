@@ -131,7 +131,31 @@ final class InputController: IMKInputController {
         lastTyped = nil
     }
 
+    /// Modifiers are asked for too: a tap of Control alone keeps the word as it is shown.
+    override func recognizedEvents(_ sender: Any!) -> Int {
+        Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
+    }
+
+    private var heldModifiers: NSEvent.ModifierFlags = []
+
+    /// Tells the field which modifier went down or up; which key it was is never logged.
+    private func modifiersChanged(_ event: NSEvent) {
+        let now = event.modifierFlags.intersection([.control, .shift, .command, .option])
+        let ms = UInt64(max(0, event.timestamp) * 1000)
+        for (flag, key) in [(NSEvent.ModifierFlags.control, UInt8(1)), (.shift, 2), (.command, 0), (.option, 0)]
+        where now.contains(flag) != heldModifiers.contains(flag) {
+            // Another modifier going up says nothing about a tap.
+            if key == 0, !now.contains(flag) { continue }
+            mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms)
+        }
+        heldModifiers = now
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        if let event, event.type == .flagsChanged {
+            modifiersChanged(event)
+            return false
+        }
         guard let event, event.type == .keyDown, let client = sender as? IMKTextInput else { return false }
         // Keys this input method pressed itself: the application's, untouched.
         // Measured in Chrome: switching the keyboard ends no session, so a

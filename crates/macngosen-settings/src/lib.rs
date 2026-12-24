@@ -14,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 21] = [
+pub const OFFERED: [&str; 22] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -32,6 +32,7 @@ pub const OFFERED: [&str; 21] = [
     "GuessDiacritics",
     "LearnDiacritics",
     "KeepAfter",
+    "LockWordKey",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",

@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 26;
+pub const ABI_VERSION: u32 = 27;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -844,6 +844,22 @@ pub unsafe extern "C" fn mnf_learned_forget(
         }
     });
     owned(said.unwrap_or_default())
+}
+
+/// A modifier went down (`down` 1) or up: `key` 1 is Control, 2 Shift, anything else another
+/// modifier, which only spoils a tap. A tap of the lock key alone keeps the word as shown.
+///
+/// # Safety
+/// `field` is null or a pointer from `mnf_field_new` that was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_ms: u64) {
+    let Some(field) = (unsafe { field.as_mut() }) else { return };
+    let key = match key {
+        1 => wingosen_typing::TapKey::Ctrl,
+        2 => wingosen_typing::TapKey::Shift,
+        _ => wingosen_typing::TapKey::Other,
+    };
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
 }
 
 /// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to

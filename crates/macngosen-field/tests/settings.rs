@@ -679,3 +679,68 @@ fn what_was_typed_is_learned_listed_and_forgotten() {
     // A table that cannot be read is said, not shown as nothing learned.
     assert!(macngosen_settings::learned_view(&data.join("none"), &names, &learned, "").contains("Chưa đọc được"));
 }
+
+use wingosen_typing::TapKey;
+
+fn tap(field: &mut Box, key: TapKey) {
+    field.field.modifier(key, true, 1000);
+    field.field.modifier(key, false, 1050);
+}
+
+#[test]
+fn a_tap_of_ctrl_keeps_the_word_as_it_is_shown() {
+    let _one = with("Telex", false);
+    assert_eq!(typed("vieets "), "viết ");
+    let mut field = Box::new();
+    assert_eq!(field.keys("vieet"), "viêt");
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.keys("s "), "viêts ");
+    // The next word is typed as ever.
+    assert_eq!(field.keys("vieets "), "viêts viết ");
+}
+
+#[test]
+fn the_lock_key_is_the_one_the_setting_names() {
+    {
+        let _one = with_stored("InputMethod\tTelex\nLockWordKey\toff\n");
+        let mut field = Box::new();
+        field.keys("vieet");
+        tap(&mut field, TapKey::Ctrl);
+        assert_eq!(field.keys("s "), "viết ");
+    }
+    let _one = with_stored("InputMethod\tTelex\nLockWordKey\tshift\n");
+    let mut field = Box::new();
+    field.keys("vieet");
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.keys("s "), "viết ");
+    field.keys("vieet");
+    tap(&mut field, TapKey::Shift);
+    assert_eq!(field.keys("s "), "viết viêts ");
+}
+
+#[test]
+fn a_modifier_held_with_a_key_or_for_long_is_no_tap() {
+    let _one = with("Telex", false);
+    let mut field = Box::new();
+    field.keys("vieet");
+    // Held too long.
+    field.field.modifier(TapKey::Ctrl, true, 1000);
+    field.field.modifier(TapKey::Ctrl, false, 3000);
+    assert_eq!(field.keys("s "), "viết ");
+    // Shift held to type a capital.
+    field.keys("vieet");
+    field.field.modifier(TapKey::Shift, true, 5000);
+    field.field.modifier(TapKey::Other, true, 5010);
+    field.field.modifier(TapKey::Shift, false, 5020);
+    assert_eq!(field.keys("s "), "viết viết ");
+}
+
+#[test]
+fn the_lock_holds_where_answers_lag_too() {
+    let _one = with("Telex", false);
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("vieet"), "viêt");
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.keys("s "), "viêts ");
+}

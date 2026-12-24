@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo test -p macngosen-field
+cargo test -p macngosen-field -p macngosen-settings
 tools/build.sh
 app=build/NgoSenDev.app
 plist=$app/Contents/Info.plist

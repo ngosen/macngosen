@@ -679,7 +679,10 @@ fn help_here(name: &str, help: &str) -> String {
         // The key reads and replaces the selection itself, with no clipboard: only where the
         // application lets an input method do that.
         "ConvertHotkey" => "Chọn chữ trong app rồi bấm phím này: Ngó Sen đổi đoạn đó theo bảng mã ở trên. ⌘Z trả lại chữ cũ. Chạy ở những ô cho bộ gõ đọc đoạn đang chọn; ở nơi khác phím không làm gì. Hàng phím F đang chỉnh nhạc, độ sáng thì giữ thêm fn.".into(),
-        "AutoCapitalizeAfterPunctuation" => format!("{help} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh."),
+        // Where answers lag only the keys tell where a sentence starts: not the start of a line.
+        "AutoCapitalizeAfterPunctuation" => {
+            format!("{help} Trong trình duyệt họ Chrome và VS Code chỉ viết hoa sau dấu câu vừa gõ, chưa viết hoa đầu dòng. Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
+        }
         _ => help.into(),
     }
 }
@@ -1078,7 +1081,7 @@ mod tests {
     fn the_quick_page_has_the_capitals() {
         let capital = row("", 1, "AutoCapitalizeAfterPunctuation");
         assert_eq!(capital.value, "0");
-        assert!(capital.help.contains("Chưa chạy trong"), "{}", capital.help);
+        assert!(capital.help.contains("Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh"), "{}", capital.help);
     }
 
     #[test]

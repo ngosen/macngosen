@@ -548,11 +548,33 @@ fn no_capital_where_it_is_off_or_cannot_be_written() {
     }
     let _one = with_stored(CAPITALS);
     let mut field = Box::new();
-    field.lagging = true;
-    assert_eq!(field.keys("a. b"), "a. b");
-    let mut field = Box::new();
     field.password = true;
     assert_eq!(field.keys("a. b"), "a. b");
+    let mut field = Box::new();
+    field.lagging = true;
+    field.password = true;
+    assert_eq!(field.keys("a. b"), "a. b");
+    let mut field = Box::new();
+    field.terminal = true;
+    assert_eq!(field.keys("a. b"), "a. b");
+    // An address is searched for as typed.
+    let mut field = Box::new();
+    field.lagging = true;
+    field.address_bar = true;
+    assert_eq!(field.keys("a. b"), "a. b");
+}
+
+#[test]
+fn where_answers_lag_a_sentence_typed_here_starts_with_a_capital() {
+    let _one = with_stored(CAPITALS);
+    let mut field = Box::new();
+    field.lagging = true;
+    // Only what the keys tell: the start of the field is not known there.
+    assert_eq!(field.keys("a. b"), "a. B");
+    // The word the capital starts still gets its marks.
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("1 xin chaof. banj owi? ddi"), "1 xin chào. Bạn ơi? Đi");
 }
 
 #[test]

@@ -172,7 +172,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
 - Core tests on this Mac: `cargo test` in `ngosen/ngosen`'s `bamboo-rs/`, and
   `cargo test -p wingosen-typing` in `ngosen/wingosen`. Both pass on `aarch64-apple-darwin`.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
-- A universal build needs the `aarch64-apple-darwin` and `x86_64-apple-darwin` targets.
+- `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the
+  `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half has not been run:
+  this Mac has no Rosetta.
 
 ## Boundaries
 

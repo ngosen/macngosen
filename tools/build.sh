@@ -1,22 +1,34 @@
 #!/bin/bash
-# Builds build/NgoSenDev.app for Apple silicon and signs it ad hoc.
+# Builds build/NgoSenDev.app for Apple silicon, or for Intel too, and signs it ad hoc.
 #
 #   tools/build.sh
 #   FAULTS=1 tools/build.sh
+#   UNIVERSAL=1 tools/build.sh
 #
 # An ad-hoc signature is enough to run locally. Release signing is not done here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app=build/NgoSenDev.app
-cargo build --release -p macngosen-field --target aarch64-apple-darwin
-lib=$PWD/target/aarch64-apple-darwin/release
-# FAULTS=1 compiles in the deliberate defects that prove the measuring tool
-# sees them. Such a build is for a control run only and is never released.
-flags=(-Xlinker -L"$lib")
-[ "${FAULTS:-}" = 1 ] && flags+=(-Xswiftc -DFAULTS)
-swift build --package-path app -c release --arch arm64 "${flags[@]}"
-bin=$(swift build --package-path app -c release --arch arm64 "${flags[@]}" --show-bin-path)/NgoSen
+# UNIVERSAL=1 also builds for Intel and joins the two: what a release ships.
+archs=(arm64)
+[ "${UNIVERSAL:-}" = 1 ] && archs+=(x86_64)
+bins=()
+mkdir -p build
+for arch in "${archs[@]}"; do
+  triple=$([ "$arch" = arm64 ] && echo aarch64-apple-darwin || echo x86_64-apple-darwin)
+  cargo build --release -p macngosen-field --target "$triple"
+  # FAULTS=1 compiles in the deliberate defects that prove the measuring tool
+  # sees them. Such a build is for a control run only and is never released.
+  flags=(-Xlinker -L"$PWD/target/$triple/release")
+  [ "${FAULTS:-}" = 1 ] && flags+=(-Xswiftc -DFAULTS)
+  swift build --package-path app -c release --arch "$arch" "${flags[@]}"
+  # Both builds leave the executable at the same path: each is kept aside.
+  cp "$(swift build --package-path app -c release --arch "$arch" "${flags[@]}" --show-bin-path)/NgoSen" "build/NgoSen-$arch"
+  bins+=("build/NgoSen-$arch")
+done
+bin=build/NgoSen
+lipo -create "${bins[@]}" -output "$bin"
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

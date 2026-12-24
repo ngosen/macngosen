@@ -479,3 +479,63 @@ fn switching_chat_abbreviations_off_ends_them_also_after_a_take_back() {
     drop(chat);
     let _ = std::fs::remove_file(&file);
 }
+
+fn with_stored(stored: &str) -> MutexGuard<'static, ()> {
+    let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    settings::apply_stored(stored);
+    guard
+}
+
+const CAPITALS: &str = "InputMethod\tTelex\nAutoCapitalizeAfterPunctuation\t1\n";
+
+#[test]
+fn a_sentence_starts_with_a_capital() {
+    let _one = with_stored(CAPITALS);
+    assert_eq!(typed("xin chao. ban oi? co! a"), "Xin chao. Ban oi? Co! A");
+    // The capital is the word's first letter for the engine too.
+    assert_eq!(typed("a. vieejt "), "A. Việt ");
+    // Not after a mark inside a word or a number.
+    assert_eq!(typed("a.b 1.5 c"), "A.b 1.5 c");
+}
+
+#[test]
+fn a_line_starts_with_a_capital() {
+    let _one = with_stored(CAPITALS);
+    let mut field = Box::new();
+    field.text = "dong mot\n".into();
+    assert_eq!(field.keys("hai ba"), "dong mot\nHai ba");
+    // In the middle of a line nothing changes.
+    let mut field = Box::new();
+    field.text = "dong mot ".into();
+    assert_eq!(field.keys("hai"), "dong mot hai");
+}
+
+#[test]
+fn two_spaces_end_a_sentence_for_the_capital_too() {
+    let _one = with_stored("InputMethod\tTelex\nAutoCapitalizeAfterPunctuation\t1\nDoubleSpaceToPeriod\t1\n");
+    assert_eq!(typed("xong  roi"), "Xong. Roi");
+}
+
+#[test]
+fn no_capital_where_it_is_off_or_cannot_be_written() {
+    {
+        let _one = with("Telex", false);
+        assert_eq!(typed("a. b"), "a. b");
+    }
+    let _one = with_stored(CAPITALS);
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("a. b"), "a. b");
+    let mut field = Box::new();
+    field.password = true;
+    assert_eq!(field.keys("a. b"), "a. b");
+}
+
+#[test]
+fn the_first_key_after_a_changed_setting_is_a_capital_too() {
+    let _one = with("Telex", false);
+    // A field that was there before the setting changed.
+    let mut field = Box::new();
+    settings::apply_stored(CAPITALS);
+    assert_eq!(field.keys("xin chao. ban"), "Xin chao. Ban");
+}

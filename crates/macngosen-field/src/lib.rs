@@ -14,7 +14,7 @@ pub mod plain;
 pub mod settings;
 pub mod tty;
 
-use wingosen_typing::{LEAD_CHARS, QuickEdit, QuickPunct, Word, is_word_char, joins_word, suffix_edit, trailing_word};
+use wingosen_typing::{CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};
 
 /// An answer the shell got from the system. `Unknown` covers a failed call,
 /// a missing permission and a value it does not understand.
@@ -172,6 +172,8 @@ pub struct Field {
     in_bar: bool,
     /// The last key, when it may be the first of two spaces or two hyphens.
     quick: QuickPunct,
+    /// Follows the keys for the capital that starts a sentence or a line.
+    capital: Capitalizer,
     /// Where the caret is after that key: a second one anywhere else is no pair.
     quick_caret: Option<u64>,
     /// The engine after the keys of an owed word, and the word they make,
@@ -208,6 +210,7 @@ impl Field {
             next_caret: None,
             in_bar: false,
             quick: QuickPunct::default(),
+            capital: Capitalizer::default(),
             quick_caret: None,
             catching: None,
         }
@@ -260,6 +263,7 @@ impl Field {
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
         self.quick.forget();
+        self.capital.forget();
         self.quick_caret = None;
         self.pending = None;
         self.word.moved();
@@ -318,6 +322,7 @@ impl Field {
     /// the shorter word; an edit still pending can no longer be checked
     /// against the text it should have left.
     pub fn erased(&mut self) {
+        self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
         // One character on screen can be several keys.
         self.drop_keys();
@@ -342,21 +347,78 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        if self.settings_seen != settings::changes() {
+            // A word begun by the old rules is not followed any further.
+            self.settings_seen = settings::changes();
+            self.word.reload();
+            self.moved();
+        }
+        let capital = self.capital_key(key, reading);
         let pair = self.quick_pair(key, reading);
         if let Some(outcome) = pair.and_then(|edit| self.quick_edit(edit, reading)) {
+            // The period was typed for the user: the next letter starts a sentence.
+            self.capital.sentence_ended(settings::capitals());
             return outcome;
         }
         if pair.is_some() {
             // Not the second of a pair after all: it may be the first of one.
             self.quick_pair(key, reading);
         }
-        let outcome = self.typed_key(key, reading);
+        let outcome = match capital.and_then(|letter| self.capital_edit(letter, reading)) {
+            Some(outcome) => outcome,
+            None => self.typed_key(key, reading),
+        };
         let caret = reading.selection.filter(|s| s.1 == 0).map(|s| s.0);
         self.quick_caret = match &outcome {
             Outcome::Pass => caret.map(|at| at + 1),
             Outcome::Replace(_) => self.pending.as_ref().map(|p| p.caret),
         };
         outcome
+    }
+
+    /// Follows the key for the capital that starts a sentence or a line: Some with the capital
+    /// when this key is a letter to type as one. Only where the text is read as it is.
+    fn capital_key(&mut self, key: Key, reading: &Reading) -> Option<char> {
+        let options = settings::capitals();
+        if !options.any() || reading.lagging || reading.terminal {
+            self.capital.forget();
+            return None;
+        }
+        let (typed, letter) = match key {
+            Key::Char(ch) => (CapitalKey::Typed(ch), Some(ch)),
+            Key::Enter => (CapitalKey::Enter, None),
+        };
+        let sure = self.capital.key(typed, options)?;
+        let starts_line = || {
+            let before = reading.before?;
+            // All blank and cut short by the read: the line may start further back.
+            let whole = reading.selection.is_some_and(|s| s.0 == before.encode_utf16().count() as u64);
+            Some(start_of_line(before) && (whole || !before.trim().is_empty()))
+        };
+        (sure || starts_line() == Some(true)).then(|| letter.map(|ch| ch.to_ascii_uppercase())).flatten()
+    }
+
+    /// The edit that types `letter`, a capital, in place of the key.
+    fn capital_edit(&mut self, letter: char, reading: &Reading) -> Option<Outcome> {
+        if self.pending.is_some() || self.settings_seen != settings::changes() {
+            return None;
+        }
+        let (text, caret) = self.may_edit(reading).ok()?;
+        let expect = format!("{text}{letter}");
+        let edit = Edit { delete_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
+        self.word.reset();
+        self.edits += 1;
+        self.pending = Some(Pending {
+            serial: self.edits,
+            lagging: false,
+            expect,
+            caret: caret + 1,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end: None,
+        });
+        Some(Outcome::Replace(edit))
     }
 
     /// Follows the key for two spaces and two hyphens: Some when it is the second of a pair that
@@ -406,12 +468,6 @@ impl Field {
     }
 
     fn typed_key(&mut self, key: Key, reading: &Reading) -> Outcome {
-        if self.settings_seen != settings::changes() {
-            // A word begun by the old rules is not followed any further.
-            self.settings_seen = settings::changes();
-            self.word.reload();
-            self.moved();
-        }
         if !reading.lagging {
             return self.decide(key, reading);
         }

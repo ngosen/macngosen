@@ -32,6 +32,7 @@ pub fn apply_stored(stored: &str) -> usize {
         brackets: bracket_mode(value("BracketTransform")).unwrap_or(defaults.brackets),
         short_finals: value("ShortFinals") == "1",
         short_onsets: value("ShortOnsets") == "1",
+        output_charset: value("OutputCharset").to_owned(),
         ..defaults
     };
     let quick = QuickOptions {
@@ -42,7 +43,7 @@ pub fn apply_stored(stored: &str) -> usize {
     let capitals = capital_options((value("AutoCapitalizeAfterPunctuation") == "1").then_some(1), None);
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     if applied.as_ref() != Some(&(settings.clone(), quick, capitals)) {
-        set_settings(settings.clone());
+        set_settings(in_unicode(&settings, UNICODE_ONLY.load(Ordering::Relaxed)));
         *applied = Some((settings, quick, capitals));
         CHANGES.fetch_add(1, Ordering::Relaxed);
     }
@@ -145,4 +146,28 @@ static LOCK_KEY: Mutex<Option<wingosen_typing::TapKey>> = Mutex::new(Some(wingos
 
 pub(crate) fn lock_key() -> Option<wingosen_typing::TapKey> {
     *LOCK_KEY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the engine types Unicode whatever charset is stored: in a terminal, which shows
+/// Unicode only.
+static UNICODE_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn in_unicode(settings: &TypingSettings, unicode: bool) -> TypingSettings {
+    let mut settings = settings.clone();
+    if unicode {
+        settings.output_charset = TypingSettings::default().output_charset;
+    }
+    settings
+}
+
+/// Says whether the key about to be typed goes to a terminal. The engine has one set of
+/// settings for the process, so a stored old charset is put aside there and taken up again
+/// in the next ordinary field; with Unicode stored this does nothing.
+pub(crate) fn type_unicode(here: bool) {
+    let applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some((settings, ..)) = applied.as_ref() else { return };
+    if UNICODE_ONLY.swap(here, Ordering::Relaxed) != here && in_unicode(settings, true) != *settings {
+        set_settings(in_unicode(settings, here));
+        CHANGES.fetch_add(1, Ordering::Relaxed);
+    }
 }

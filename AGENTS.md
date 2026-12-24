@@ -52,7 +52,10 @@ words, kept on this machine, never from a field under a password ban. A sentence
 it ends, so the shell tells the field when it is left. The settings window lists the new words learned
 in a sheet and forgets one or all of them, with a store of its own opened for the call. A tap of Control alone
 (`LockWordKey`: ctrl, shift or off) keeps the word as it is shown; the input method asks macOS for
-modifier events for that, and the shared tap rule decides what a tap is. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+modifier events for that, and the shared tap rule decides what a tap is. The charset typed
+(`OutputCharset`: Unicode, TCVN3 or VNI Windows, also per application in its rule) is the
+engine's; a terminal is typed in Unicode whatever is stored, so the one set of settings the
+process has is switched as keys go to a terminal and back. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;

@@ -350,6 +350,7 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        settings::type_unicode(reading.terminal);
         if self.settings_seen != settings::changes() {
             // A word begun by the old rules is not followed any further.
             self.settings_seen = settings::changes();

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 27
+#define MNF_ABI_VERSION 28
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -130,6 +130,9 @@ uint8_t mnf_settings_app(const char *stored, const char *rules, const char *bund
 // says nothing goes unless keep_empty is 1. Give the result to mnf_string_free.
 char *mnf_rules_set(const char *rules, const char *bundle, const char *name,
                     int8_t off, const char *method, uint8_t keep_empty);
+// As mnf_rules_set, for the charset of `bundle` (empty: as all apps).
+char *mnf_rules_charset(const char *rules, const char *bundle, const char *name,
+                        const char *charset, uint8_t keep_empty);
 char *mnf_rules_removed(const char *rules, const char *bundle);
 // The rules for the window, as JSON. Give the result to mnf_string_free.
 char *mnf_rules_json(const char *rules);

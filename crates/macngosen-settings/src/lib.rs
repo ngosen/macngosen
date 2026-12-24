@@ -14,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 22] = [
+pub const OFFERED: [&str; 23] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -33,6 +33,7 @@ pub const OFFERED: [&str; 22] = [
     "LearnDiacritics",
     "KeepAfter",
     "LockWordKey",
+    "OutputCharset",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -445,7 +446,25 @@ pub fn for_app(stored: &str, rules: &str, bundle: &str) -> ForApp {
         let others = stored.lines().filter(|l| l.split_once('\t').is_none_or(|(n, _)| n != "InputMethod"));
         all = others.map(|l| format!("{l}\n")).collect::<String>() + &format!("InputMethod\t{method}\n");
     }
+    if let Some(charset) = rule.charset {
+        let others = all.lines().filter(|l| l.split_once('\t').is_none_or(|(n, _)| n != "OutputCharset"));
+        all = others.map(|l| format!("{l}\n")).collect::<String>() + &format!("OutputCharset\t{charset}\n");
+    }
     ForApp { off: rule.off, stored: all }
+}
+
+/// The rules with the charset of `bundle` changed: one of the charsets' names, or empty for
+/// the one all apps type in. As `rule_set` otherwise.
+pub fn rule_charset(rules: &str, bundle: &str, name: &str, charset: &str, keep_empty: bool) -> String {
+    let all = lines(rules);
+    let Some(mut rule) = app_rule(&all, bundle).or_else(|| AppRule::read(bundle).map(|r| r.named(name))) else {
+        return text(&all);
+    };
+    rule.charset = wingosen_typing::output_charset(charset).filter(|_| !charset.is_empty());
+    if rule.is_empty() && !keep_empty {
+        return text(&without_app_rule(&all, &rule.exe));
+    }
+    text(&with_app_rule(&all, &rule))
 }
 
 /// The rules with one thing changed for `bundle`: `off`, or `method` (empty: as all apps), None
@@ -479,11 +498,12 @@ pub fn rules_json(rules: &str) -> String {
         .iter()
         .map(|r| {
             format!(
-                "{{\"app\":{},\"name\":{},\"off\":{},\"method\":{},\"summary\":{}}}",
+                "{{\"app\":{},\"name\":{},\"off\":{},\"method\":{},\"charset\":{},\"summary\":{}}}",
                 quote(&r.exe),
                 quote(&r.name),
                 r.off,
                 quote(r.method.filter(|m| METHODS.contains(m)).unwrap_or("")),
+                quote(r.charset.unwrap_or("")),
                 quote(&apps::summary(r))
             )
         })
@@ -939,6 +959,20 @@ mod tests {
         assert_eq!(guess_values("GuessDiacritics\t1\nFixTypos\t1\nLearnDiacritics\t0\nKeepAfter\t3\n"), [1, 1, 0, 3]);
     }
 
+    #[test]
+    fn a_rule_gives_an_app_a_charset_of_its_own() {
+        let rules = rule_charset("", "com.example.Old", "Old", "TCVN3 (ABC)", false);
+        assert!(rules_json(&rules).contains("\"charset\":\"TCVN3 (ABC)\""), "{rules}");
+        let there = for_app("InputMethod\tVNI\nOutputCharset\tUnicode\n", &rules, "com.example.Old");
+        assert_eq!(there.stored, "InputMethod\tVNI\nOutputCharset\tTCVN3 (ABC)\n");
+        // Other apps type as all do.
+        assert_eq!(for_app("InputMethod\tVNI\n", &rules, "com.example.New").stored, "InputMethod\tVNI\n");
+        // Empty: as all apps, and a rule that says nothing goes.
+        assert_eq!(rule_charset(&rules, "com.example.Old", "Old", "", false), "");
+        // A name that is no charset changes nothing to one.
+        assert_eq!(rule_charset("", "com.example.Old", "Old", "VISCII", false), "");
+    }
+
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";
 
     #[test]
@@ -993,8 +1027,8 @@ mod tests {
     fn the_rules_are_json_for_the_window() {
         // By name, as the Windows page lists them.
         let json = rules_json(RULES);
-        assert!(json.starts_with("[{\"app\":\"com.google.chrome\",\"name\":\"Chrome\",\"off\":false,\"method\":\"VNI\",\"summary\":\"VNI\"}"), "{json}");
-        assert!(json.contains("\"app\":\"com.apple.textedit\",\"name\":\"TextEdit\",\"off\":true,\"method\":\"\",\"summary\":\"Luôn tắt tiếng Việt\""), "{json}");
+        assert!(json.starts_with("[{\"app\":\"com.google.chrome\",\"name\":\"Chrome\",\"off\":false,\"method\":\"VNI\",\"charset\":\"\",\"summary\":\"VNI\"}"), "{json}");
+        assert!(json.contains("\"app\":\"com.apple.textedit\",\"name\":\"TextEdit\",\"off\":true,\"method\":\"\",\"charset\":\"\",\"summary\":\"Luôn tắt tiếng Việt\""), "{json}");
         assert_eq!(rules_json(""), "[]");
     }
 
@@ -1067,7 +1101,8 @@ mod tests {
         for page in ROW_PAGES {
             for r in rows("", page) {
                 for word in ["Windows", "Start", "thanh tác vụ", "PowerPoint", "Word"] {
-                    assert!(!r.help.contains(word), "{}: {}", r.name, r.help);
+                    // "VNI Windows" is a charset's name.
+                    assert!(!r.help.replace("VNI Windows", "").contains(word), "{}: {}", r.name, r.help);
                 }
             }
         }

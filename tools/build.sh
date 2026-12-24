@@ -23,6 +23,14 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
 cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
+# The settings window is an application of its own inside the bundle. Under the input method's
+# identifier macOS would take the open window for the input method and not start the real one.
+helper="$app/Contents/Helpers/NgoSenSettings.app"
+mkdir -p "$helper/Contents/MacOS" "$helper/Contents/Resources"
+cp "$bin" "$helper/Contents/MacOS/NgoSenSettings"
+cp app/Resources/Settings-Info.plist "$helper/Contents/Info.plist"
+cp app/Resources/Logo.png "$helper/Contents/Resources/"
+codesign --force --sign "${MACNGOSEN_SIGN_IDENTITY:--}" "$helper"
 # Ad hoc by default. A fixed identity from the keychain keeps permissions the
 # user granted (Accessibility) across rebuilds; it is named in the
 # environment, never in the repository.

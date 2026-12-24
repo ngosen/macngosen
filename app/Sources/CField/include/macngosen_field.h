@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 16
+#define MNF_ABI_VERSION 18
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -112,9 +112,23 @@ uint8_t mnf_banned(const MnfField *field);
  * (one entry a line; a trailing * matches a beginning) names the bundle. */
 uint8_t mnf_plain_app(const char *list, const char *bundle);
 
-// Typing settings for every field of the process. A name not offered types
-// Telex. Returns the input method in use: 0 Telex, 1 VNI, 2 Telex + VNI.
-uint8_t mnf_settings(const char *method, uint8_t modern_tone);
+// Takes up the stored settings: on each line a name of the settings table,
+// a tab and the value. Returns the index of the input method in use
+// (0 Telex, 1 VNI, 2 Telex + VNI).
+uint8_t mnf_settings_stored(const char *stored);
+
+// How each setting is stored: name, tab, "number" or "text", a line each.
+// Lives as long as the process.
+const char *mnf_settings_kinds(void);
+
+// The pages of the settings window for the stored settings, as JSON. Give
+// the string back to mnf_string_free.
+char *mnf_settings_pages(const char *stored);
+void mnf_string_free(char *text);
+
+// What a stored value of a setting means: one of its values, the default
+// when `stored` is null or unknown. Null when the setting is not offered.
+const char *mnf_setting_meaning(const char *name, const char *stored);
 
 // The kind of box whose class list (white-space separated) this is, that
 // holds this many characters and has its caret there (negative: not said):

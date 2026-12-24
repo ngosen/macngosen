@@ -6,8 +6,10 @@
 #   UNIVERSAL=1 tools/build.sh
 #   RELEASE=1 VERSION=1.0.0 tools/build.sh    build/NgoSen.app, what users install
 #
-# An ad-hoc signature is enough to run locally. A release is signed with the Developer ID
-# named in MACNGOSEN_SIGN_IDENTITY, with the hardened runtime notarization asks for.
+# An ad-hoc signature is enough to run locally. A release is signed ad hoc too, unless
+# MACNGOSEN_RELEASE_IDENTITY names a Developer ID: then with the hardened runtime notarization
+# asks for. It never takes MACNGOSEN_SIGN_IDENTITY, the development identity, whose name (an
+# Apple ID) would be readable in every copy downloaded.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -74,8 +76,11 @@ cp "$bin" "$helper/Contents/MacOS/NgoSenSettings"
 describe app/Resources/Settings-Info.plist "$helper/Contents/Info.plist"
 cp app/Resources/Logo.png "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/"
 sign=(--force --sign "${MACNGOSEN_SIGN_IDENTITY:--}")
-# Notarization refuses a signature without the hardened runtime and a timestamp.
-[ "${RELEASE:-}" = 1 ] && [ -n "${MACNGOSEN_SIGN_IDENTITY:-}" ] && sign+=(--options runtime --timestamp)
+if [ "${RELEASE:-}" = 1 ]; then
+  sign=(--force --sign "${MACNGOSEN_RELEASE_IDENTITY:--}")
+  # Notarization refuses a signature without the hardened runtime and a timestamp.
+  [ -n "${MACNGOSEN_RELEASE_IDENTITY:-}" ] && sign+=(--options runtime --timestamp)
+fi
 codesign "${sign[@]}" "$helper"
 # Ad hoc by default. A fixed identity from the keychain keeps permissions the
 # user granted (Accessibility) across rebuilds; it is named in the

@@ -173,8 +173,10 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `cargo test -p wingosen-typing` in `ngosen/wingosen`. Both pass on `aarch64-apple-darwin`.
 - `RELEASE=1 VERSION=x.y.z tools/build.sh` builds `build/NgoSen.app`, what users install: the
   identifier `io.github.ngosen.inputmethod.NgoSen` (chosen by the maintainer on 24/12/2026),
-  both architectures, the application icon made from `app/Resources/AppIcon-source.png`, and the
-  hardened runtime when `MACNGOSEN_SIGN_IDENTITY` names an identity. `RELEASE=1 VERSION=x.y.z
+  both architectures, the application icon made from `app/Resources/AppIcon-source.png`, signed ad
+  hoc, or with the hardened runtime by the Developer ID `MACNGOSEN_RELEASE_IDENTITY` names. It
+  never takes `MACNGOSEN_SIGN_IDENTITY`: a development certificate is named after an Apple ID,
+  which every downloaded copy would show; `tools/check.sh` refuses such a release. `RELEASE=1 VERSION=x.y.z
   tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
   `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`, and
   `build/NgoSen-x.y.z.dmg`, the download: that installer and `tools/release/DOC-TRUOC.txt`. The

@@ -52,6 +52,9 @@ if [ "${RELEASE:-}" = 1 ]; then
     # Permanent once users install a release: a change here is the maintainer's to make.
     check "release has the identifier chosen for it" test "$id" = io.github.ngosen.inputmethod.NgoSen
     check "release runs on Apple silicon and Intel" test "$(lipo -archs "$app/Contents/MacOS/NgoSen" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64"
+    # A development certificate is named after an Apple ID, readable in every copy downloaded.
+    no_personal_name() { ! codesign -dvv "$app" 2>&1 | grep -q '^Authority=Apple Development'; }
+    check "release is not signed with a development certificate" no_personal_name
     check "release carries the version asked for" test "$(value CFBundleShortVersionString)" = "${VERSION:-}"
 fi
 check "signature verifies" codesign --verify --strict "$app"

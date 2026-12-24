@@ -23,6 +23,16 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
 cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
+# The word table and the names list of the core, from the checkout the library was built with,
+# and their notices. They are not in this repository: the table is 12 MB.
+core=$(cargo metadata --format-version 1 --filter-platform aarch64-apple-darwin |
+  grep -o '"manifest_path":"[^"]*/bamboo-rs/Cargo.toml"' | head -1 | cut -d'"' -f4)
+[ -n "$core" ] || { echo "the core's checkout was not found" >&2; exit 1; }
+data=$(dirname "$(dirname "$core")")/data
+for f in diacritics.timsen diacritics.names; do
+  cp "$data/$f" "$data/$f.license" "$app/Contents/Resources/"
+  [ -s "$app/Contents/Resources/$f" ] || { echo "$f is missing from the bundle" >&2; exit 1; }
+done
 # The settings window is an application of its own inside the bundle. Under the input method's
 # identifier macOS would take the open window for the input method and not start the real one.
 helper="$app/Contents/Helpers/NgoSenSettings.app"

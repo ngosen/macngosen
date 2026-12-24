@@ -104,3 +104,37 @@ pub(crate) fn quick() -> QuickOptions {
 pub(crate) fn capitals() -> CapitalOptions {
     APPLIED.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|a| a.2).unwrap_or_default()
 }
+
+static GUESS: Mutex<wingosen_typing::GuessOptions> =
+    Mutex::new(wingosen_typing::GuessOptions { marks: false, fixing: wingosen_typing::Fixing::Off });
+
+/// Takes up what the word store does (add marks, fix mistyped words) and whether it learns.
+/// With nothing to do the store is not opened; once open it stays open.
+pub fn apply_guess(options: wingosen_typing::GuessOptions, learn: bool, keep_after: u8) {
+    wingosen_typing::set_learning(learn && options.any(), keep_after);
+    let mut applied = GUESS.lock().unwrap_or_else(PoisonError::into_inner);
+    if *applied != options {
+        *applied = options;
+        CHANGES.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Opens the word store on a thread of its own, once per process: the table and the names
+/// list shipped with the input method, and the file it learns into.
+pub fn open_store(table: std::path::PathBuf, names: std::path::PathBuf, learned: std::path::PathBuf) {
+    wingosen_typing::preload_store(
+        move || {
+            let read = |path: &std::path::Path| std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()));
+            // One process types for every application on macOS: the table is simply read.
+            let table: wingosen_typing::SharedTable = std::sync::Arc::new(read(&table)?);
+            Ok(wingosen_typing::StoreFiles { table, extras: read(&names)?, learned })
+        },
+        |_| {},
+    );
+}
+
+/// What the word store does, and the store once it is open.
+pub(crate) fn guess() -> (wingosen_typing::GuessOptions, Option<&'static wingosen_typing::Store>) {
+    let options = *GUESS.lock().unwrap_or_else(PoisonError::into_inner);
+    (options, if options.any() { wingosen_typing::store() } else { None })
+}

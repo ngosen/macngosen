@@ -14,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 17] = [
+pub const OFFERED: [&str; 21] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -28,6 +28,10 @@ pub const OFFERED: [&str; 17] = [
     "ChatShorthand",
     "AutoCapitalizeAfterPunctuation",
     "EnableDictionary",
+    "FixTypos",
+    "GuessDiacritics",
+    "LearnDiacritics",
+    "KeepAfter",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -75,6 +79,14 @@ pub fn convert(stored: &str, text: &str) -> (String, String) {
         Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
         None => (String::new(), "Không chuyển được đoạn này.".into()),
     }
+}
+
+/// What the stored settings ask of the word store: the values of GuessDiacritics, FixTypos,
+/// LearnDiacritics and KeepAfter as the window reads them, so an unset one is its default.
+pub fn guess_values(stored: &str) -> [u32; 4] {
+    ["GuessDiacritics", "FixTypos", "LearnDiacritics", "KeepAfter"].map(|name| {
+        keys::spec(name).and_then(|spec| spec.read(find(stored, name).map(str::trim), true).parse().ok()).unwrap_or(0)
+    })
 }
 
 /// Whether the stored settings switch the user's own words on.
@@ -458,6 +470,11 @@ fn help_here(name: &str, help: &str) -> String {
         "DoubleHyphenToEmDash" => "Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
         // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
         "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Chưa bung trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.".into(),
+        // The Windows text names the Windows programs it does not run in.
+        "FixTypos" | "GuessDiacritics" => {
+            let own = help.split(" Chưa chạy trong ").next().unwrap_or(help);
+            format!("{own} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.")
+        }
         "AutoCapitalizeAfterPunctuation" => format!("{help} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh."),
         _ => help.into(),
     }
@@ -860,6 +877,18 @@ mod tests {
         assert!(view.contains("đang tắt"), "{view}");
     }
 
+    #[test]
+    fn the_word_store_has_its_rows_and_values() {
+        assert_eq!(row("", 0, "FixTypos").value, "0");
+        assert!(row("", 0, "FixTypos").help.contains("Chưa chạy trong"));
+        // Learning has nothing to learn from until one of the two is on.
+        assert!(!row("", 0, "LearnDiacritics").enabled);
+        assert!(row("FixTypos\t1\n", 0, "LearnDiacritics").enabled);
+        assert_eq!(row("", 2, "GuessDiacritics").value, "0");
+        assert_eq!(guess_values(""), [0, 0, 1, 2]);
+        assert_eq!(guess_values("GuessDiacritics\t1\nFixTypos\t1\nLearnDiacritics\t0\nKeepAfter\t3\n"), [1, 1, 0, 3]);
+    }
+
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";
 
     #[test]
@@ -965,7 +994,7 @@ mod tests {
         assert_eq!(meaning("ModernStyle", Some("0")), Some("0"));
         assert_eq!(meaning("ModernStyle", Some("7")), Some("1"));
         assert_eq!(meaning("W2U", Some("Everywhere")), Some("everywhere"));
-        assert_eq!(meaning("FixTypos", Some("1")), None);
+        assert_eq!(meaning("TrayIcon", Some("1")), None);
     }
 
     #[test]
@@ -987,7 +1016,7 @@ mod tests {
     fn no_row_speaks_of_windows() {
         for page in ROW_PAGES {
             for r in rows("", page) {
-                for word in ["Windows", "Start", "thanh tác vụ", "Đoán dấu", "Word"] {
+                for word in ["Windows", "Start", "thanh tác vụ", "PowerPoint", "Word"] {
                     assert!(!r.help.contains(word), "{}: {}", r.name, r.help);
                 }
             }

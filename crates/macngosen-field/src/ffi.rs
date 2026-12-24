@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 24;
+pub const ABI_VERSION: u32 = 25;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -767,6 +767,38 @@ pub unsafe extern "C" fn mnf_mine_without(words: *const std::ffi::c_char, word: 
     let (words, word) = unsafe { (c_text(words), c_text(word)) };
     let done = catch_unwind(|| macngosen_settings::mine_without(words.unwrap_or(""), word.unwrap_or("")));
     done.map_or(std::ptr::null_mut(), |(words, said)| owned(format!("{said}\n{words}")))
+}
+
+/// Takes up what the stored settings ask of the word store (fix mistyped words, guess marks,
+/// learn) and opens it when it has something to do: `table` and `names` are the files shipped
+/// with the input method, `learned` the file it learns into. Also saves what was learned when
+/// a save is due.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_guess(
+    stored: *const std::ffi::c_char,
+    table: *const std::ffi::c_char,
+    names: *const std::ffi::c_char,
+    learned: *const std::ffi::c_char,
+) {
+    let (stored, table, names, learned) = unsafe { (c_text(stored), c_text(table), c_text(names), c_text(learned)) };
+    let _ = catch_unwind(|| {
+        let [marks, fix, learn, keep] = macngosen_settings::guess_values(stored.unwrap_or(""));
+        let options = wingosen_typing::guess_options(Some(marks), Some(fix));
+        crate::settings::apply_guess(options, wingosen_typing::learn_on(Some(learn)), wingosen_typing::keep_after(Some(keep)));
+        if let (true, Some(table), Some(names), Some(learned)) = (options.any(), table, names, learned) {
+            crate::settings::open_store(table.into(), names.into(), learned.into());
+        }
+        wingosen_typing::save_if_due();
+    });
+}
+
+/// Saves what the word store learned, as when the user leaves a field.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_learned_save() {
+    let _ = catch_unwind(wingosen_typing::save_now);
 }
 
 /// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to

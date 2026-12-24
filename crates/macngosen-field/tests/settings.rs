@@ -574,3 +574,95 @@ fn the_users_words_do_nothing_while_switched_off() {
     let _mine = with_words(false, "pắk\n");
     assert_eq!(typed("pawsk "), "pawsk ");
 }
+
+/// The word store on the small test table of Tim Sen, opened once for the tests here.
+fn with_store(options: wingosen_typing::GuessOptions) -> Guessing {
+    let guard = with("Telex", true);
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let learned = std::env::temp_dir().join(format!("macngosen-learned-{}", std::process::id()));
+    settings::open_store(data.join("tiny.timsen"), data.join("tiny.names"), learned);
+    for _ in 0..400 {
+        if wingosen_typing::store().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(wingosen_typing::store().is_some(), "the store did not open");
+    settings::apply_guess(options, false, 2);
+    Guessing { _one: guard }
+}
+
+struct Guessing {
+    _one: MutexGuard<'static, ()>,
+}
+
+impl Drop for Guessing {
+    fn drop(&mut self) {
+        settings::apply_guess(wingosen_typing::guess_options(None, None), false, 2);
+    }
+}
+
+const FIX: (Option<u32>, Option<u32>) = (None, Some(1));
+const MARKS: (Option<u32>, Option<u32>) = (Some(1), None);
+
+fn guessing(switches: (Option<u32>, Option<u32>)) -> Guessing {
+    with_store(wingosen_typing::guess_options(switches.0, switches.1))
+}
+
+#[test]
+fn a_mistyped_word_is_fixed_only_with_the_switch_on() {
+    {
+        let _g = guessing((None, None));
+        assert_eq!(typed("tooii "), "tôii ");
+    }
+    let _g = guessing(FIX);
+    assert_eq!(typed("tooii "), "tôi ");
+    // Fixing alone adds no marks to words typed without them.
+    assert_eq!(typed("khong co gi "), "khong co gi ");
+}
+
+#[test]
+fn marks_are_guessed_only_with_the_switch_on() {
+    let _g = guessing(MARKS);
+    assert_eq!(typed("khong co gi "), "khong có gi ");
+}
+
+#[test]
+fn backspace_right_after_takes_a_guess_back() {
+    let _g = guessing(MARKS);
+    let mut field = Box::new();
+    assert_eq!(field.keys("khong co "), "khong có ");
+    assert_eq!(field.backspace(), "khong co");
+    // Taken back, it is not guessed again.
+    assert_eq!(field.keys(" "), "khong co ");
+}
+
+#[test]
+fn nothing_is_guessed_where_the_text_is_not_read_as_it_is() {
+    let lagging = |keys: &str| {
+        let mut field = Box::new();
+        field.lagging = true;
+        field.keys(keys).to_owned()
+    };
+    let plain = {
+        let _g = guessing((None, None));
+        lagging("khong co gi tooii ")
+    };
+    let _g = guessing((Some(1), Some(1)));
+    assert_eq!(lagging("khong co gi tooii "), plain);
+}
+
+#[test]
+fn what_was_typed_is_learned_once_the_field_is_left() {
+    let _g = guessing(FIX);
+    settings::apply_guess(wingosen_typing::guess_options(None, Some(1)), true, 2);
+    let learned = std::env::temp_dir().join(format!("macngosen-learned-{}", std::process::id()));
+    let _ = std::fs::remove_file(&learned);
+    let mut field = Box::new();
+    assert_eq!(field.keys("tooi ddi hocj "), "tôi đi học ");
+    // Leaving the field ends the sentence, which is what the store learns from.
+    field.field.moved();
+    assert_eq!(wingosen_typing::save_and_wait(), Ok(true));
+    assert!(std::fs::metadata(&learned).is_ok_and(|m| m.len() > 0));
+    let _ = std::fs::remove_file(&learned);
+}

@@ -89,6 +89,49 @@ pub fn guess_values(stored: &str) -> [u32; 4] {
     })
 }
 
+/// The files of the word store, for the calls of the window that open one of their own.
+fn store_files(table: &Path, names: &Path, learned: &Path) -> Result<wingosen_typing::StoreFiles, String> {
+    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()));
+    let table: wingosen_typing::SharedTable = std::sync::Arc::new(read(table)?);
+    Ok(wingosen_typing::StoreFiles { table, extras: read(names)?, learned: learned.to_owned() })
+}
+
+/// The learned words the table lacks, for the window: `{line, count, words}`, `words` being
+/// those `wanted` finds, however it is written.
+pub fn learned_view(table: &Path, names: &Path, learned: &Path, wanted: &str) -> String {
+    let read = store_files(table, names, learned).and_then(wingosen_typing::new_words);
+    let (line, words) = match read {
+        Err(_) => ("Chưa đọc được chữ đã học.".to_string(), Vec::new()),
+        Ok(text) => {
+            let words: Vec<String> = text.lines().filter_map(|l| l.split('\t').next()).map(str::to_owned).collect();
+            let line = match words.len() {
+                0 => "Chưa học chữ mới nào.".to_string(),
+                n => format!("Đã học {} chữ mới.", words::count(n)),
+            };
+            (line, words)
+        }
+    };
+    let wanted = mine::fold(wanted);
+    let shown: Vec<String> = words.iter().filter(|w| wanted.is_empty() || mine::fold(w).contains(&wanted)).map(|w| quote(w)).collect();
+    format!("{{\"line\":{},\"count\":{},\"words\":[{}]}}", quote(&line), words.len(), shown.join(","))
+}
+
+/// Forgets one learned word; what to say.
+pub fn learned_forget(table: &Path, names: &Path, learned: &Path, word: &str) -> String {
+    match store_files(table, names, learned).and_then(|files| wingosen_typing::forget_word(files, word)) {
+        Ok(_) => format!("Đã quên “{word}”."),
+        Err(_) => format!("Không quên được “{word}”: tệp đang bận hoặc không ghi được. Thử lại sau."),
+    }
+}
+
+/// Forgets everything learned; what to say.
+pub fn learned_forget_all(learned: &Path) -> String {
+    match wingosen_typing::forget_all(learned) {
+        Ok(()) => "Đã quên hết những gì Đoán dấu đã học.".to_string(),
+        Err(_) => "Không quên hết được. Thử lại sau.".to_string(),
+    }
+}
+
 /// Whether the stored settings switch the user's own words on.
 pub fn words_on(stored: &str) -> bool {
     keys::spec("EnableDictionary").is_some_and(|spec| spec.read(find(stored, "EnableDictionary").map(str::trim), true) == "1")
@@ -505,6 +548,8 @@ enum Item {
     Chat,
     /// The user's own words, with the box that adds one.
     Mine,
+    /// The new words the word store learned, each with a button to forget it.
+    Learned,
 }
 
 struct Section {
@@ -551,6 +596,9 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                 }
                 if name == "EnableDictionary" {
                     all.last_mut().unwrap().items.push(Item::Mine);
+                }
+                if name == "LearnDiacritics" {
+                    all.last_mut().unwrap().items.push(Item::Learned);
                 }
             }
             // Two choices side by side on Windows: two rows here.
@@ -607,6 +655,7 @@ pub fn pages_json(stored: &str) -> String {
         Item::Macros => "{\"kind\":\"macros\"}".to_string(),
         Item::Chat => "{\"kind\":\"chat\"}".to_string(),
         Item::Mine => "{\"kind\":\"mine\"}".to_string(),
+        Item::Learned => "{\"kind\":\"learned\"}".to_string(),
         Item::Note(text) => format!("{{\"kind\":\"note\",\"text\":{}}}", quote(text)),
         Item::Try(label, help) => format!("{{\"kind\":\"try\",\"label\":{},\"help\":{}}}", quote(label), quote(help)),
     };

@@ -184,7 +184,11 @@ enum Stored {
 
     /// The table and the names list of the word store, shipped in the input method's bundle.
     static func shipped(_ name: String) -> String? {
-        Bundle.main.url(forResource: name, withExtension: nil)?.path
+        if let here = Bundle.main.url(forResource: name, withExtension: nil) { return here.path }
+        // The settings window runs from Contents/Helpers/<helper>.app of the input method.
+        let outer = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources").appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: outer.path) ? outer.path : nil
     }
 
     private static func kept() -> String {

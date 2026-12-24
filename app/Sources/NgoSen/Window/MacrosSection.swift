@@ -195,3 +195,68 @@ struct MineList: View {
         typing = true
     }
 }
+
+/// The new words the word store learned, in a sheet: found by typing, forgotten one by one or
+/// all at once.
+struct LearnedList: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var open = false
+    @State private var wanted = ""
+    @State private var view = SettingsStore.LearnedView()
+    @State private var asking = false
+
+    var body: some View {
+        HStack {
+            Text("Chữ không có trong bảng đoán mà bạn hay gõ, như tên riêng.").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button("Xem chữ đã học") { open = true }
+        }
+        .sheet(isPresented: $open) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Chữ đã học").font(.headline)
+                Text("Chữ không có trong bảng đoán mà bạn hay gõ, như tên riêng. Ngó Sen học nhầm chữ nào thì bấm Quên chữ đó.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(view.line)
+                if view.count > 0 {
+                    TextField("Tìm chữ", text: $wanted, prompt: Text("Tìm chữ"))
+                        .labelsHidden().textFieldStyle(.roundedBorder)
+                }
+                if view.words.isEmpty {
+                    Text(view.count > 0 ? "Không có chữ nào khớp." : "")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(view.words, id: \.self) { word in
+                        HStack {
+                            Text(word)
+                            Spacer()
+                            Button("Quên") { store.forgetLearned(word); read() }
+                                .accessibilityLabel("Quên chữ \(word)")
+                        }
+                    }
+                    .listStyle(.inset)
+                }
+                HStack {
+                    Button("Quên hết…", role: .destructive) { asking = true }.disabled(view.count == 0)
+                    Spacer()
+                    Button("Xong") { open = false }.keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(20)
+            .frame(width: 420, height: 460)
+            .tint(enamel)
+            .onAppear(perform: read)
+            .onChange(of: wanted) { _ in read() }
+            .confirmationDialog("Quên những gì Đoán dấu đã học?", isPresented: $asking) {
+                Button("Quên hết", role: .destructive) { store.forgetLearned(nil); read() }
+                Button("Thôi", role: .cancel) {}
+            } message: {
+                Text("Đoán dấu sẽ chỉ đoán theo bảng, như trên máy mới cài. “Chữ của tôi” ở trang Nâng cao vẫn giữ. Việc này không hoàn tác được.")
+            }
+        }
+    }
+
+    private func read() {
+        view = store.learnedView(wanted: wanted)
+    }
+}

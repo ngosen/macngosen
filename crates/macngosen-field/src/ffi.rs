@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 25;
+pub const ABI_VERSION: u32 = 26;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -799,6 +799,51 @@ pub unsafe extern "C" fn mnf_guess(
 #[unsafe(no_mangle)]
 pub extern "C" fn mnf_learned_save() {
     let _ = catch_unwind(wingosen_typing::save_now);
+}
+
+/// The new words the word store learned, as JSON (`macngosen_settings::learned_view`). Give
+/// the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_learned_view(
+    table: *const std::ffi::c_char,
+    names: *const std::ffi::c_char,
+    learned: *const std::ffi::c_char,
+    wanted: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    use std::path::Path;
+    let (table, names, learned, wanted) = unsafe { (c_text(table), c_text(names), c_text(learned), c_text(wanted)) };
+    let view = catch_unwind(|| {
+        let path = |p: Option<&str>| Path::new(p.unwrap_or("")).to_owned();
+        macngosen_settings::learned_view(&path(table), &path(names), &path(learned), wanted.unwrap_or(""))
+    });
+    owned(view.unwrap_or_default())
+}
+
+/// Forgets the learned word `word`, or everything learned when `word` is null: what to say.
+/// Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_learned_forget(
+    table: *const std::ffi::c_char,
+    names: *const std::ffi::c_char,
+    learned: *const std::ffi::c_char,
+    word: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    use std::path::Path;
+    let (table, names, learned, word) = unsafe { (c_text(table), c_text(names), c_text(learned), c_text(word)) };
+    let said = catch_unwind(|| {
+        let path = |p: Option<&str>| Path::new(p.unwrap_or("")).to_owned();
+        match word {
+            Some(word) => macngosen_settings::learned_forget(&path(table), &path(names), &path(learned), word),
+            None => macngosen_settings::learned_forget_all(&path(learned)),
+        }
+    });
+    owned(said.unwrap_or_default())
 }
 
 /// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to

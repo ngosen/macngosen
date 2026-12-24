@@ -42,6 +42,8 @@ for arch in "${archs[@]}"; do
 done
 bin=build/NgoSen
 lipo -create "${bins[@]}" -output "$bin"
+# The debugging symbols name every source file by its full path on the builder's disk.
+[ "${RELEASE:-}" = 1 ] && strip -S "$bin" 2> /dev/null
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

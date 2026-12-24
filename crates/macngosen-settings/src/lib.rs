@@ -10,7 +10,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 9] = [
+pub const OFFERED: [&str; 13] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -20,14 +20,20 @@ pub const OFFERED: [&str; 9] = [
     "ShortOnsets",
     "DoubleSpaceToPeriod",
     "DoubleHyphenToEmDash",
+    // Used by the window's own page, not by typing.
+    "ConvertFrom",
+    "ConvertTo",
+    "ConvertCase",
+    "ConvertStripDiacritics",
 ];
 
 /// The input methods offered, as the Windows window offers them: the table still lists the ones
 /// it no longer does.
 pub const METHODS: [&str; 3] = ["Telex", "VNI", "Telex + VNI"];
 
-/// The pages of the Windows window that are drawn from its rows here: Gõ chữ, Gõ nhanh, Nâng cao.
-const ROW_PAGES: [usize; 3] = [0, 1, 2];
+/// The pages of the Windows window that are drawn from its rows here: Gõ chữ, Gõ nhanh, Nâng cao,
+/// Chuyển mã.
+const ROW_PAGES: [usize; 4] = [0, 1, 2, pages::CONVERT];
 
 /// What a stored value means: the default when it is not set or not one of the values. None for
 /// a setting that is not offered. macOS has no installs from before the table, so nothing is read
@@ -39,6 +45,28 @@ pub fn meaning(name: &str, stored: Option<&str>) -> Option<&'static str> {
     let spec = keys::spec(name)?;
     let read = spec.read(stored.map(str::trim), true);
     Some(if name == "InputMethod" && !METHODS.contains(&read) { spec.default } else { read })
+}
+
+/// `text` converted by the stored Convert settings, and the line under the result.
+pub fn convert(stored: &str, text: &str) -> (String, String) {
+    if text.is_empty() {
+        return (String::new(), "Kết quả hiện ngay khi dán hoặc gõ.".into());
+    }
+    let number = |name| meaning(name, find(stored, name)).and_then(|v| v.parse().ok());
+    let settings = wingosen_typing::convert_settings(
+        meaning("ConvertFrom", find(stored, "ConvertFrom")),
+        meaning("ConvertTo", find(stored, "ConvertTo")),
+        number("ConvertCase"),
+        number("ConvertStripDiacritics"),
+    );
+    if wingosen_typing::not_in_source(text, &settings) {
+        // Read as the old charset, letters that are already Unicode would come out as others.
+        return (text.to_owned(), format!("Đoạn này không phải chữ {}: để nguyên.", settings.from));
+    }
+    match wingosen_typing::convert(text, &settings) {
+        Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
+        None => (String::new(), "Không chuyển được đoạn này.".into()),
+    }
 }
 
 /// How one application types.
@@ -158,6 +186,8 @@ enum Item {
     Row(Row),
     Note(String),
     Try(&'static str, &'static str),
+    /// The field for the text to convert and the one for the result.
+    Convert,
 }
 
 struct Section {
@@ -200,9 +230,27 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                 };
                 all.last_mut().unwrap().items.push(Item::Row(row));
             }
+            // Two choices side by side on Windows: two rows here.
+            Block::Swap(sides) => {
+                for (name, label) in sides.into_iter().filter(|(name, _)| OFFERED.contains(name)) {
+                    let row = Row {
+                        name,
+                        label,
+                        help: String::new(),
+                        example: String::new(),
+                        toggle: false,
+                        enabled: true,
+                        value: state.value(name),
+                        values: state.values_of(name),
+                        choices: state.choices(name),
+                    };
+                    all.last_mut().unwrap().items.push(Item::Row(row));
+                }
+            }
+            Block::Pair(..) => all.push(Section { title: "", items: vec![Item::Convert] }),
             Block::Try(label, help) => all.push(Section { title: label, items: vec![Item::Try(label, help)] }),
             // The one note about the settings offered; the others are about lists not here yet.
-            Block::Note(text) if text.starts_with("Đang bớt khoảng") => {
+            Block::Note(text) if text.starts_with("Đang bớt khoảng") || text.starts_with("Chữ gõ bằng font") => {
                 all.last_mut().unwrap().items.push(Item::Note(text));
             }
             _ => {}
@@ -231,6 +279,7 @@ pub fn pages_json(stored: &str) -> String {
             texts(r.values.clone()),
             texts(r.choices.iter().map(String::as_str).collect())
         ),
+        Item::Convert => "{\"kind\":\"convert\"}".to_string(),
         Item::Note(text) => format!("{{\"kind\":\"note\",\"text\":{}}}", quote(text)),
         Item::Try(label, help) => format!("{{\"kind\":\"try\",\"label\":{},\"help\":{}}}", quote(label), quote(help)),
     };
@@ -282,6 +331,35 @@ fn quote(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_in_an_old_charset_becomes_unicode() {
+        assert_eq!(convert("", "Céng hoµ x· héi"), ("Cộng hoà xã hội".to_string(), "15 ký tự.".to_string()));
+        assert_eq!(convert("", ""), (String::new(), "Kết quả hiện ngay khi dán hoặc gõ.".to_string()));
+        let plain = "ConvertFrom\tUnicode\nConvertStripDiacritics\t1\n";
+        assert_eq!(convert(plain, "Tiếng Việt").0, "Tieng Viet");
+        let upper = "ConvertFrom\tUnicode\nConvertCase\t1\n";
+        assert_eq!(convert(upper, "Tiếng Việt").0, "TIẾNG VIỆT");
+    }
+
+    #[test]
+    fn text_that_is_not_in_the_source_charset_is_left_alone() {
+        // Read as TCVN3, "xã" would come out as "xó".
+        let (result, status) = convert("", "Cộng hoà xã hội");
+        assert_eq!(result, "Cộng hoà xã hội");
+        assert!(status.contains("TCVN3 (ABC)"), "{status}");
+    }
+
+    #[test]
+    fn the_convert_page_has_its_four_settings_and_the_two_fields() {
+        let names: Vec<&str> = rows("", 4).iter().map(|r| r.name).collect();
+        assert_eq!(names, ["ConvertFrom", "ConvertTo", "ConvertCase", "ConvertStripDiacritics"]);
+        assert_eq!(row("", 4, "ConvertFrom").label, "Từ bảng mã");
+        assert_eq!(row("", 4, "ConvertFrom").value, "TCVN3 (ABC)");
+        let json = pages_json("");
+        assert!(json.contains("{\"kind\":\"convert\"}"), "{json}");
+        assert!(!json.contains("ConvertHotkey"), "{json}");
+    }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";
 

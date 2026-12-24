@@ -11,6 +11,6 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 # Word tracking shared with Ngó Sen on Windows. Pinned to a commit on wingosen's main.
-wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "69275d5cf6ee38c3726e960b7eb55e5f8582e87c" }
+wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "d6eeb3e1df10993df964960b4783c5d622f5f2b7" }
 # termios, to ask a terminal device whether it hides typed input.
 libc = "0.2"

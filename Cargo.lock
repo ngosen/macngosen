@@ -41,7 +41,7 @@ dependencies = [
 [[package]]
 name = "ngosen-bamboo"
 version = "0.1.0"
-source = "git+https://github.com/ngosen/ngosen?rev=23416ee66dfd#23416ee66dfd47c96246a3e25b5f9c3ad34debbf"
+source = "git+https://github.com/ngosen/ngosen?rev=1c33983c#1c33983c0ac8d8042f8e5d346a818de26bf10998"
 dependencies = [
  "bamboo-core",
  "libc",
@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "timsen"
 version = "0.2.0"
-source = "git+https://github.com/ngosen/timsen?rev=3f2af2daba89ef7cd94c2b2e924f114c6badf998#3f2af2daba89ef7cd94c2b2e924f114c6badf998"
+source = "git+https://github.com/ngosen/timsen?rev=be5d762a53204f8a5982a042f6e230ab109c94b4#be5d762a53204f8a5982a042f6e230ab109c94b4"
 
 [[package]]
 name = "unicode-ident"
@@ -185,8 +185,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "wingosen-typing"
-version = "1.3.2"
-source = "git+https://github.com/ngosen/wingosen?rev=69275d5cf6ee38c3726e960b7eb55e5f8582e87c#69275d5cf6ee38c3726e960b7eb55e5f8582e87c"
+version = "1.6.0"
+source = "git+https://github.com/ngosen/wingosen?rev=d6eeb3e1df10993df964960b4783c5d622f5f2b7#d6eeb3e1df10993df964960b4783c5d622f5f2b7"
 dependencies = [
  "ngosen-bamboo",
 ]

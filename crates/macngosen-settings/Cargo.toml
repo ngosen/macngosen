@@ -10,3 +10,5 @@ description = "The settings of Ngó Sen on macOS, from the table and the words s
 # The settings table, the pages' words, backups and macro files, shared with Ngó Sen on Windows.
 # Pinned to a commit of wingosen.
 ngosen-settings = { git = "https://github.com/ngosen/wingosen", rev = "281b1b413c51e7153a902ce8c97ec8b278a20791" }
+# The rules of single apps. The same commit as above.
+wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "281b1b413c51e7153a902ce8c97ec8b278a20791" }

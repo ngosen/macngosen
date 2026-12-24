@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 18;
+pub const ABI_VERSION: u32 = 19;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -450,16 +450,92 @@ pub unsafe extern "C" fn mnf_plain_app(list: *const std::ffi::c_char, bundle: *c
     }
 }
 
-/// Takes up the stored settings: on each line a name of the settings table, a tab and the value.
-/// What is missing or unknown types by its default. Returns the index of the input method in use
-/// (Telex, VNI, Telex + VNI).
+/// The text a pointer names; None for null or what is not UTF-8.
 ///
 /// # Safety
-/// `stored` is null or points to a NUL-terminated string.
+/// `pointer` is null or points to a NUL-terminated string that outlives the answer.
+unsafe fn c_text<'a>(pointer: *const std::ffi::c_char) -> Option<&'a str> {
+    if pointer.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(pointer) }.to_str().ok() }
+}
+
+fn owned(text: String) -> *mut std::ffi::c_char {
+    std::ffi::CString::new(text).unwrap_or_default().into_raw()
+}
+
+/// Takes up the settings for the application in front: `stored`, on each line a name of the
+/// settings table, a tab and the value, with what the rule of `bundle` among `rules` (the rules
+/// of single apps, a line each) changes. What is missing or unknown types by its default.
+/// Returns the index of the input method in use there (Telex, VNI, Telex + VNI), plus 128 when the
+/// application is switched off.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_settings_stored(stored: *const std::ffi::c_char) -> u8 {
-    let lines = if stored.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(stored) }.to_str().ok() };
-    catch_unwind(|| crate::settings::apply_stored(lines.unwrap_or("")) as u8).unwrap_or(0)
+pub unsafe extern "C" fn mnf_settings_app(
+    stored: *const std::ffi::c_char,
+    rules: *const std::ffi::c_char,
+    bundle: *const std::ffi::c_char,
+) -> u8 {
+    let (stored, rules, bundle) = unsafe { (c_text(stored), c_text(rules), c_text(bundle)) };
+    catch_unwind(|| {
+        let (method, off) = crate::settings::apply_for(stored.unwrap_or(""), rules.unwrap_or(""), bundle.unwrap_or(""));
+        method as u8 | if off { 128 } else { 0 }
+    })
+    .unwrap_or(0)
+}
+
+/// The rules of single apps with one thing changed for `bundle`: `off` (0 or 1; -1 leaves it), or
+/// `method` (empty: as all apps; null leaves it). `name` is what to call an app that has no rule
+/// yet. A rule that says nothing any more goes unless `keep_empty` is 1. Give the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_rules_set(
+    rules: *const std::ffi::c_char,
+    bundle: *const std::ffi::c_char,
+    name: *const std::ffi::c_char,
+    off: i8,
+    method: *const std::ffi::c_char,
+    keep_empty: u8,
+) -> *mut std::ffi::c_char {
+    let (rules, bundle, name, method) = unsafe { (c_text(rules), c_text(bundle), c_text(name), c_text(method)) };
+    let rules = rules.unwrap_or("");
+    let off = match off {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    };
+    let changed = catch_unwind(|| {
+        macngosen_settings::rule_set(rules, bundle.unwrap_or(""), name.unwrap_or(""), off, method, keep_empty == 1)
+    });
+    owned(changed.unwrap_or_else(|_| rules.to_owned()))
+}
+
+/// The rules without the one of `bundle`. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_rules_removed(
+    rules: *const std::ffi::c_char,
+    bundle: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (rules, bundle) = unsafe { (c_text(rules), c_text(bundle)) };
+    let rules = rules.unwrap_or("");
+    owned(catch_unwind(|| macngosen_settings::rule_removed(rules, bundle.unwrap_or(""))).unwrap_or_else(|_| rules.to_owned()))
+}
+
+/// The rules for the window, as JSON; see `macngosen_settings::rules_json`. Give the string back
+/// to `mnf_string_free`.
+///
+/// # Safety
+/// `rules` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_rules_json(rules: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let rules = unsafe { c_text(rules) };
+    owned(catch_unwind(|| macngosen_settings::rules_json(rules.unwrap_or(""))).unwrap_or_else(|_| "[]".into()))
 }
 
 /// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.
@@ -488,10 +564,10 @@ pub unsafe extern "C" fn mnf_settings_pages(stored: *const std::ffi::c_char) -> 
     std::ffi::CString::new(json).unwrap_or_default().into_raw()
 }
 
-/// Frees a string `mnf_settings_pages` returned.
+/// Frees a string one of the functions here returned.
 ///
 /// # Safety
-/// `text` is null or a pointer `mnf_settings_pages` returned, not freed before.
+/// `text` is null or such a pointer, not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mnf_string_free(text: *mut std::ffi::c_char) {
     if !text.is_null() {

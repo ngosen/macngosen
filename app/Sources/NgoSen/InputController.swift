@@ -149,8 +149,8 @@ final class InputController: IMKInputController {
             if shapes { log.notice("own key") }
             return false
         }
-        Settings.refresh()
         let bundle = client.bundleIdentifier() ?? ""
+        Settings.refresh(for: bundle)
         let listed = isPlain(bundle)
         if listed != plain {
             // Keys typed while the application was listed were not followed.
@@ -260,7 +260,8 @@ final class InputController: IMKInputController {
 
     // The items macOS shows under the input source in its input menu.
     override func menu() -> NSMenu! {
-        Settings.refresh()
+        let bundle = client()?.bundleIdentifier() ?? ""
+        Settings.refresh(for: bundle)
         let menu = NSMenu()
         for (index, name) in Settings.methods.enumerated() {
             let item = NSMenuItem(title: name, action: #selector(chooseMethod(_:)), keyEquivalent: "")
@@ -273,7 +274,6 @@ final class InputController: IMKInputController {
         tone.state = Settings.modernTone ? .on : .off
         menu.addItem(tone)
         menu.addItem(.separator())
-        let bundle = client()?.bundleIdentifier() ?? ""
         let off = NSMenuItem(
             title: bundle.isEmpty ? "Tắt trong ứng dụng này" : "Tắt trong \(Settings.name(of: bundle))",
             action: bundle.isEmpty ? nil : #selector(toggleOff(_:)), keyEquivalent: "")
@@ -291,12 +291,13 @@ final class InputController: IMKInputController {
 
     @objc private func chooseMethod(_ sender: Any?) {
         guard let item = chosen(sender) else { return }
-        Settings.choose(method: item.tag)
+        Settings.choose(method: item.tag, in: client()?.bundleIdentifier() ?? "")
         log.notice("settings: method \(Settings.method, privacy: .public)")
     }
 
     @objc private func toggleTone(_ sender: Any?) {
         Settings.toggleModernTone()
+        Settings.refresh(for: client()?.bundleIdentifier() ?? "")
         log.notice("settings: modern tone \(Settings.modernTone ? 1 : 0, privacy: .public)")
     }
 

@@ -10,8 +10,9 @@ description = "Decides, key by key, whether Ngó Sen may rewrite the word before
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# Word tracking shared with Ngó Sen on Windows. Pinned to a commit on wingosen's main.
-wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "d6eeb3e1df10993df964960b4783c5d622f5f2b7" }
+# Word tracking shared with Ngó Sen on Windows. Pinned to the same commit of wingosen as
+# macngosen-settings: two commits would be two copies of the crate.
+wingosen-typing = { git = "https://github.com/ngosen/wingosen", rev = "281b1b413c51e7153a902ce8c97ec8b278a20791" }
 # The settings table and its words, for the settings window.
 macngosen-settings = { path = "../macngosen-settings" }
 # termios, to ask a terminal device whether it hides typed input.

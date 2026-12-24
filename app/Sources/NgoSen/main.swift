@@ -2,6 +2,11 @@ import Cocoa
 import InputMethodKit
 import os
 
+// The same executable is the settings window when it runs from the helper bundle.
+if Bundle.main.bundleIdentifier?.hasSuffix(SettingsWindow.suffix) == true {
+    SettingsWindow.run()
+}
+
 guard let bundleID = Bundle.main.bundleIdentifier,
     let connection = Bundle.main.infoDictionary?["InputMethodConnectionName"] as? String
 else {
@@ -30,8 +35,6 @@ case "--disable":
     print("disable: \(results)")
     printStatus(bundleID: bundleID)
     exit(results.allSatisfy { $0 == noErr } ? 0 : 1)
-case "--settings":
-    SettingsWindow.run()
 case .some(let other):
     FileHandle.standardError.write(Data("NgoSen: unknown command \(other)\n".utf8))
     exit(2)

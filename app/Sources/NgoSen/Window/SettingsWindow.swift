@@ -9,17 +9,20 @@ let enamel = Color(nsColor: NSColor(name: nil) { look in
         : NSColor(srgbRed: 0x1c / 255, green: 0x6b / 255, blue: 0x5f / 255, alpha: 1)
 })
 
-/// The pages that exist so far, in the order the Linux and Windows windows have them.
-enum Page: String, CaseIterable, Identifiable {
-    case typing = "Gõ chữ"
-    case about = "Giới thiệu"
+/// The page about Ngó Sen: the one page that is not rows of settings.
+let aboutTitle = "Giới thiệu"
 
-    var id: String { rawValue }
-    var icon: String {
-        switch self {
-        case .typing: return "keyboard"
-        case .about: return "info.circle"
-        }
+/// Each page's symbol, by its title; the titles come from Rust.
+func icon(of page: String) -> String {
+    switch page {
+    case "Gõ chữ": return "keyboard"
+    case "Gõ nhanh": return "bolt"
+    case "Nâng cao": return "slider.horizontal.3"
+    case "Theo từng app": return "square.grid.2x2"
+    case "Chuyển mã": return "arrow.left.arrow.right"
+    case "Sao lưu": return "externaldrive"
+    case "Kiểm tra máy": return "stethoscope"
+    default: return "info.circle"
     }
 }
 
@@ -48,38 +51,52 @@ struct SettingRow<Control: View>: View {
     }
 }
 
-struct TypingPage: View {
+/// A page of settings, drawn from what Rust says is on it.
+struct RowsPage: View {
     @EnvironmentObject private var store: SettingsStore
+    let page: PageSpec
     @State private var tried = ""
 
     var body: some View {
         Form {
-            Section {
-                if let method = store.specs["InputMethod"] {
-                    SettingRow(title: method.label, example: example(of: method)) {
-                        Picker(method.label, selection: store.choice(method.name)) {
-                            ForEach(Array(zip(method.values, method.choices)), id: \.0) { value, name in Text(name).tag(value) }
-                        }
-                        .labelsHidden().fixedSize()
-                    }
+            ForEach(page.sections) { section in
+                Section {
+                    ForEach(section.items) { item in row(item) }
+                } header: {
+                    if !section.title.isEmpty { Text(section.title) }
                 }
-            }
-            Section("Gõ thử") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Ô này gõ bằng chính Ngó Sen đang chạy, với cài đặt đang chọn.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    TextField("Gõ thử", text: $tried, prompt: Text("Gõ thử ở đây"))
-                        .labelsHidden().font(.system(size: 17)).textFieldStyle(.roundedBorder)
-                }
-                .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)
     }
 
-    private func example(of spec: SettingSpec) -> String {
-        guard let at = spec.values.firstIndex(of: store.value(spec.name)), spec.examples.indices.contains(at) else { return "" }
-        return spec.examples[at]
+    @ViewBuilder private func row(_ item: PageItem) -> some View {
+        let label = item.label ?? ""
+        switch item.kind {
+        case "choice":
+            SettingRow(title: label, help: item.help ?? "", example: item.example ?? "") {
+                Picker(label, selection: store.choice(item)) {
+                    ForEach(Array(zip(item.values ?? [], item.choices ?? [])), id: \.0) { value, name in Text(name).tag(value) }
+                }
+                // A long choice does not push the help off the row.
+                .labelsHidden().frame(maxWidth: 260, alignment: .trailing).fixedSize()
+            }
+            .disabled(item.enabled == false)
+        case "toggle":
+            SettingRow(title: label, help: item.help ?? "", example: item.example ?? "") {
+                Toggle(label, isOn: store.toggle(item)).labelsHidden().toggleStyle(.switch)
+            }
+            .disabled(item.enabled == false)
+        case "try":
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.help ?? "").font(.callout).foregroundStyle(.secondary)
+                TextField(label, text: $tried, prompt: Text("Gõ thử ở đây"))
+                    .labelsHidden().font(.system(size: 17)).textFieldStyle(.roundedBorder)
+            }
+            .padding(.vertical, 4)
+        default:
+            Text(item.text ?? "").font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -157,7 +174,9 @@ struct SavedBar: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: SettingsStore
-    @State private var page: Page? = .typing
+    @State private var page: String? = "Gõ chữ"
+
+    private var titles: [String] { store.pages.map(\.title) + [aboutTitle] }
 
     var body: some View {
         NavigationSplitView {
@@ -167,25 +186,26 @@ struct SettingsView: View {
                     Text("Ngó Sen").font(.system(size: 20))
                 }
                 .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
-                List(Page.allCases, selection: $page) { item in
+                List(titles, id: \.self, selection: $page) { title in
                     Label {
-                        Text(item.rawValue)
+                        Text(title)
                     } icon: {
                         // The accent marks the page in use only.
-                        Image(systemName: item.icon).foregroundStyle(page == item ? enamel : Color.secondary)
+                        Image(systemName: icon(of: title)).foregroundStyle(page == title ? enamel : Color.secondary)
                     }
-                    .tag(item)
+                    .tag(title)
                 }
             }
             .navigationSplitViewColumnWidth(210)
         } detail: {
             Group {
-                switch page ?? .typing {
-                case .typing: TypingPage()
-                case .about: AboutPage()
+                if let spec = store.pages.first(where: { $0.title == page }) {
+                    RowsPage(page: spec)
+                } else {
+                    AboutPage()
                 }
             }
-            .navigationTitle((page ?? .typing).rawValue)
+            .navigationTitle(page ?? aboutTitle)
             .safeAreaInset(edge: .bottom) {
                 if let saved = store.saved { SavedBar(saved: saved) }
             }
@@ -195,31 +215,25 @@ struct SettingsView: View {
     }
 }
 
-/// Runs the settings window as a process of its own, started with `--settings`.
+/// The settings window: this executable run from the helper bundle inside the input method's.
 enum SettingsWindow {
-    private static let show = Notification.Name("io.github.ngosen.inputmethod.settings.show")
+    /// What the helper's bundle identifier adds to the input method's.
+    static let suffix = ".settings"
     private static var window: NSWindow?
-    private static var lock: Int32 = -1
+    private static let delegate = Delegate()
 
-    /// Whether this process is the only settings window. One that is not asks the other to come
-    /// to the front.
-    private static func alone() -> Bool {
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "NgoSen")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        lock = Darwin.open(folder.appendingPathComponent("settings.lock").path, O_CREAT | O_RDWR, 0o600)
-        guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-            DistributedNotificationCenter.default().postNotificationName(show, object: nil, userInfo: nil, deliverImmediately: true)
+    private final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+        func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+        // Opened again while it runs: macOS starts no second one, the window comes forward.
+        func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+            SettingsWindow.window?.makeKeyAndOrderFront(nil)
             return false
         }
-        return true
     }
 
     static func run() -> Never {
-        guard alone() else { exit(0) }
         let app = NSApplication.shared
-        // No Dock icon: the window belongs to the input method.
-        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
         let store = SettingsStore()
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 560),
@@ -230,23 +244,17 @@ enum SettingsWindow {
         window.center()
         window.setFrameAutosaveName("NgoSenSettings")
         self.window = window
-        let front = {
-            window.makeKeyAndOrderFront(nil)
-            app.activate(ignoringOtherApps: true)
-        }
-        DistributedNotificationCenter.default().addObserver(forName: show, object: nil, queue: .main) { _ in front() }
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in exit(0) }
-        front()
+        window.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps: true)
         app.run()
         exit(0)
     }
 
-    /// Opens the window from the input method: a second process of this executable.
+    /// Opens the window from the input method, or brings the open one forward.
     static func open() {
-        guard let executable = Bundle.main.executableURL else { return }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["--settings"]
-        try? process.run()
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/NgoSenSettings.app")
+        let how = NSWorkspace.OpenConfiguration()
+        how.activates = true
+        NSWorkspace.shared.openApplication(at: helper, configuration: how)
     }
 }

@@ -160,3 +160,85 @@ fn vni_in_a_browser_page() {
         assert_eq!(page.keys(keys), text);
     }
 }
+
+/// Stored values as the shell hands them over: a name, a tab and the value on each line.
+fn stored(lines: &[(&str, &str)]) -> MutexGuard<'static, ()> {
+    let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let text: String = lines.iter().map(|(name, value)| format!("{name}\t{value}\n")).collect();
+    settings::apply_stored(&text);
+    guard
+}
+
+#[test]
+fn nothing_stored_types_by_the_defaults_of_the_table() {
+    let _one = stored(&[]);
+    assert_eq!(typed("vieejt "), "việt ");
+    assert_eq!(typed("hoaf "), "hoà ");
+    assert_eq!(typed("nhw "), "như ");
+    assert_eq!(typed("w "), "w ");
+    assert_eq!(typed("ch]a "), "ch]a ");
+    assert_eq!(typed("windows "), "windows ");
+}
+
+#[test]
+fn w_types_u_horn_where_the_setting_says() {
+    {
+        let _one = stored(&[("W2U", "everywhere")]);
+        assert_eq!(typed("w "), "ư ");
+    }
+    let _one = stored(&[("W2U", "disabled")]);
+    assert_eq!(typed("nhw "), "nhw ");
+    assert_eq!(typed("nhuw "), "như ");
+}
+
+#[test]
+fn brackets_type_o_horn_and_u_horn_where_the_setting_says() {
+    {
+        let _one = stored(&[("BracketTransform", "everywhere")]);
+        assert_eq!(typed("[ "), "ơ ");
+    }
+    let _one = stored(&[("BracketTransform", "non-start")]);
+    assert_eq!(typed("ch]a "), "chưa ");
+    assert_eq!(typed("[ "), "[ ");
+}
+
+#[test]
+fn one_key_types_a_final_or_an_onset_when_switched_on() {
+    {
+        let _one = stored(&[]);
+        assert_eq!(typed("zi "), "zi ");
+    }
+    {
+        let _one = stored(&[("ShortFinals", "1")]);
+        assert_eq!(typed("khoog "), "không ");
+        assert_eq!(typed("zi "), "zi ");
+    }
+    let _one = stored(&[("ShortOnsets", "1")]);
+    assert_eq!(typed("zi "), "đi ");
+}
+
+#[test]
+fn a_word_that_is_not_vietnamese_keeps_its_marks_when_restoring_is_off() {
+    let _one = stored(&[("AutoNonVnRestore", "0")]);
+    assert_ne!(typed("windows "), "windows ");
+    assert_eq!(typed("vieejt "), "việt ");
+}
+
+#[test]
+fn a_stored_value_the_table_does_not_know_types_by_the_default() {
+    let _one = stored(&[("W2U", "always"), ("ShortOnsets", "yes"), ("InputMethod", "VNI"), ("ModernStyle", "0")]);
+    assert_eq!(typed("w "), "w ");
+    assert_eq!(typed("zi "), "zi ");
+    assert_eq!(typed("vie65t "), "việt ");
+    assert_eq!(typed("hoa2 "), "hòa ");
+}
+
+#[test]
+fn stored_values_count_as_a_change_only_when_they_differ() {
+    let _one = stored(&[("W2U", "everywhere")]);
+    let mut field = Box::new();
+    assert_eq!(field.keys("vie"), "vie");
+    // The same values again: the word being typed goes on.
+    settings::apply_stored("W2U\teverywhere\n");
+    assert_eq!(field.keys("ejt "), "việt ");
+}

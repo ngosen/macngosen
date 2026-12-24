@@ -40,6 +40,12 @@ check "menu icon named in Info.plist exists" test -f "$app/Contents/Resources/$(
 check "binary defines each mnf_ function once" test "$(nm "$app/Contents/MacOS/NgoSen" | grep -c ' T _mnf_key$')" = 1
 no_faults() { ! grep -q 'fault executed' "$app/Contents/MacOS/NgoSen"; }
 check "no deliberate defect is compiled in" no_faults
+helper="$app/Contents/Helpers/NgoSenSettings.app"
+helper_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$helper/Contents/Info.plist" 2>/dev/null; }
+# Under the input method's own identifier the open window keeps macOS from starting the input method.
+check "settings window has an identifier of its own" test "$(helper_value CFBundleIdentifier)" = "$id.settings"
+check "settings window is no input method" test -z "$(helper_value InputMethodConnectionName)$(helper_value TISInputSourceID)"
+check "settings window's executable exists" test -x "$helper/Contents/MacOS/$(helper_value CFBundleExecutable)"
 check "signature verifies" codesign --verify --strict "$app"
 check "binary runs from the bundle" "$app/Contents/MacOS/NgoSen" --status
 

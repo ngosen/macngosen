@@ -2,25 +2,51 @@
 //! the whole process.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 
-use wingosen_typing::{TypingSettings, set_settings};
+use wingosen_typing::{TypingSettings, bracket_mode, set_settings, w2u_mode};
 
 /// The input methods offered, by the names the engine knows them by.
-pub const METHODS: [&str; 3] = ["Telex", "VNI", "Telex + VNI"];
+pub const METHODS: [&str; 3] = macngosen_settings::METHODS;
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
+/// What the engine was last given, to tell a change from the same again.
+static APPLIED: Mutex<Option<TypingSettings>> = Mutex::new(None);
+
+/// Takes up the stored settings: on each line a name of the settings table,
+/// a tab and the value. A setting that is not there, or whose value the
+/// table does not know, types by its default. Returns the index in
+/// [`METHODS`] of the input method in use.
+pub fn apply_stored(stored: &str) -> usize {
+    let value = |name: &str| {
+        let found = stored.lines().filter_map(|l| l.split_once('\t')).find(|(n, _)| *n == name).map(|(_, v)| v);
+        macngosen_settings::meaning(name, found).unwrap_or("")
+    };
+    let method = value("InputMethod");
+    let defaults = TypingSettings::default();
+    let settings = TypingSettings {
+        input_method: method.to_owned(),
+        modern_tone_place: value("ModernStyle") == "1",
+        restore_non_vietnamese: value("AutoNonVnRestore") == "1",
+        w2u: w2u_mode(value("W2U")).unwrap_or(defaults.w2u),
+        brackets: bracket_mode(value("BracketTransform")).unwrap_or(defaults.brackets),
+        short_finals: value("ShortFinals") == "1",
+        short_onsets: value("ShortOnsets") == "1",
+        ..defaults
+    };
+    let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
+    if applied.as_ref() != Some(&settings) {
+        set_settings(settings.clone());
+        *applied = Some(settings);
+        CHANGES.fetch_add(1, Ordering::Relaxed);
+    }
+    METHODS.iter().position(|m| *m == method).unwrap_or(0)
+}
 
 /// Takes up `method` (any case; a name not offered types Telex) and where
-/// the tone mark goes. Returns the index in [`METHODS`] of what is in use.
+/// the tone mark goes, with every other setting at its default.
 pub fn apply(method: &str, modern_tone: bool) -> usize {
-    let index = METHODS.iter().position(|m| m.eq_ignore_ascii_case(method.trim())).unwrap_or(0);
-    set_settings(TypingSettings {
-        input_method: METHODS[index].to_owned(),
-        modern_tone_place: modern_tone,
-        ..TypingSettings::default()
-    });
-    CHANGES.fetch_add(1, Ordering::Relaxed);
-    index
+    apply_stored(&format!("InputMethod\t{}\nModernStyle\t{}\n", method.trim(), u8::from(modern_tone)))
 }
 
 /// Counts the changes: a word built before the last one types by old rules.

@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 17;
+pub const ABI_VERSION: u32 = 18;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -450,30 +450,53 @@ pub unsafe extern "C" fn mnf_plain_app(list: *const std::ffi::c_char, bundle: *c
     }
 }
 
-/// Takes up the typing settings for every field of the process: the input
-/// method by name (a name not offered types Telex) and whether the tone mark
-/// goes on the newer place. Returns the index of the input method in use:
-/// 0 Telex, 1 VNI, 2 Telex + VNI.
+/// Takes up the stored settings: on each line a name of the settings table, a tab and the value.
+/// What is missing or unknown types by its default. Returns the index of the input method in use
+/// (Telex, VNI, Telex + VNI).
 ///
 /// # Safety
-/// `method` is null or points to a NUL-terminated string.
+/// `stored` is null or points to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_settings(method: *const std::ffi::c_char, modern_tone: u8) -> u8 {
-    let name = if method.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(method) }.to_str().ok() };
-    catch_unwind(|| crate::settings::apply(name.unwrap_or(""), modern_tone != 0) as u8).unwrap_or(0)
+pub unsafe extern "C" fn mnf_settings_stored(stored: *const std::ffi::c_char) -> u8 {
+    let lines = if stored.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(stored) }.to_str().ok() };
+    catch_unwind(|| crate::settings::apply_stored(lines.unwrap_or("")) as u8).unwrap_or(0)
 }
 
-/// The settings the window offers, as JSON: a list of objects with `name`, `number`, `default`,
-/// `values`, `label`, `choices` and `examples`. The string lives as long as the process.
+/// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.
+/// The string lives as long as the process.
 #[unsafe(no_mangle)]
-pub extern "C" fn mnf_settings_table() -> *const std::ffi::c_char {
-    static TABLE: std::sync::OnceLock<std::ffi::CString> = std::sync::OnceLock::new();
-    TABLE
+pub extern "C" fn mnf_settings_kinds() -> *const std::ffi::c_char {
+    static KINDS: std::sync::OnceLock<std::ffi::CString> = std::sync::OnceLock::new();
+    KINDS
         .get_or_init(|| {
-            let json = catch_unwind(macngosen_settings::table_json).unwrap_or_else(|_| "[]".into());
-            std::ffi::CString::new(json).unwrap_or_default()
+            let kinds = catch_unwind(macngosen_settings::kinds).unwrap_or_default();
+            std::ffi::CString::new(kinds).unwrap_or_default()
         })
         .as_ptr()
+}
+
+/// The pages of the settings window for the stored settings (lines as for `mnf_settings_stored`),
+/// as JSON; see `macngosen_settings::pages_json`. The caller gives the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// `stored` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_settings_pages(stored: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let lines = if stored.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(stored) }.to_str().ok() };
+    let json = catch_unwind(|| macngosen_settings::pages_json(lines.unwrap_or(""))).unwrap_or_else(|_| "[]".into());
+    std::ffi::CString::new(json).unwrap_or_default().into_raw()
+}
+
+/// Frees a string `mnf_settings_pages` returned.
+///
+/// # Safety
+/// `text` is null or a pointer `mnf_settings_pages` returned, not freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_string_free(text: *mut std::ffi::c_char) {
+    if !text.is_null() {
+        drop(unsafe { std::ffi::CString::from_raw(text) });
+    }
 }
 
 /// What a stored value of setting `name` means: one of the setting's values, the default when

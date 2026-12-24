@@ -43,6 +43,17 @@ impl Console {
     /// key would rewrite the word: anything but a clear "no" forgets the
     /// word and passes the key.
     pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
+        crate::settings::type_unicode(false);
+        self.typed(ch, hides_input)
+    }
+
+    /// `key` for a terminal, which shows Unicode only: a stored old charset is put aside.
+    pub fn terminal_key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
+        crate::settings::type_unicode(true);
+        self.typed(ch, hides_input)
+    }
+
+    fn typed(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         if self.settings_seen != crate::settings::changes() {
             // A word begun by the old rules is not followed any further.
             self.settings_seen = crate::settings::changes();

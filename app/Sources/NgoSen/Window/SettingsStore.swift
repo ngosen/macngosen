@@ -115,6 +115,12 @@ final class SettingsStore: NSObject, ObservableObject {
         if Stored.rules() != before { made(name) { Stored.write(rules: before) } }
     }
 
+    func setRule(of app: String, name: String, charset: String) {
+        let before = Stored.rules()
+        Stored.changeRule(of: app, name: name, charset: charset)
+        if Stored.rules() != before { made(name) { Stored.write(rules: before) } }
+    }
+
     func removeRule(of app: String, name: String) {
         let before = Stored.rules()
         Stored.removeRule(of: app)

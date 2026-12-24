@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 27;
+pub const ABI_VERSION: u32 = 28;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -365,7 +365,7 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.key(ch, || tty::app_hides_input(app)) {
+        match console.terminal_key(ch, || tty::app_hides_input(app)) {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
@@ -517,6 +517,27 @@ pub unsafe extern "C" fn mnf_rules_set(
     };
     let changed = catch_unwind(|| {
         macngosen_settings::rule_set(rules, bundle.unwrap_or(""), name.unwrap_or(""), off, method, keep_empty == 1)
+    });
+    owned(changed.unwrap_or_else(|_| rules.to_owned()))
+}
+
+/// The rules of single apps with the charset of `bundle` changed (empty: as all apps). As
+/// `mnf_rules_set` otherwise. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_rules_charset(
+    rules: *const std::ffi::c_char,
+    bundle: *const std::ffi::c_char,
+    name: *const std::ffi::c_char,
+    charset: *const std::ffi::c_char,
+    keep_empty: u8,
+) -> *mut std::ffi::c_char {
+    let (rules, bundle, name, charset) = unsafe { (c_text(rules), c_text(bundle), c_text(name), c_text(charset)) };
+    let rules = rules.unwrap_or("");
+    let changed = catch_unwind(|| {
+        macngosen_settings::rule_charset(rules, bundle.unwrap_or(""), name.unwrap_or(""), charset.unwrap_or(""), keep_empty == 1)
     });
     owned(changed.unwrap_or_else(|_| rules.to_owned()))
 }

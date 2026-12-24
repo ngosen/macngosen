@@ -7,6 +7,7 @@ struct AppsPage: View {
     @State private var open: String?
 
     private static let methods = ["", "Telex", "VNI", "Telex + VNI"]
+    private static let charsets = ["", "Unicode", "TCVN3 (ABC)", "VNI Windows"]
 
     var body: some View {
         Form {
@@ -63,6 +64,13 @@ struct AppsPage: View {
             .labelsHidden().fixedSize()
         }
         // Switched off, the app's keys go through as typed whatever the input method.
+        .disabled(rule.off)
+        SettingRow(title: "Bảng mã") {
+            Picker("Bảng mã", selection: Binding(get: { rule.charset }, set: { store.setRule(of: rule.app, name: rule.name, charset: $0) })) {
+                ForEach(Self.charsets, id: \.self) { Text($0.isEmpty ? "Như chung" : $0).tag($0) }
+            }
+            .labelsHidden().fixedSize()
+        }
         .disabled(rule.off)
         HStack {
             Text(rule.app).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)

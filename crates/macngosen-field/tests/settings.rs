@@ -22,11 +22,12 @@ struct Box {
     lagging: bool,
     address_bar: bool,
     password: bool,
+    terminal: bool,
 }
 
 impl Box {
     fn new() -> Self {
-        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false }
+        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false }
     }
 
     fn keys(&mut self, keys: &str) -> &str {
@@ -41,7 +42,7 @@ impl Box {
                 before: Some(&before),
                 after: Some(None),
                 distrusted: false,
-                terminal: false,
+                terminal: self.terminal,
                 hidden_input: Answer::No,
                 browser: self.lagging,
                 lagging: self.lagging,
@@ -743,4 +744,62 @@ fn the_lock_holds_where_answers_lag_too() {
     assert_eq!(field.keys("vieet"), "viêt");
     tap(&mut field, TapKey::Ctrl);
     assert_eq!(field.keys("s "), "viêts ");
+}
+
+const TCVN3: &str = "InputMethod\tTelex\nOutputCharset\tTCVN3 (ABC)\n";
+
+#[test]
+fn an_old_charset_is_typed_where_the_setting_asks() {
+    {
+        let _one = with_stored(TCVN3);
+        assert_eq!(typed("vieejt nam dduowngf "), "viÖt nam ®\u{ad}êng ");
+    }
+    {
+        let _one = with_stored("InputMethod\tTelex\nOutputCharset\tVNI Windows\n");
+        assert_eq!(typed("vieejt nam dduowngf "), "vieät nam ñöôøng ");
+    }
+    // A name the table does not know types Unicode.
+    let _one = with_stored("InputMethod\tTelex\nOutputCharset\tVISCII\n");
+    assert_eq!(typed("vieejt "), "việt ");
+}
+
+#[test]
+fn a_terminal_is_typed_in_unicode_whatever_the_charset() {
+    let _one = with_stored(TCVN3);
+    let mut field = Box::new();
+    field.terminal = true;
+    assert_eq!(field.keys("vieejt "), "việt ");
+    // And an ordinary field right after is in the charset again.
+    assert_eq!(typed("vieejt "), "viÖt ");
+}
+
+fn console_typed(keys: &str, terminal: bool) -> String {
+    use macngosen_field::console::{Console, Sent};
+    let mut console = Console::new();
+    let mut shown = String::new();
+    for ch in keys.chars() {
+        let sent = if terminal { console.terminal_key(ch, || Answer::No) } else { console.key(ch, || Answer::No) };
+        match sent {
+            Sent::Pass => shown.push(ch),
+            Sent::Text(text) => {
+                for c in text.chars() {
+                    if c == '\u{7f}' || c == '\u{8}' {
+                        shown.pop();
+                    } else {
+                        shown.push(c);
+                    }
+                }
+            }
+        }
+    }
+    shown
+}
+
+#[test]
+fn a_word_remembered_for_a_terminal_is_unicode_whatever_the_charset() {
+    let _one = with_stored(TCVN3);
+    assert_eq!(console_typed("vieejt ", true), "việt ");
+    // A word composed as marked text elsewhere is in the charset.
+    assert_eq!(console_typed("vieejt ", false), "viÖt ");
+    assert_eq!(typed("vieejt "), "viÖt ");
 }

@@ -261,8 +261,15 @@ enum Stored {
         let name: String
         let off: Bool
         let method: String
+        let charset: String
         let summary: String
         var id: String { app }
+    }
+
+    static func changeRule(of bundle: String, name: String, charset: String) {
+        guard let changed = mnf_rules_charset(rules(), bundle, name, charset, 1) else { return }
+        defer { mnf_string_free(changed) }
+        write(rules: String(cString: changed))
     }
 
     static func ruleList() -> [Rule] {

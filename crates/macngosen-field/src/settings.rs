@@ -4,14 +4,14 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use wingosen_typing::{TypingSettings, bracket_mode, set_settings, w2u_mode};
+use wingosen_typing::{QuickOptions, TypingSettings, bracket_mode, set_settings, w2u_mode};
 
 /// The input methods offered, by the names the engine knows them by.
 pub const METHODS: [&str; 3] = macngosen_settings::METHODS;
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
 /// What the engine was last given, to tell a change from the same again.
-static APPLIED: Mutex<Option<TypingSettings>> = Mutex::new(None);
+static APPLIED: Mutex<Option<(TypingSettings, QuickOptions)>> = Mutex::new(None);
 
 /// Takes up the stored settings: on each line a name of the settings table,
 /// a tab and the value. A setting that is not there, or whose value the
@@ -34,10 +34,14 @@ pub fn apply_stored(stored: &str) -> usize {
         short_onsets: value("ShortOnsets") == "1",
         ..defaults
     };
+    let quick = QuickOptions {
+        double_space: value("DoubleSpaceToPeriod") == "1",
+        double_hyphen: value("DoubleHyphenToEmDash") == "1",
+    };
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
-    if applied.as_ref() != Some(&settings) {
+    if applied.as_ref() != Some(&(settings.clone(), quick)) {
         set_settings(settings.clone());
-        *applied = Some(settings);
+        *applied = Some((settings, quick));
         CHANGES.fetch_add(1, Ordering::Relaxed);
     }
     METHODS.iter().position(|m| *m == method).unwrap_or(0)
@@ -52,4 +56,9 @@ pub fn apply(method: &str, modern_tone: bool) -> usize {
 /// Counts the changes: a word built before the last one types by old rules.
 pub(crate) fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
+}
+
+/// Whether two spaces make a period and two hyphens a long dash.
+pub(crate) fn quick() -> QuickOptions {
+    APPLIED.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|a| a.1).unwrap_or_default()
 }

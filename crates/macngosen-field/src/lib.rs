@@ -412,7 +412,7 @@ impl Field {
     /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since
     /// a word start when Space or Enter ends them. Only where the text is read as it is.
     fn symbol_run(&mut self, key: Key, reading: &Reading) -> Option<String> {
-        if reading.lagging || reading.terminal {
+        if reading.terminal || reading.address_bar {
             self.symbols.forget();
             return None;
         }
@@ -456,7 +456,7 @@ impl Field {
         self.edits += 1;
         self.pending = Some(Pending {
             serial: self.edits,
-            lagging: false,
+            lagging: reading.lagging,
             expect,
             caret: caret - delete_utf16 as u64 + insert.encode_utf16().count() as u64,
             was: text.to_owned(),
@@ -464,6 +464,14 @@ impl Field {
             late: false,
             line_end: None,
         });
+        if reading.lagging {
+            // The abbreviation ends a word: what follows is a word typed here from its start.
+            self.typed.clear();
+            self.new_keys("");
+            self.unknown_word = false;
+            self.fresh_start = None;
+            self.next_caret = Some(caret - delete_utf16 as u64 + insert.encode_utf16().count() as u64);
+        }
         Some(Outcome::Replace(edit))
     }
 

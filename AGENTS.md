@@ -36,8 +36,9 @@ is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files 
 handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
-over the keys when they are right before the caret at a word start. Only where the text is read
-as it is; punctuation does not end one yet. The chat
+over the keys when they are right before the caret at a word start, which where answers lag is
+believed only when the answer shows it. Not in a terminal, not in the address bar; punctuation
+does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
 at a word end only where the text is read as it is, because Backspace right after must bring the
 abbreviation back: the shell asks the field before a plain Backspace erases. Those kept as typed
@@ -152,7 +153,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`
   switches the capital that starts a sentence on for the run and types its cases; `--pairs` does
-  the same for two spaces and two hyphens. `--vni` with `marks` in `terminal`, `web` and `document`
+  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own. `--vni` with `marks` in `terminal`, `web` and `document`
   sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it

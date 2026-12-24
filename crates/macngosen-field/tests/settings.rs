@@ -420,6 +420,21 @@ fn an_abbreviation_with_a_digit_or_a_symbol_is_replaced_at_the_space() {
 }
 
 #[test]
+fn an_abbreviation_with_a_symbol_is_replaced_where_answers_lag_but_not_in_an_address_or_a_terminal() {
+    let _table = with_macros(true, true, "a1\tmột\n>=\t≥\n");
+    let mut browser = Box::new();
+    browser.lagging = true;
+    assert_eq!(browser.keys("a1 x >= vieejt "), "một x ≥ việt ");
+    let mut bar = Box::new();
+    bar.lagging = true;
+    bar.address_bar = true;
+    assert_eq!(bar.keys("a1 >= "), "a1 >= ");
+    let mut terminal = Box::new();
+    terminal.terminal = true;
+    assert_eq!(terminal.keys("a1 >= "), "a1 >= ");
+}
+
+#[test]
 fn an_abbreviation_with_a_symbol_stays_when_abbreviations_are_off() {
     let _table = with_macros(false, true, ">=\t≥\n");
     let mut field = Box::new();

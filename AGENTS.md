@@ -55,7 +55,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   in. Use a separate macOS account or a VM, not the maintainer's own account, unless told to.
 - `tools/measure` types through the installed input method into a window it opens itself and
   compares real values: `swift build -c release --package-path tools/measure`, then
-  `tools/measure/.build/release/measure` with `terminal <bundle id>`, `field` (a fixture window with
+  `tools/measure/.build/release/measure` with `terminal <bundle id>` (for VS Code: a new terminal
+  in the window that is open, typed into only while its box has the focus, ended afterwards), `field` (a fixture window with
   an ordinary, a password and a read-only field), `web <bundle id>` (a page served to a browser
   on this machine) or `document <bundle id>` (a file of its own opened in a real application) or
   `search` (the Apps panel's search field, or the same panel opened as Spotlight with `--spotlight`;

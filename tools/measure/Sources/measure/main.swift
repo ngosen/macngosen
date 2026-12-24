@@ -315,6 +315,8 @@ func usage() -> Never {
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
                  --allow-other-tools run although another typing tool is running
+                 --vni               with marks in terminal, web and document: the
+                                     input method types VNI and VNI cases are typed
         modes: marks: the input method, marks expected; passive: the input
                method, no marks expected; abc: the plain keyboard; plain:
                the input method with the application on the list of those
@@ -340,7 +342,10 @@ if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let 
     keyGap = gap * 1000
 }
 overlap = arguments.contains("--overlap")
-atexit { release() }
+atexit {
+    release()
+    Method.end()
+}
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {
     exit(runField(marks: arguments[2] == "marks"))
@@ -459,6 +464,7 @@ do {
     try select(arguments[3] == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
     let wantedSource = currentSource()
     Plain.begin(bundle)
+    Method.begin()
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -487,7 +493,11 @@ do {
             try $0.line("jt > 9")
             try $0.key(enter)
         }, marks: "vieejt", passive: "vieejt")
-    for test in Plain.mode == "switched" ? [listed] : cases {
+    // File names without digits: a digit after a letter is a VNI key.
+    let vniCases = zip(["va", "vb", "vc", "vd", "ve"], vniLines).map { file, line in
+        Case(name: file, steps: { try $0.line("echo \(line.1) > \(file)"); try $0.key(enter) }, marks: line.2.trimmingCharacters(in: .whitespaces), passive: line.1)
+    }
+    for test in Plain.mode == "switched" ? [listed] : Method.vni ? vniCases : cases {
         try test.steps(target)
         usleep(700_000)
         let path = folder.appendingPathComponent(test.name).path

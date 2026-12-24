@@ -11,6 +11,7 @@ pub mod standin;
 pub mod ffi;
 pub mod memory;
 pub mod plain;
+pub mod settings;
 pub mod tty;
 
 use wingosen_typing::{LEAD_CHARS, Word, is_word_char, joins_word, suffix_edit, trailing_word};
@@ -172,6 +173,8 @@ pub struct Field {
     /// The engine after the keys of an owed word, and the word they make,
     /// for the one decision that follows.
     catching: Option<(Word, String)>,
+    /// The settings changes this field has taken up.
+    settings_seen: u64,
 }
 
 impl Default for Field {
@@ -184,6 +187,7 @@ impl Field {
     pub fn new() -> Self {
         Self {
             word: Word::new(),
+            settings_seen: settings::changes(),
             password_ban: false,
             edit_ban: false,
             pending: None,
@@ -297,6 +301,12 @@ impl Field {
     /// Decides what one key does. Asked afresh for every key: only a ban is
     /// remembered.
     pub fn key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        if self.settings_seen != settings::changes() {
+            // A word begun by the old rules is not followed any further.
+            self.settings_seen = settings::changes();
+            self.word.reload();
+            self.moved();
+        }
         if !reading.lagging {
             return self.decide(key, reading);
         }

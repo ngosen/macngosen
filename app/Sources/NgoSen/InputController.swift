@@ -113,8 +113,7 @@ final class InputController: IMKInputController {
         #if FAULTS
             if faulted("ignore-plain") { return false }
         #endif
-        guard let list = UserDefaults.standard.stringArray(forKey: "PlainApps"), !list.isEmpty else { return false }
-        return mnf_plain_app(list.joined(separator: "\n"), bundle) == 1
+        return Settings.isOff(in: bundle)
     }
 
     /// Nothing remembered describes the text any more. The bans a password
@@ -150,6 +149,7 @@ final class InputController: IMKInputController {
             if shapes { log.notice("own key") }
             return false
         }
+        Settings.refresh()
         let bundle = client.bundleIdentifier() ?? ""
         let listed = isPlain(bundle)
         if listed != plain {
@@ -256,6 +256,52 @@ final class InputController: IMKInputController {
         guard !composing.isEmpty || !extra.isEmpty else { return }
         client.insertText(composing + extra, replacementRange: NSRange(location: NSNotFound, length: 0))
         composing = ""
+    }
+
+    // The items macOS shows under the input source in its input menu.
+    override func menu() -> NSMenu! {
+        Settings.refresh()
+        let menu = NSMenu()
+        for (index, name) in Settings.methods.enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(chooseMethod(_:)), keyEquivalent: "")
+            item.tag = index
+            item.state = index == Settings.method ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let tone = NSMenuItem(title: "Bỏ dấu kiểu mới (oà, uý)", action: #selector(toggleTone(_:)), keyEquivalent: "")
+        tone.state = Settings.modernTone ? .on : .off
+        menu.addItem(tone)
+        menu.addItem(.separator())
+        let bundle = client()?.bundleIdentifier() ?? ""
+        let off = NSMenuItem(
+            title: bundle.isEmpty ? "Tắt trong ứng dụng này" : "Tắt trong \(Settings.name(of: bundle))",
+            action: bundle.isEmpty ? nil : #selector(toggleOff(_:)), keyEquivalent: "")
+        off.state = Settings.isOff(in: bundle) ? .on : .off
+        menu.addItem(off)
+        return menu
+    }
+
+    /// InputMethodKit hands a dictionary that holds the item chosen.
+    private func chosen(_ sender: Any?) -> NSMenuItem? {
+        (sender as? [AnyHashable: Any])?[kIMKCommandMenuItemName] as? NSMenuItem ?? sender as? NSMenuItem
+    }
+
+    @objc private func chooseMethod(_ sender: Any?) {
+        guard let item = chosen(sender) else { return }
+        Settings.choose(method: item.tag)
+        log.notice("settings: method \(Settings.method, privacy: .public)")
+    }
+
+    @objc private func toggleTone(_ sender: Any?) {
+        Settings.toggleModernTone()
+        log.notice("settings: modern tone \(Settings.modernTone ? 1 : 0, privacy: .public)")
+    }
+
+    @objc private func toggleOff(_ sender: Any?) {
+        guard let bundle = client()?.bundleIdentifier() else { return }
+        Settings.toggleOff(in: bundle)
+        log.notice("settings: off here \(Settings.isOff(in: bundle) ? 1 : 0, privacy: .public)")
     }
 
     override func commitComposition(_ sender: Any!) {

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 15
+#define MNF_ABI_VERSION 16
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -111,6 +111,10 @@ uint8_t mnf_banned(const MnfField *field);
 /* 1 when the user's list of applications to type in without marks
  * (one entry a line; a trailing * matches a beginning) names the bundle. */
 uint8_t mnf_plain_app(const char *list, const char *bundle);
+
+// Typing settings for every field of the process. A name not offered types
+// Telex. Returns the input method in use: 0 Telex, 1 VNI, 2 Telex + VNI.
+uint8_t mnf_settings(const char *method, uint8_t modern_tone);
 
 // The kind of box whose class list (white-space separated) this is, that
 // holds this many characters and has its caret there (negative: not said):

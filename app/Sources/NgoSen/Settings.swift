@@ -197,7 +197,15 @@ enum Stored {
         return String(cString: raw)
     }
     /// What is the Mac's own and no part of a backup.
-    private static let own: Set<String> = ["AskedAccessibility", "PlainApps"]
+    private static let own: Set<String> = ["AskedAccessibility", "PlainApps", accessibilityKey]
+
+    /// Whether the input method may control other applications, as it last saw: the settings
+    /// window is another program and cannot ask for it.
+    static let accessibilityKey = "StatusAccessibility"
+
+    static func note(accessibility granted: Bool) {
+        if defaults.object(forKey: accessibilityKey) as? Bool != granted { defaults.set(granted, forKey: accessibilityKey) }
+    }
 
     private static var domain: [String: Any] {
         let id = Bundle.main.bundleIdentifier ?? ""

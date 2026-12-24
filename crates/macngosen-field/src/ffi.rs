@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 28;
+pub const ABI_VERSION: u32 = 29;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -881,6 +881,28 @@ pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_
         _ => wingosen_typing::TapKey::Other,
     };
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
+}
+
+/// The machine check as JSON for the window (`macngosen_settings::checks_json`), from the facts
+/// it gathered. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `facts` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_checks(facts: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let facts = unsafe { c_text(facts) }.unwrap_or("");
+    owned(catch_unwind(|| macngosen_settings::checks_json(facts)).unwrap_or_default())
+}
+
+/// The report "Chép thông tin máy" copies (`macngosen_settings::machine_info`). Give the string
+/// back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_machine_info(facts: *const std::ffi::c_char, stored: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (facts, stored) = unsafe { (c_text(facts), c_text(stored)) };
+    owned(catch_unwind(|| macngosen_settings::machine_info(facts.unwrap_or(""), stored.unwrap_or(""))).unwrap_or_default())
 }
 
 /// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to

@@ -30,6 +30,7 @@ final class InputController: IMKInputController {
             fault = UserDefaults.standard.string(forKey: "Fault") ?? ""
         #endif
         mnf_activated(field)
+        Stored.note(accessibility: AXIsProcessTrusted())
         // "Show password" activates a session with the password under the
         // caret; the ban of the session before it would be gone.
         // Not in a terminal: its prompts come and go on one line, and the

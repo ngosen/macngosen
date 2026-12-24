@@ -15,6 +15,7 @@ let enamel = Color(nsColor: NSColor(name: nil) { look in
 let aboutTitle = "Giới thiệu"
 let appsTitle = "Theo từng app"
 let backupTitle = "Sao lưu"
+let checkTitle = "Kiểm tra máy"
 
 /// Each page's symbol, by its title; the titles come from Rust.
 func icon(of page: String) -> String {
@@ -169,6 +170,72 @@ struct ConvertFields: View {
     }
 }
 
+/// What Ngó Sen needs on this Mac, checked, and what to send with a fault.
+struct CheckPage: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var checks = SettingsStore.Checks()
+
+    var body: some View {
+        Form {
+            Section {
+                SettingRow(title: checks.title, help: checks.help) {
+                    Button("Kiểm tra lại") { checks = store.checks() }
+                }
+            }
+            Section {
+                ForEach(checks.checks) { check in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        // A shape of its own per state, and its name for VoiceOver: never colour alone.
+                        Image(systemName: Self.symbol(check.kind))
+                            .foregroundStyle(check.kind == "fix" ? Color.orange : check.kind == "ok" ? enamel : Color.secondary)
+                            .accessibilityLabel(Self.state(check.kind))
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(check.title)
+                            Text(check.detail).font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Section("Gửi lỗi") {
+                SettingRow(
+                    title: "Lưu nhật ký gõ",
+                    help: "Bấm ngay sau khi gõ bị lỗi, rồi gửi tệp đó. Tệp ghi việc bộ gõ làm trong 5 phút vừa qua, không có chữ đã gõ."
+                ) {
+                    Button("Lưu nhật ký gõ…", action: saveLog)
+                }
+                SettingRow(
+                    title: "Thông tin máy",
+                    help: "Phiên bản macOS và Ngó Sen, các cài đặt và kết quả kiểm tra ở trên. Không có chữ đã gõ, không có nội dung gõ tắt."
+                ) {
+                    Button("Chép thông tin máy") { store.copyMachineInfo() }.buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { checks = store.checks() }
+    }
+
+    private static func symbol(_ kind: String) -> String {
+        kind == "ok" ? "checkmark.circle.fill" : kind == "fix" ? "exclamationmark.triangle.fill" : "info.circle"
+    }
+
+    private static func state(_ kind: String) -> String {
+        kind == "ok" ? "Ổn" : kind == "fix" ? "Cần sửa" : "Lưu ý"
+    }
+
+    private func saveLog() {
+        let panel = NSSavePanel()
+        panel.title = "Lưu nhật ký gõ"
+        panel.nameFieldStringValue = "ngosen-nhat-ky.txt"
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        store.saveLog(to: file)
+    }
+}
+
 /// Everything stored, out to a file and back from one.
 struct BackupPage: View {
     @EnvironmentObject private var store: SettingsStore
@@ -297,7 +364,7 @@ struct SettingsView: View {
     private var titles: [String] {
         var all = store.pages.map(\.title)
         all.insert(appsTitle, at: all.firstIndex(of: "Chuyển mã") ?? all.endIndex)
-        return all + [backupTitle, aboutTitle]
+        return all + [backupTitle, checkTitle, aboutTitle]
     }
 
     var body: some View {
@@ -327,6 +394,8 @@ struct SettingsView: View {
                     AppsPage()
                 } else if page == backupTitle {
                     BackupPage()
+                } else if page == checkTitle {
+                    CheckPage()
                 } else {
                     AboutPage()
                 }

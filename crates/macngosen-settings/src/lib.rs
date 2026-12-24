@@ -134,6 +134,116 @@ pub fn learned_forget_all(learned: &Path) -> String {
     }
 }
 
+/// One line of the machine check: `fix` rows count as work to do, a `note` only says something.
+struct Check {
+    kind: &'static str,
+    title: &'static str,
+    detail: String,
+    /// The same for the copied report, in English.
+    report: String,
+}
+
+/// The facts the window gathers, a line each of name, a tab and value: `listed`, `table`,
+/// `secure` (1 or 0), `accessibility` (1, 0, or empty when the input method has not said yet)
+/// and `others` (the other typing tools running, by name, with commas).
+fn checks(facts: &str) -> Vec<Check> {
+    let fact = |name: &str| find(facts, name).map(str::trim).unwrap_or("");
+    let mut all = Vec::new();
+    let listed = fact("listed") == "1";
+    all.push(Check {
+        kind: if listed { "ok" } else { "fix" },
+        title: "Ngó Sen trong danh sách bàn phím",
+        detail: if listed {
+            "Đã có trong Cài đặt hệ thống › Bàn phím › Nguồn nhập.".into()
+        } else {
+            "Chưa có: mở Cài đặt hệ thống › Bàn phím › Nguồn nhập, bấm +, chọn Tiếng Việt rồi Ngó Sen.".into()
+        },
+        report: format!("input source listed: {}", if listed { "yes" } else { "NO" }),
+    });
+    let others = fact("others");
+    all.push(Check {
+        kind: if others.is_empty() { "ok" } else { "fix" },
+        title: "Bộ gõ tiếng Việt khác",
+        detail: if others.is_empty() {
+            "Không có bộ gõ nào khác đang chạy.".into()
+        } else {
+            format!("{others} đang chạy cùng lúc: hai bộ gõ cùng sửa một chữ sẽ ra chữ sai. Thoát {others} khi dùng Ngó Sen.")
+        },
+        report: format!("other typing tools running: {}", if others.is_empty() { "none" } else { others }),
+    });
+    let table = fact("table") == "1";
+    all.push(Check {
+        kind: if table { "ok" } else { "fix" },
+        title: "Bảng từ để sửa chữ và đoán dấu",
+        detail: if table {
+            "Có trong bản cài.".into()
+        } else {
+            "Thiếu trong bản cài: Sửa chữ gõ sai và Đoán dấu không chạy. Cài lại Ngó Sen.".into()
+        },
+        report: format!("word table in the bundle: {}", if table { "yes" } else { "NO" }),
+    });
+    let (kind, detail) = match fact("accessibility") {
+        "1" => ("ok", "Đã cấp: Ngó Sen gõ được dấu trong Warp và cửa sổ dòng lệnh của VS Code."),
+        "0" => (
+            "note",
+            "Chưa cấp: trong Warp và cửa sổ dòng lệnh của VS Code chữ ra không dấu. Nếu dùng hai nơi đó, cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong Cài đặt hệ thống.",
+        ),
+        _ => ("note", "Chưa biết: gõ thử một chữ bằng Ngó Sen rồi bấm Kiểm tra lại."),
+    };
+    all.push(Check {
+        kind,
+        title: "Quyền Trợ năng",
+        detail: detail.into(),
+        report: format!("accessibility: {}", match fact("accessibility") { "1" => "granted", "0" => "not granted", _ => "unknown" }),
+    });
+    let secure = fact("secure") == "1";
+    all.push(Check {
+        kind: if secure { "note" } else { "ok" },
+        title: "Chế độ nhập mật khẩu của macOS",
+        detail: if secure {
+            "Một app đang giữ chế độ này: Ngó Sen không gõ dấu trong app đó. Thường hết khi rời ô mật khẩu; kéo dài thì thoát app đang giữ.".into()
+        } else {
+            "Không app nào đang giữ.".into()
+        },
+        report: format!("secure input held: {}", if secure { "yes" } else { "no" }),
+    });
+    all
+}
+
+/// The machine check for the window: `{title, help, checks: [{kind, title, detail}]}`.
+pub fn checks_json(facts: &str) -> String {
+    let all = checks(facts);
+    let fixes = all.iter().filter(|c| c.kind == "fix").count();
+    let (title, help) = match fixes {
+        0 => ("Mọi thứ đã sẵn sàng".to_string(), "Ngó Sen có đủ những gì nó cần trên máy này."),
+        n => (format!("Có {n} việc cần sửa"), "Làm theo hướng dẫn ở dòng bị lỗi, rồi bấm Kiểm tra lại."),
+    };
+    let rows: Vec<String> = all
+        .iter()
+        .map(|c| format!("{{\"kind\":{},\"title\":{},\"detail\":{}}}", quote(c.kind), quote(c.title), quote(&c.detail)))
+        .collect();
+    format!("{{\"title\":{},\"help\":{},\"checks\":[{}]}}", quote(&title), quote(help), rows.join(","))
+}
+
+/// What "Chép thông tin máy" copies: the versions the window names (`macos`, `version` among the
+/// facts), the checks, and the settings by name. No typed text and nothing of the tables: of
+/// abbreviations, own words and rules only how many there are (`macros`, `words`, `rules`).
+pub fn machine_info(facts: &str, stored: &str) -> String {
+    let fact = |name: &str| find(facts, name).map(str::trim).unwrap_or("?");
+    let mut out = format!("Ngó Sen {} on macOS {}\n", fact("version"), fact("macos"));
+    for check in checks(facts) {
+        out += &format!("{}\n", check.report);
+    }
+    out += &format!("abbreviations: {}, own words: {}, app rules: {}\n", fact("macros"), fact("words"), fact("rules"));
+    out += "settings:\n";
+    for name in OFFERED {
+        if let Some(value) = meaning(name, find(stored, name).map(str::trim)) {
+            out += &format!("  {name} = {value}{}\n", if find(stored, name).is_some() { "" } else { " (default)" });
+        }
+    }
+    out
+}
+
 /// Whether the stored settings switch the user's own words on.
 pub fn words_on(stored: &str) -> bool {
     keys::spec("EnableDictionary").is_some_and(|spec| spec.read(find(stored, "EnableDictionary").map(str::trim), true) == "1")
@@ -971,6 +1081,38 @@ mod tests {
         assert_eq!(rule_charset(&rules, "com.example.Old", "Old", "", false), "");
         // A name that is no charset changes nothing to one.
         assert_eq!(rule_charset("", "com.example.Old", "Old", "VISCII", false), "");
+    }
+
+    const GOOD: &str = "listed\t1\ntable\t1\naccessibility\t1\nsecure\t0\nothers\t\n";
+
+    #[test]
+    fn a_machine_with_all_it_needs_says_so() {
+        let json = checks_json(GOOD);
+        assert!(json.starts_with("{\"title\":\"Mọi thứ đã sẵn sàng\""), "{json}");
+        assert!(!json.contains("\"kind\":\"fix\"") && !json.contains("\"kind\":\"note\""), "{json}");
+        assert_eq!(json.matches("\"kind\":\"ok\"").count(), 5);
+    }
+
+    #[test]
+    fn what_is_wrong_is_counted_and_what_is_only_worth_knowing_is_not() {
+        // Another typing tool and no keyboard entry are faults; no permission and a held
+        // password mode are notes.
+        let json = checks_json("listed\t0\ntable\t1\naccessibility\t0\nsecure\t1\nothers\tOpenKey, EVKey\n");
+        assert!(json.starts_with("{\"title\":\"Có 2 việc cần sửa\""), "{json}");
+        assert!(json.contains("OpenKey, EVKey đang chạy cùng lúc"), "{json}");
+        assert_eq!(json.matches("\"kind\":\"note\"").count(), 2);
+        // Nothing said yet about the permission is not "not granted".
+        assert!(checks_json("listed\t1\ntable\t1\n").contains("Chưa biết: gõ thử"));
+    }
+
+    #[test]
+    fn the_copied_report_has_settings_and_counts_but_no_tables() {
+        let facts = format!("{GOOD}version\t0.1\nmacos\t27.3\nmacros\t3\nwords\t2\nrules\t1\n");
+        let info = machine_info(&facts, "InputMethod\tVNI\n");
+        assert!(info.starts_with("Ngó Sen 0.1 on macOS 27.3\n"), "{info}");
+        assert!(info.contains("  InputMethod = VNI\n") && info.contains("  ModernStyle = 1 (default)\n"), "{info}");
+        assert!(info.contains("abbreviations: 3, own words: 2, app rules: 1\n"), "{info}");
+        assert!(info.contains("accessibility: granted\n"), "{info}");
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

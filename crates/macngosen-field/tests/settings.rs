@@ -653,16 +653,29 @@ fn nothing_is_guessed_where_the_text_is_not_read_as_it_is() {
 }
 
 #[test]
-fn what_was_typed_is_learned_once_the_field_is_left() {
+fn what_was_typed_is_learned_listed_and_forgotten() {
     let _g = guessing(FIX);
     settings::apply_guess(wingosen_typing::guess_options(None, Some(1)), true, 2);
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let (table, names) = (data.join("tiny.timsen"), data.join("tiny.names"));
     let learned = std::env::temp_dir().join(format!("macngosen-learned-{}", std::process::id()));
     let _ = std::fs::remove_file(&learned);
     let mut field = Box::new();
-    assert_eq!(field.keys("tooi ddi hocj "), "tôi đi học ");
+    for _ in 0..4 {
+        field.keys("tooi gawjp quyeenf bajn. ");
+    }
     // Leaving the field ends the sentence, which is what the store learns from.
     field.field.moved();
     assert_eq!(wingosen_typing::save_and_wait(), Ok(true));
     assert!(std::fs::metadata(&learned).is_ok_and(|m| m.len() > 0));
-    let _ = std::fs::remove_file(&learned);
+    let view = |wanted: &str| macngosen_settings::learned_view(&table, &names, &learned, wanted);
+    // Only the words the table lacks.
+    assert_eq!(view(""), r#"{"line":"Đã học 2 chữ mới.","count":2,"words":["gặp","quyền"]}"#);
+    assert_eq!(view("QUYỀN"), r#"{"line":"Đã học 2 chữ mới.","count":2,"words":["quyền"]}"#);
+    assert_eq!(macngosen_settings::learned_forget(&table, &names, &learned, "quyền"), "Đã quên “quyền”.");
+    assert_eq!(view(""), r#"{"line":"Đã học 1 chữ mới.","count":1,"words":["gặp"]}"#);
+    assert_eq!(macngosen_settings::learned_forget_all(&learned), "Đã quên hết những gì Đoán dấu đã học.");
+    assert_eq!(view(""), r#"{"line":"Chưa học chữ mới nào.","count":0,"words":[]}"#);
+    // A table that cannot be read is said, not shown as nothing learned.
+    assert!(macngosen_settings::learned_view(&data.join("none"), &names, &learned, "").contains("Chưa đọc được"));
 }

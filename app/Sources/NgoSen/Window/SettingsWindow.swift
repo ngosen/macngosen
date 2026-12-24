@@ -97,6 +97,8 @@ struct RowsPage: View {
             ChatList()
         case "mine":
             MineList()
+        case "learned":
+            LearnedList()
         case "convert":
             ConvertFields()
         case "try":

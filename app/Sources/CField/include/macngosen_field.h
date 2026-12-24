@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 25
+#define MNF_ABI_VERSION 26
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -171,6 +171,10 @@ char *mnf_mine_without(const char *words, const char *word);
 void mnf_guess(const char *stored, const char *table, const char *names, const char *learned);
 /* Saves what the word store learned. */
 void mnf_learned_save(void);
+/* JSON of the new words the word store learned. Free with mnf_string_free. */
+char *mnf_learned_view(const char *table, const char *names, const char *learned, const char *wanted);
+/* Forgets one learned word, or all of them when word is null: what to say. Free with mnf_string_free. */
+char *mnf_learned_forget(const char *table, const char *names, const char *learned, const char *word);
 void mnf_chat(const char *stored, const char *file);
 // JSON [{key, text, kept}]; give it to mnf_string_free.
 char *mnf_chat_list(const char *file);

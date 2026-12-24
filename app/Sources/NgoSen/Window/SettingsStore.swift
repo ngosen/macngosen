@@ -201,6 +201,29 @@ final class SettingsStore: NSObject, ObservableObject {
         _ = tookWords(mnf_mine_without(Stored.words(), word))
     }
 
+    /// The new words the word store learned.
+    struct LearnedView: Decodable {
+        var line = ""
+        var count = 0
+        var words: [String] = []
+    }
+
+    /// Opens a store of its own for the call: tens of milliseconds, so not at every redraw.
+    func learnedView(wanted: String) -> LearnedView {
+        let (table, names) = (Stored.shipped("diacritics.timsen"), Stored.shipped("diacritics.names"))
+        guard let raw = mnf_learned_view(table, names, Stored.learnedFile, wanted) else { return LearnedView() }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode(LearnedView.self, from: Data(String(cString: raw).utf8))) ?? LearnedView()
+    }
+
+    /// Forgets one learned word, or all of them. Not undone: the word is learned again when typed.
+    func forgetLearned(_ word: String?) {
+        let (table, names) = (Stored.shipped("diacritics.timsen"), Stored.shipped("diacritics.names"))
+        guard let raw = mnf_learned_forget(table, names, Stored.learnedFile, word) else { return }
+        defer { mnf_string_free(raw) }
+        say(String(cString: raw), stays: 5)
+    }
+
     func importMacros(from file: URL) {
         let name = file.lastPathComponent
         guard let bytes = try? Data(contentsOf: file) else { return say("Không đọc được tệp “\(name)”. Chưa đổi gì.") }

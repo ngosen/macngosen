@@ -49,8 +49,13 @@ final class SettingsStore: NSObject, ObservableObject {
     @Published private(set) var rules: [Stored.Rule] = []
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
+    /// Counts the reloads that found something changed.
+    @Published private(set) var stamp = 0
+
     private var serial = 0
-    private var shown = "\u{0}"
+    /// What the pages were last built from; nil before the first time, when nothing stored is
+    /// still something to show.
+    private var shown: String?
 
     override init() {
         super.init()
@@ -76,6 +81,7 @@ final class SettingsStore: NSObject, ObservableObject {
         let lines = Stored.lines(), rules = Stored.rules()
         if lines + "\u{0}" + rules == shown { return }
         shown = lines + "\u{0}" + rules
+        stamp += 1
         self.rules = Stored.ruleList()
         guard let raw = mnf_settings_pages(lines) else { return }
         defer { mnf_string_free(raw) }

@@ -30,6 +30,8 @@ case "--disable":
     print("disable: \(results)")
     printStatus(bundleID: bundleID)
     exit(results.allSatisfy { $0 == noErr } ? 0 : 1)
+case "--settings":
+    SettingsWindow.run()
 case .some(let other):
     FileHandle.standardError.write(Data("NgoSen: unknown command \(other)\n".utf8))
     exit(2)

@@ -8,7 +8,13 @@ An input method that rewrites the word before the caret in place where the field
 passes keys through everywhere else. The input menu of macOS carries the settings, under the
 input source's name and only while a session of this input method is live in the application in
 front: the input method (Telex, VNI, Telex + VNI), where the tone mark goes, and "off in this
-application", which is the `PlainApps` list below. The engine keeps one set of settings for the
+application", which is the `PlainApps` list below, and "Cài đặt…", which starts the settings
+window: the same executable run with `--settings`, a SwiftUI window in a process of its own (one
+at a time) that stores each change at once and offers to undo it. Which settings the window
+offers, their values, defaults and words come from `crates/macngosen-settings`, which takes them
+from the `ngosen-settings` crate of ngosen/wingosen (the table `settings/keys.tsv` and the words
+shared with the Windows window), pinned by commit. The window has the pages "Gõ chữ" and "Giới
+thiệu" so far. The engine keeps one set of settings for the
 process; which names are valid is decided in Rust, the stored choice is compared at every key (so
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other

@@ -279,6 +279,8 @@ final class InputController: IMKInputController {
             action: bundle.isEmpty ? nil : #selector(toggleOff(_:)), keyEquivalent: "")
         off.state = Settings.isOff(in: bundle) ? .on : .off
         menu.addItem(off)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Cài đặt…", action: #selector(openSettings(_:)), keyEquivalent: ""))
         return menu
     }
 
@@ -296,6 +298,10 @@ final class InputController: IMKInputController {
     @objc private func toggleTone(_ sender: Any?) {
         Settings.toggleModernTone()
         log.notice("settings: modern tone \(Settings.modernTone ? 1 : 0, privacy: .public)")
+    }
+
+    @objc private func openSettings(_ sender: Any?) {
+        SettingsWindow.open()
     }
 
     @objc private func toggleOff(_ sender: Any?) {

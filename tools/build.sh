@@ -22,7 +22,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
-cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
+cp app/Resources/MenuIcon.tiff app/Resources/Logo.png "$app/Contents/Resources/"
 # Ad hoc by default. A fixed identity from the keychain keeps permissions the
 # user granted (Accessibility) across rebuilds; it is named in the
 # environment, never in the repository.

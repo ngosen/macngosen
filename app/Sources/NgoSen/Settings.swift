@@ -6,15 +6,26 @@ import CField
 enum Settings {
     static let methods = ["Telex", "VNI", "Telex + VNI"]
     private static let methodKey = "InputMethod"
-    private static let toneKey = "ModernTonePlace"
+    // The names of the table shared with Linux and Windows.
+    private static let toneKey = "ModernStyle"
     private static let plainKey = "PlainApps"
 
     /// The input method in use, as Rust answered.
     private(set) static var method = 0
 
-    static var modernTone: Bool {
-        UserDefaults.standard.object(forKey: toneKey) as? Bool ?? true
+    /// Stored as a number, as the table says; read through Rust, which knows the default.
+    private static func meaning(_ key: String) -> String {
+        let stored: String?
+        switch UserDefaults.standard.object(forKey: key) {
+        case let text as String: stored = text
+        case let number as NSNumber: stored = number.stringValue
+        default: stored = nil
+        }
+        let answer = stored.map { text in text.withCString { mnf_setting_meaning(key, $0) } } ?? mnf_setting_meaning(key, nil)
+        return answer.map { String(cString: $0) } ?? ""
     }
+
+    static var modernTone: Bool { meaning(toneKey) == "1" }
 
     private static var applied: (method: String, tone: Bool)?
 
@@ -22,7 +33,7 @@ enum Settings {
     /// it has. Asked at every key: the choice can also be made from outside,
     /// with `defaults write`.
     static func refresh() {
-        let stored = UserDefaults.standard.string(forKey: methodKey) ?? ""
+        let stored = meaning(methodKey)
         let tone = modernTone
         if let applied, applied.method == stored, applied.tone == tone { return }
         applied = (stored, tone)
@@ -36,7 +47,7 @@ enum Settings {
     }
 
     static func toggleModernTone() {
-        UserDefaults.standard.set(!modernTone, forKey: toneKey)
+        UserDefaults.standard.set(modernTone ? 0 : 1, forKey: toneKey)
         refresh()
     }
 

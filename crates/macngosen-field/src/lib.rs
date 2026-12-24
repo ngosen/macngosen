@@ -166,6 +166,9 @@ pub struct Field {
     owed: bool,
     /// Where the caret is at the next key if nothing but the keys moved it.
     next_caret: Option<u64>,
+    /// The word was worked out from its keys once, in an address bar: the
+    /// keys go on deciding it to its end.
+    in_bar: bool,
     /// The engine after the keys of an owed word, and the word they make,
     /// for the one decision that follows.
     catching: Option<(Word, String)>,
@@ -195,6 +198,7 @@ impl Field {
             keys: Some(String::new()),
             owed: false,
             next_caret: None,
+            in_bar: false,
             catching: None,
         }
     }
@@ -204,6 +208,7 @@ impl Field {
         self.keys = None;
         self.owed = false;
         self.next_caret = None;
+        self.in_bar = false;
     }
 
     /// A word starts: its keys are followed from the first one.
@@ -211,6 +216,7 @@ impl Field {
         self.keys = Some(first.to_owned());
         self.owed = false;
         self.next_caret = None;
+        self.in_bar = false;
     }
 
     /// The engine as the keys of the word leave it, and the word they make.
@@ -249,6 +255,8 @@ impl Field {
         self.unknown_word = true;
         self.may_be_old = true;
         self.ended = None;
+        // A first letter remembered is no longer the one before the caret.
+        self.fresh_start = None;
         self.drop_keys();
     }
 
@@ -303,6 +311,9 @@ impl Field {
                 && !self.may_be_old
                 && self.pending.as_ref().is_none_or(|p| !p.late);
             if known {
+                if self.next_caret.is_some_and(|at| reading.selection.map(|s| s.0) != Some(at)) {
+                    self.drop_keys();
+                }
                 self.catching = self.catch_up(reading);
             }
             let outcome = if known { self.decide(key, reading) } else { Outcome::Pass };
@@ -399,13 +410,18 @@ impl Field {
             // The caret is not where the keys left it.
             self.drop_keys();
         }
-        if idle && self.owed {
-            // This answer may be old, and the key would edit on it: the
-            // word stays as it was typed.
-            self.drop_keys();
+        if idle {
+            // This answer may be old: a word begun before it is not worked
+            // out again. One that starts at this key is followed, and the
+            // next answer must show the caret where this key left it.
+            if self.typed.is_empty() {
+                self.new_keys("");
+            } else {
+                self.drop_keys();
+            }
         }
         self.catching = self.catch_up(reading);
-        let caught = self.catching.is_some();
+        self.in_bar |= self.catching.is_some();
         let outcome = self.decide(key, reading);
         self.catching = None;
         let at = reading.selection.map_or(0, |s| s.0);
@@ -432,7 +448,6 @@ impl Field {
                 if let Some(keys) = self.keys.as_mut() {
                     keys.push(ch);
                 }
-                self.owed = false;
                 self.next_caret = Some(at - edit.delete_utf16 as u64 + edit.insert.encode_utf16().count() as u64);
                 if self.typed.is_empty() {
                     self.new_keys("");
@@ -449,12 +464,7 @@ impl Field {
                 self.typed.push(ch);
                 self.typed = trailing_word(&self.typed).unwrap_or("").to_owned();
                 match self.refusal {
-                    None => {
-                        if caught {
-                            // The text is what the keys make again.
-                            self.owed = false;
-                        }
-                    }
+                    None => {}
                     Some(Refusal::Selection) => self.owed = true,
                     _ => self.drop_keys(),
                 }
@@ -479,7 +489,7 @@ impl Field {
     /// as it is. With the suggestion gone, the word is what its keys make,
     /// worked out again from the first one.
     fn catch_up(&self, reading: &Reading) -> Option<(Word, String)> {
-        if !self.owed || !reading.address_bar || reading.keeps_old_answer {
+        if !self.owed || !(reading.address_bar || self.in_bar) || reading.keeps_old_answer {
             return None;
         }
         Self::replay(self.keys.as_deref()?)
@@ -518,8 +528,9 @@ impl Field {
             Key::Char(ch) if caught.is_some() && (is_word_char(ch) || self.word.composes_with(ch) || self.word.is_word_end(ch)) => {
                 let (mut word, was) = caught.unwrap_or_default();
                 let new = word.type_key(ch, &was).to_owned();
-                // The engine that saw every key of the word goes on with it.
-                self.word = word;
+                // The keys go on deciding this word: the engine that reads
+                // the text starts afresh after it.
+                self.word.reset();
                 if new == format!("{before}{ch}") {
                     // The key, typed as it is, leaves what the keys make.
                     return Outcome::Pass;
@@ -529,7 +540,7 @@ impl Field {
             Key::Enter if caught.is_some() => {
                 let (mut word, was) = caught.unwrap_or_default();
                 let new = if word.line_end_changes() { word.end_line() } else { was };
-                self.word = word;
+                self.word.reset();
                 if new == before {
                     return Outcome::Pass;
                 }

@@ -9,14 +9,21 @@ pub fn is_address_bar(roles: &str) -> bool {
     if roles.next() != Some("AXTextField") {
         return false;
     }
+    // A page can have a toolbar of its own: the whole way up to the window
+    // must be free of a web area.
+    let (mut toolbar, mut window) = (false, false);
     for role in roles {
         match role {
-            "AXToolbar" => return true,
+            "AXToolbar" => toolbar = true,
             "AXWebArea" => return false,
+            "AXWindow" => {
+                window = true;
+                break;
+            }
             _ => {}
         }
     }
-    false
+    toolbar && window
 }
 
 #[cfg(test)]
@@ -32,12 +39,16 @@ mod tests {
     fn a_field_of_a_page_is_not() {
         assert!(!is_address_bar("AXTextField AXGroup AXWebArea AXScrollArea AXGroup AXGroup AXToolbar"));
         assert!(!is_address_bar("AXWebArea AXScrollArea AXGroup AXGroup"));
-        assert!(!is_address_bar("AXTextArea AXGroup AXToolbar"));
+        assert!(!is_address_bar("AXTextArea AXGroup AXToolbar AXWindow"));
+        // A toolbar that is part of a page.
+        assert!(!is_address_bar("AXTextField AXToolbar AXGroup AXWebArea AXScrollArea AXGroup AXWindow AXApplication"));
     }
 
     #[test]
     fn a_chain_that_reaches_neither_is_not() {
         assert!(!is_address_bar("AXTextField AXGroup AXGroup"));
+        assert!(!is_address_bar("AXTextField AXGroup AXToolbar AXGroup"));
+        assert!(!is_address_bar("AXTextField AXGroup AXGroup AXWindow"));
         assert!(!is_address_bar(""));
     }
 }

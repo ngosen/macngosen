@@ -170,10 +170,13 @@ enum AddressBar {
     private static var answer = false
     private static var answered = Date.distantPast
     private static var asking = false
+    /// Counts what may have moved the focus: an answer asked for before is
+    /// about another box.
+    private static var moves = 0
     private static let queue = DispatchQueue(label: "io.github.ngosen.inputmethod.bar")
     /// A key that follows later than this comes after a pause and edits
     /// nothing anyway.
-    private static let lasts: TimeInterval = 2
+    private static let lasts: TimeInterval = 1
 
     static func known(for pid: pid_t) -> Bool {
         browser == pid && answer && Date().timeIntervalSince(answered) < lasts
@@ -183,6 +186,7 @@ enum AddressBar {
     static func forget() {
         answer = false
         answered = .distantPast
+        moves += 1
     }
 
     /// Never asks the user for the permission: without it the address bar
@@ -190,10 +194,12 @@ enum AddressBar {
     static func ask(_ pid: pid_t) {
         guard AXIsProcessTrusted(), !asking else { return }
         asking = true
+        let asked = moves
         queue.async {
             let found = question(pid)
             DispatchQueue.main.async {
                 asking = false
+                guard asked == moves else { return }
                 browser = pid
                 answer = found
                 answered = Date()
@@ -211,8 +217,8 @@ enum AddressBar {
         else { return false }
         var element = focused as! AXUIElement
         var roles: [String] = []
-        // Measured: the toolbar is the second ancestor.
-        for _ in 0..<8 {
+        // Measured: the toolbar is the second ancestor, the window the eighth.
+        for _ in 0..<16 {
             var role: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success, let name = role as? String else { return false }
             roles.append(name)

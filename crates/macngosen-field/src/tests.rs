@@ -1258,3 +1258,67 @@ fn bar_a_moved_caret_ends_the_catch_up() {
     assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
     assert_eq!(fake.text, "tieen");
 }
+
+#[test]
+fn bar_enter_at_another_caret_edits_nothing() {
+    let (mut field, mut fake) = lagging("banj ");
+    fake.address_bar = true;
+    fake.keys(&mut field, "b");
+    fake.selected = 9;
+    fake.keys(&mut field, "anj");
+    fake.selected = 0;
+    // A click put the caret after the same word, earlier in the bar.
+    fake.reports = Some("banj".to_owned());
+    assert_eq!(fake.key(&mut field, Key::Enter), Outcome::Pass);
+}
+
+#[test]
+fn lagging_a_first_letter_does_not_outlive_a_moved_caret() {
+    let (mut field, mut fake) = lagging("q a");
+    fake.address_bar = true;
+    // Typed after the q: the answer does not end with a word typed here.
+    fake.reports = Some("q".to_owned());
+    fake.key(&mut field, Key::Char('a'));
+    fake.text = "qa a".to_owned();
+    field.moved();
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    fake.selected = 9;
+    assert_eq!(fake.key(&mut field, Key::Char('j')), Outcome::Pass);
+    fake.selected = 0;
+    assert_eq!(fake.key(&mut field, Key::Char(' ')), Outcome::Pass);
+    assert_eq!(fake.text, "qa anj ");
+}
+
+#[test]
+fn bar_a_word_after_other_text_keeps_its_keys_to_its_end() {
+    let (mut field, mut fake) = lagging("x ");
+    fake.address_bar = true;
+    fake.keys(&mut field, "i");
+    fake.selected = 9;
+    fake.keys(&mut field, "s");
+    fake.selected = 0;
+    fake.keys(&mut field, "sue ");
+    assert_eq!(fake.text, "x issue ");
+
+    let (mut field, mut fake) = lagging("x ");
+    fake.address_bar = true;
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    fake.keys(&mut field, "ngs ");
+    assert_eq!(fake.text, "x tiếng ");
+    assert!(!field.banned());
+}
+
+#[test]
+fn bar_a_selection_met_right_after_a_pause_starts_no_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "a");
+    fake.paused = true;
+    fake.selected = 9;
+    fake.keys(&mut field, "s");
+    fake.selected = 0;
+    assert_eq!(fake.key(&mut field, Key::Char(' ')), Outcome::Pass);
+    assert_eq!(fake.text, "as ");
+}

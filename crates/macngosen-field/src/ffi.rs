@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 19;
+pub const ABI_VERSION: u32 = 20;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -536,6 +536,19 @@ pub unsafe extern "C" fn mnf_rules_removed(
 pub unsafe extern "C" fn mnf_rules_json(rules: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     let rules = unsafe { c_text(rules) };
     owned(catch_unwind(|| macngosen_settings::rules_json(rules.unwrap_or(""))).unwrap_or_else(|_| "[]".into()))
+}
+
+/// `text` converted by the Convert settings among `stored`: the line to show under the result, a
+/// line break, then the result. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_convert(stored: *const std::ffi::c_char, text: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (stored, text) = unsafe { (c_text(stored), c_text(text)) };
+    let done = catch_unwind(|| macngosen_settings::convert(stored.unwrap_or(""), text.unwrap_or("")));
+    let (result, status) = done.unwrap_or_else(|_| (String::new(), "Không chuyển được đoạn này.".into()));
+    owned(format!("{status}\n{result}"))
 }
 
 /// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.

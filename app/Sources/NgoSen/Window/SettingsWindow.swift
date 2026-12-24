@@ -1,4 +1,5 @@
 import AppKit
+import CField
 import SwiftUI
 
 /// Enamel, the one colour of Ngó Sen's own: darker on light surfaces, the lighter step on dark
@@ -88,6 +89,8 @@ struct RowsPage: View {
                 Toggle(label, isOn: store.toggle(item)).labelsHidden().toggleStyle(.switch)
             }
             .disabled(item.enabled == false)
+        case "convert":
+            ConvertFields()
         case "try":
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.help ?? "").font(.callout).foregroundStyle(.secondary)
@@ -98,6 +101,61 @@ struct RowsPage: View {
         default:
             Text(item.text ?? "").font(.callout).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// The text to convert and its result, which follows every change of the text or the settings.
+struct ConvertFields: View {
+    @EnvironmentObject private var store: SettingsStore
+    @State private var source = ""
+    @State private var result = ""
+    @State private var status = ""
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                box("Chữ cần chuyển", text: $source)
+                // Read only, and still selectable.
+                box("Kết quả", text: .constant(result))
+            }
+            HStack {
+                Button("Dán") { source = NSPasteboard.general.string(forType: .string) ?? source }
+                Button("Xoá") { source = "" }.disabled(source.isEmpty)
+                Spacer()
+                Text(copied ? "Đã chép." : status).font(.callout).foregroundStyle(.secondary)
+                Button("Chép kết quả") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(result, forType: .string)
+                    copied = true
+                }
+                .buttonStyle(.borderedProminent).disabled(result.isEmpty)
+            }
+        }
+        .padding(.vertical, 4)
+        .onAppear(perform: convert)
+        .onChange(of: source) { _ in convert() }
+        .onChange(of: store.stamp) { _ in convert() }
+    }
+
+    private func box(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            TextEditor(text: text)
+                .font(.body).frame(minHeight: 140)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+                .accessibilityLabel(title)
+        }
+    }
+
+    private func convert() {
+        copied = false
+        guard let raw = mnf_convert(Stored.lines(), source) else { return }
+        defer { mnf_string_free(raw) }
+        let all = String(cString: raw)
+        let cut = all.firstIndex(of: "\n") ?? all.endIndex
+        status = String(all[..<cut])
+        result = cut == all.endIndex ? "" : String(all[all.index(after: cut)...])
     }
 }
 
@@ -177,8 +235,12 @@ struct SettingsView: View {
     @EnvironmentObject private var store: SettingsStore
     @State private var page: String? = "Gõ chữ"
 
-    /// In the order of the Linux and Windows windows.
-    private var titles: [String] { store.pages.map(\.title) + [appsTitle, aboutTitle] }
+    /// In the order of the Windows window: the apps come before the conversion.
+    private var titles: [String] {
+        var all = store.pages.map(\.title)
+        all.insert(appsTitle, at: all.firstIndex(of: "Chuyển mã") ?? all.endIndex)
+        return all + [aboutTitle]
+    }
 
     var body: some View {
         NavigationSplitView {

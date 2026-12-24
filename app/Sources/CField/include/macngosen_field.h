@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 19
+#define MNF_ABI_VERSION 20
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -127,6 +127,10 @@ char *mnf_rules_set(const char *rules, const char *bundle, const char *name,
 char *mnf_rules_removed(const char *rules, const char *bundle);
 // The rules for the window, as JSON. Give the result to mnf_string_free.
 char *mnf_rules_json(const char *rules);
+
+// `text` converted by the Convert settings among `stored`: the line to show
+// under the result, a line break, then the result. Give it to mnf_string_free.
+char *mnf_convert(const char *stored, const char *text);
 
 // How each setting is stored: name, tab, "number" or "text", a line each.
 // Lives as long as the process.

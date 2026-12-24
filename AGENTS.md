@@ -26,7 +26,11 @@ shared conversion code; text that is not in the source charset is left as it is.
 converts a selection in an application is not there yet. The page "Sao lưu" writes everything
 stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
 Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
-not use yet (macros, own words, kept abbreviations) are carried along. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
+each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
+is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
+handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
+is kept but not expanded yet: Windows does that in its shell. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;

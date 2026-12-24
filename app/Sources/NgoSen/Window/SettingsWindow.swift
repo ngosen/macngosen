@@ -91,6 +91,8 @@ struct RowsPage: View {
                 Toggle(label, isOn: store.toggle(item)).labelsHidden().toggleStyle(.switch)
             }
             .disabled(item.enabled == false)
+        case "macros":
+            MacrosSection()
         case "convert":
             ConvertFields()
         case "try":

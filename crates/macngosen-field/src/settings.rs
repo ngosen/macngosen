@@ -47,6 +47,13 @@ pub fn apply_stored(stored: &str) -> usize {
     METHODS.iter().position(|m| *m == method).unwrap_or(0)
 }
 
+/// Takes up the table of abbreviations: a line each, the abbreviation, a tab and its text.
+/// `capitalize` gives the text the case the abbreviation was typed in.
+pub fn apply_macros(on: bool, capitalize: bool, table: &str) {
+    // The shared code rebuilds only on a change and tells the words itself.
+    wingosen_typing::set_macros(on, capitalize, table.lines().map(str::to_owned).collect());
+}
+
 /// Takes up the settings for the application `bundle`: the stored ones with what its rule among
 /// `rules` (a line each) changes. Returns the index of the input method in use there, and whether
 /// the application is switched off.

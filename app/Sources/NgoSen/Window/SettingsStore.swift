@@ -50,6 +50,8 @@ final class SettingsStore: NSObject, ObservableObject {
 
     /// The rules of single apps.
     @Published private(set) var rules: [Stored.Rule] = []
+    /// The table of abbreviations, a line each.
+    @Published private(set) var macros = ""
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
     /// Counts the reloads that found something changed.
@@ -68,7 +70,7 @@ final class SettingsStore: NSObject, ObservableObject {
         for name in watched { defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
     }
 
-    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey] }
+    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey, Stored.macrosKey] }
 
     deinit {
         for name in watched { defaults.removeObserver(self, forKeyPath: name) }
@@ -81,9 +83,10 @@ final class SettingsStore: NSObject, ObservableObject {
     }
 
     func reload() {
-        let lines = Stored.lines(), rules = Stored.rules()
-        if lines + "\u{0}" + rules == shown { return }
-        shown = lines + "\u{0}" + rules
+        let lines = Stored.lines(), rules = Stored.rules(), table = Stored.macros()
+        if lines + "\u{0}" + rules + "\u{0}" + table == shown { return }
+        shown = lines + "\u{0}" + rules + "\u{0}" + table
+        macros = table
         stamp += 1
         self.rules = Stored.ruleList()
         guard let raw = mnf_settings_pages(lines) else { return }
@@ -113,12 +116,75 @@ final class SettingsStore: NSObject, ObservableObject {
     }
 
     /// Says something that is not a single setting saved.
-    private func say(_ text: String, undo: (() -> Void)? = nil) {
+    private func say(_ text: String, stays: Double? = 10, undo: (() -> Void)? = nil) {
         reload()
         serial += 1
         undoLast = undo
-        // What replaced everything stays until it is read; the way back goes with it.
-        saved = Saved(text: text, serial: serial, undoes: undo != nil, stays: undo == nil ? 10 : nil)
+        saved = Saved(text: text, serial: serial, undoes: undo != nil, stays: stays)
+    }
+
+    /// What the fields over the table of abbreviations show.
+    struct MacroView: Decodable {
+        struct Row: Decodable, Identifiable {
+            let key: String
+            let text: String
+            var id: String { key }
+        }
+        var button = "Thêm"
+        var usable = false
+        var hint = ""
+        var count = 0
+        var rows: [Row] = []
+    }
+
+    func macroView(editing: String?, key: String, text: String, wanted: String) -> MacroView {
+        guard let raw = mnf_macro_view(macros, editing, key, text, wanted) else { return MacroView() }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode(MacroView.self, from: Data(String(cString: raw).utf8))) ?? MacroView()
+    }
+
+    /// Stores a table Rust gave with what to say first, a line break, then the table.
+    private func took(_ raw: UnsafeMutablePointer<CChar>?) -> Bool {
+        guard let raw else { return false }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let before = Stored.macros()
+        Stored.write(macros: parts.count > 1 ? parts[1] : "")
+        say(parts[0], stays: 5) { Stored.write(macros: before) }
+        return true
+    }
+
+    func putMacro(editing: String?, key: String, text: String) -> Bool {
+        took(mnf_macro_put(Stored.macros(), editing, key, text))
+    }
+
+    func removeMacro(_ key: String) {
+        _ = took(mnf_macro_without(Stored.macros(), key))
+    }
+
+    func importMacros(from file: URL) {
+        let name = file.lastPathComponent
+        guard let bytes = try? Data(contentsOf: file) else { return say("Không đọc được tệp “\(name)”. Chưa đổi gì.") }
+        let before = Stored.macros()
+        let raw = bytes.withUnsafeBytes { mnf_macro_import(before, $0.bindMemory(to: UInt8.self).baseAddress, bytes.count, name) }
+        guard let raw else { return }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, parts[0] == "ok" else { return say(parts.count > 1 ? parts[1] : "Không đọc được tệp này.") }
+        if parts[2] == before { return say(parts[1]) }
+        Stored.write(macros: parts[2])
+        say(parts[1], stays: nil) { Stored.write(macros: before) }
+    }
+
+    func exportMacros(to file: URL, unikey: Bool) {
+        guard let raw = mnf_macro_file(Stored.macros(), unikey ? 1 : 0) else { return }
+        defer { mnf_string_free(raw) }
+        do {
+            try Data(String(cString: raw).utf8).write(to: file, options: .atomic)
+            say("Đã xuất bảng gõ tắt ra “\(file.lastPathComponent)”.")
+        } catch {
+            say("Không ghi được tệp này. Thử lưu vào thư mục khác.")
+        }
     }
 
     func backup(to file: URL) {
@@ -152,7 +218,7 @@ final class SettingsStore: NSObject, ObservableObject {
         guard parts.count == 3, parts[0] == "ok" else { return say(parts.count > 1 ? parts[1] : "Không khôi phục được.") }
         if parts[2] == before { return say(parts[1]) }
         Stored.write(state: parts[2])
-        say(parts[1]) { Stored.write(state: before) }
+        say(parts[1], stays: nil) { Stored.write(state: before) }
     }
 
     private func item(_ name: String) -> PageItem? {

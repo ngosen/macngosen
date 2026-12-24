@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 21;
+pub const ABI_VERSION: u32 = 22;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -584,6 +584,104 @@ pub unsafe extern "C" fn mnf_restore(
         Ok(Err(why)) => format!("no\n{why}"),
         Err(_) => "no\nKhông khôi phục được. Mọi thứ vẫn như trước.".into(),
     })
+}
+
+/// Takes up the table of abbreviations (a line each: the abbreviation, a tab, its text) as the
+/// stored settings switch it.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macros(stored: *const std::ffi::c_char, table: *const std::ffi::c_char) {
+    let (stored, table) = unsafe { (c_text(stored), c_text(table)) };
+    let _ = catch_unwind(|| {
+        let (on, capitalize) = macngosen_settings::macros_on(stored.unwrap_or(""));
+        crate::settings::apply_macros(on, capitalize, table.unwrap_or(""));
+    });
+}
+
+/// What the fields over the table of abbreviations show, as JSON
+/// (`macngosen_settings::macro_view`). `editing` is null when a line is being added. Give the
+/// string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macro_view(
+    table: *const std::ffi::c_char,
+    editing: *const std::ffi::c_char,
+    key: *const std::ffi::c_char,
+    text: *const std::ffi::c_char,
+    wanted: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (table, editing, key) = unsafe { (c_text(table), c_text(editing), c_text(key)) };
+    let (text, wanted) = unsafe { (c_text(text), c_text(wanted)) };
+    let view = catch_unwind(|| {
+        macngosen_settings::macro_view(table.unwrap_or(""), editing, key.unwrap_or(""), text.unwrap_or(""), wanted.unwrap_or(""))
+    });
+    owned(view.unwrap_or_default())
+}
+
+/// The table with a line added or changed: what to say, a line break, the table. Null when the
+/// line is not usable. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macro_put(
+    table: *const std::ffi::c_char,
+    editing: *const std::ffi::c_char,
+    key: *const std::ffi::c_char,
+    text: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (table, editing, key, text) = unsafe { (c_text(table), c_text(editing), c_text(key), c_text(text)) };
+    let done = catch_unwind(|| macngosen_settings::macro_put(table.unwrap_or(""), editing, key.unwrap_or(""), text.unwrap_or("")));
+    done.ok().flatten().map_or(std::ptr::null_mut(), |(table, said)| owned(format!("{said}\n{table}")))
+}
+
+/// The table without `key`: what to say, a line break, the table. Give the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macro_without(table: *const std::ffi::c_char, key: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (table, key) = unsafe { (c_text(table), c_text(key)) };
+    let done = catch_unwind(|| macngosen_settings::macro_without(table.unwrap_or(""), key.unwrap_or("")));
+    done.map_or(std::ptr::null_mut(), |(table, said)| owned(format!("{said}\n{table}")))
+}
+
+/// The table with a file's abbreviations added: "ok", what to say and the table on lines of their
+/// own; or "no" and why. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `table` and `name` are null or NUL-terminated strings; `bytes` points to `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macro_import(
+    table: *const std::ffi::c_char,
+    bytes: *const u8,
+    len: usize,
+    name: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (table, name) = unsafe { (c_text(table), c_text(name)) };
+    let bytes = if bytes.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(bytes, len) } };
+    let done = catch_unwind(|| macngosen_settings::macro_import(table.unwrap_or(""), bytes, name.unwrap_or("")));
+    owned(match done {
+        Ok(Ok((table, said))) => format!("ok\n{said}\n{table}"),
+        Ok(Err(why)) => format!("no\n{why}"),
+        Err(_) => "no\nKhông đọc được tệp này. Chưa đổi gì.".into(),
+    })
+}
+
+/// The table as a file: the one UniKey reads when `unikey` is 1, else a copy that keeps every
+/// line. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `table` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_macro_file(table: *const std::ffi::c_char, unikey: u8) -> *mut std::ffi::c_char {
+    let table = unsafe { c_text(table) };
+    owned(catch_unwind(|| macngosen_settings::macro_file(table.unwrap_or(""), unikey == 1)).unwrap_or_default())
 }
 
 /// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.

@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
 use ngosen_settings::store::{Area, Registry, Value};
+use ngosen_settings::macros::{self, Pair};
 use ngosen_settings::{apps, chat, keys, words};
 use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 13] = [
+pub const OFFERED: [&str; 14] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -22,6 +23,7 @@ pub const OFFERED: [&str; 13] = [
     "ShortOnsets",
     "DoubleSpaceToPeriod",
     "DoubleHyphenToEmDash",
+    "Macros",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -69,6 +71,88 @@ pub fn convert(stored: &str, text: &str) -> (String, String) {
         Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
         None => (String::new(), "Không chuyển được đoạn này.".into()),
     }
+}
+
+/// The table of abbreviations travels as lines: the abbreviation, a tab and its text.
+fn macro_table(table: &str) -> Vec<Pair> {
+    macros::from_lines(&table.lines().map(str::to_owned).collect::<Vec<_>>())
+}
+
+fn macro_lines(table: &[Pair]) -> String {
+    macros::to_lines(table).iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// Whether the stored settings switch abbreviations on, and whether their text takes the case
+/// the abbreviation was typed in.
+pub fn macros_on(stored: &str) -> (bool, bool) {
+    let on = |name| keys::spec(name).is_some_and(|spec| spec.read(find(stored, name).map(str::trim), true) == "1");
+    (on("Macros"), on("CapitalizeMacros"))
+}
+
+/// What the fields over the table show for what is typed in them, and the lines `wanted` finds:
+/// `{button, usable, hint, count, rows: [{key, text}]}`. `editing`: the abbreviation being changed.
+pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wanted: &str) -> String {
+    let table = macro_table(table);
+    let edit = macros::edit(&table, editing, key, text);
+    // Keys with digits or symbols are replaced by the shell on Windows; the shell here has no such step yet.
+    let symbol = edit.usable && wingosen_typing::symbol_key(key);
+    let hint = if symbol {
+        "Chữ tắt có số hoặc ký hiệu lưu được nhưng chưa đổi trên Mac.".to_string()
+    } else {
+        edit.hint.replace("Chữ tắt gồm chữ cái, số hoặc ký hiệu như >= hay g.h, tối đa 32.", "Chữ tắt gồm chữ cái, tối đa 32.")
+    };
+    let rows: Vec<String> = macros::search(&table, wanted)
+        .into_iter()
+        .map(|i| format!("{{\"key\":{},\"text\":{}}}", quote(&table[i].0), quote(&table[i].1)))
+        .collect();
+    format!(
+        "{{\"button\":{},\"usable\":{},\"hint\":{},\"count\":{},\"rows\":[{}]}}",
+        quote(edit.button),
+        edit.usable,
+        quote(&hint),
+        table.len(),
+        rows.join(",")
+    )
+}
+
+/// The table with the line added or changed, and what to say; None when the input method could
+/// not use the line.
+pub fn macro_put(table: &str, editing: Option<&str>, key: &str, text: &str) -> Option<(String, String)> {
+    let table = macro_table(table);
+    let (key, text) = (key.trim(), text.trim());
+    if !macros::edit(&table, editing, key, text).usable {
+        return None;
+    }
+    let (next, said) = macros::put(&table, editing, key, text);
+    Some((macro_lines(&next), said))
+}
+
+/// The table without the abbreviation `key`, and what to say.
+pub fn macro_without(table: &str, key: &str) -> (String, String) {
+    let mut table = macro_table(table);
+    let named = macros::find(&table, key).map(|i| table.remove(i).0).unwrap_or_else(|| key.to_owned());
+    (macro_lines(&table), format!("Đã xoá gõ tắt “{named}”."))
+}
+
+/// The table with the abbreviations of a file added (a table of Ngó Sen or of UniKey), and what to
+/// say; or why nothing was read. An abbreviation the user has keeps the user's text.
+pub fn macro_import(table: &str, bytes: &[u8], name: &str) -> Result<(String, String), String> {
+    if bytes.len() as u64 > macros::MAX_IMPORT_BYTES {
+        return Err(format!("Tệp “{name}” quá lớn để là bảng gõ tắt. Chưa đổi gì."));
+    }
+    let Some(text) = macros::decode(bytes) else {
+        return Err(format!("Tệp “{name}” không phải Unicode. Trong UniKey, lưu lại bảng gõ tắt rồi thử lại. Chưa đổi gì."));
+    };
+    let (found, skipped) = macros::parse_file(&text);
+    let merged = macros::merge(&macro_table(table), &found);
+    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " chưa đổi trên Mac.");
+    Ok((macro_lines(&merged.table), said))
+}
+
+/// The table as a file: the one UniKey reads, or a copy that keeps every line.
+pub fn macro_file(table: &str, unikey: bool) -> String {
+    let table = macro_table(table);
+    if unikey { macros::unikey_file(&table) } else { macros::tabs_file(&table) }
 }
 
 /// Everything stored, held in memory for the shared backup code. It travels as lines: `v`, name,
@@ -308,6 +392,8 @@ enum Item {
     Try(&'static str, &'static str),
     /// The field for the text to convert and the one for the result.
     Convert,
+    /// The table of abbreviations, with the fields that add to it.
+    Macros,
 }
 
 struct Section {
@@ -367,6 +453,7 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                     all.last_mut().unwrap().items.push(Item::Row(row));
                 }
             }
+            Block::Macro { .. } => all.last_mut().unwrap().items.push(Item::Macros),
             Block::Pair(..) => all.push(Section { title: "", items: vec![Item::Convert] }),
             Block::Try(label, help) => all.push(Section { title: label, items: vec![Item::Try(label, help)] }),
             // The one note about the settings offered; the others are about lists not here yet.
@@ -400,6 +487,7 @@ pub fn pages_json(stored: &str) -> String {
             texts(r.choices.iter().map(String::as_str).collect())
         ),
         Item::Convert => "{\"kind\":\"convert\"}".to_string(),
+        Item::Macros => "{\"kind\":\"macros\"}".to_string(),
         Item::Note(text) => format!("{{\"kind\":\"note\",\"text\":{}}}", quote(text)),
         Item::Try(label, help) => format!("{{\"kind\":\"try\",\"label\":{},\"help\":{}}}", quote(label), quote(help)),
     };
@@ -425,8 +513,10 @@ pub fn pages_json(stored: &str) -> String {
 
 /// How each offered setting is stored: its name, a tab, and `number` or `text`, a line each.
 pub fn kinds() -> String {
+    // Followed without a row of its own, as in the Windows window.
     OFFERED
         .iter()
+        .chain(&["CapitalizeMacros"])
         .filter_map(|name| keys::spec(name))
         .map(|s| format!("{}\t{}\n", s.name, if s.dword { "number" } else { "text" }))
         .collect()
@@ -533,6 +623,62 @@ mod tests {
         let (again, said) = restore_text(&state, file.as_bytes(), "a.json").unwrap();
         assert_eq!(again, state);
         assert!(said.starts_with("Cài đặt không phải đổi"), "{said}");
+    }
+
+    const TABLE: &str = "vn\tViệt Nam\nhn\tHà Nội\n";
+
+    #[test]
+    fn the_quick_page_has_the_abbreviations_under_their_switch() {
+        assert_eq!(row("", 1, "Macros").label, "Dùng gõ tắt");
+        assert_eq!(row("", 1, "Macros").value, "1");
+        let json = pages_json("");
+        let (switch, list) = (json.find("\"Macros\"").unwrap(), json.find("{\"kind\":\"macros\"}").unwrap());
+        assert!(switch < list, "{json}");
+    }
+
+    #[test]
+    fn an_abbreviation_is_added_changed_and_removed() {
+        let (table, said) = macro_put("", None, "vn", "Việt Nam").unwrap();
+        assert_eq!((table.as_str(), said.as_str()), ("vn\tViệt Nam\n", "Đã thêm gõ tắt “vn”."));
+        let (table, said) = macro_put(&table, None, "VN", "Việt Nam ta").unwrap();
+        assert_eq!((table.as_str(), said.as_str()), ("VN\tViệt Nam ta\n", "Đã thay gõ tắt “VN”."));
+        let (table, _) = macro_put(&table, Some("VN"), "vnam", "Việt Nam").unwrap();
+        assert_eq!(table, "vnam\tViệt Nam\n");
+        assert_eq!(macro_without(TABLE, "HN"), ("vn\tViệt Nam\n".to_string(), "Đã xoá gõ tắt “hn”.".to_string()));
+        // Nothing the input method could not type.
+        assert_eq!(macro_put(TABLE, None, "a b", "x"), None);
+        assert_eq!(macro_put(TABLE, None, "ab", ""), None);
+    }
+
+    #[test]
+    fn the_fields_say_what_their_button_will_do() {
+        let view = macro_view(TABLE, None, "vn", "x", "");
+        assert!(view.contains("\"button\":\"Thay\"") && view.contains("\"usable\":true"), "{view}");
+        assert!(view.contains("\"count\":2"), "{view}");
+        let view = macro_view(TABLE, None, "a b", "x", "");
+        assert!(view.contains("\"usable\":false"), "{view}");
+        // A search shows the lines that hold it, in the key or in the text.
+        let view = macro_view(TABLE, None, "", "", "nội");
+        assert!(view.contains("\"rows\":[{\"key\":\"hn\",\"text\":\"Hà Nội\"}]"), "{view}");
+    }
+
+    #[test]
+    fn a_key_with_a_digit_or_a_symbol_says_it_does_not_work_here_yet() {
+        let view = macro_view(TABLE, None, "h2o", "nước", "");
+        assert!(view.contains("chưa đổi trên Mac"), "{view}");
+        assert!(!view.contains("Excel"), "{view}");
+    }
+
+    #[test]
+    fn a_file_of_unikey_is_taken_in_and_written_out() {
+        let file = macro_file(TABLE, true);
+        assert!(file.contains("vn:Việt Nam\r\n"), "{file}");
+        let (table, said) = macro_import("vn\tViệt Nam\n", file.as_bytes(), "ukmacro.txt").unwrap();
+        assert_eq!(table, TABLE);
+        assert_eq!(said, "Đã thêm 1 gõ tắt từ “ukmacro.txt”.");
+        assert_eq!(macro_file(TABLE, false), "vn\tViệt Nam\r\nhn\tHà Nội\r\n");
+        // Not Unicode: nothing is read.
+        assert!(macro_import(TABLE, &[0xff, 0xfe, 0xff], "x.txt").is_err());
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";
@@ -647,7 +793,7 @@ mod tests {
     fn rows_stand_under_the_headings_of_the_windows_page() {
         let titles = |page| sections("", page).into_iter().map(|s| s.title).collect::<Vec<_>>();
         assert_eq!(titles(0), ["", "Gõ thử"]);
-        assert_eq!(titles(1), ["Bớt phím"]);
+        assert_eq!(titles(1), ["Gõ tắt", "Bớt phím"]);
         assert_eq!(titles(2), ["Sửa chữ", "Bảng mã và cách bỏ dấu", "Khác"]);
     }
 

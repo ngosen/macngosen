@@ -5,16 +5,20 @@ import Foundation
 import Network
 
 // `measure omnibox <bundle> marks|abc`: types into the address bar of a
-// Chromium browser and reports what happened. Nothing is judged: this
-// measures what the input method does there today.
+// Chromium browser and compares what the bar holds with what each case
+// should leave there. A case that needs a suggestion and met none is not
+// concluded.
 //
 // The browser is a second instance with a profile of its own, made for the
 // run and removed after it. All of its traffic goes to a proxy inside this
-// tool: two made-up hosts are answered, everything else is refused, so no
+// tool: a few made-up hosts are answered, everything else is refused, so no
 // word typed here leaves the machine and Return is safe to press.
 
 private let startHost = "zz.example"
 private let seedHost = "tieng.example"
+// Visited by hand before the cases, so that the bar suggests each of them at
+// its first letter.
+private let seedHosts = [seedHost, "ban.example", "iss.example", "di.example", "as.example"]
 // Only this page has a password field: a password seen bans the application.
 private let secretHost = "mk.example"
 
@@ -70,7 +74,7 @@ private final class Proxy: @unchecked Sendable {
     private func respond(_ data: Data) -> Data {
         let first = String(data: data.prefix(2048), encoding: .utf8)?.components(separatedBy: "\r\n").first ?? ""
         let request = first.split(separator: " ").map(String.init)
-        let pages = ["http://\(startHost)/", "http://\(seedHost)/", "http://\(secretHost)/"]
+        let pages = ([startHost, secretHost] + seedHosts).map { "http://\($0)/" }
         // Asked for directly, not through the proxy: the page for a browser
         // that keeps its own profile.
         if request.count >= 2, request[0] == "GET", request[1] == "/\(mark)/" {
@@ -102,15 +106,22 @@ private func barAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? 
     return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
 }
 
+/// A selection that cannot be read is no answer: an empty one would pass
+/// for a bar with no suggestion in it.
 private func barField(_ element: AXUIElement) -> (text: String, selected: NSRange)? {
     guard barAttribute(element, kAXRoleAttribute) as? String == kAXTextFieldRole, let text = barAttribute(element, kAXValueAttribute) as? String else {
         return nil
     }
-    var range = CFRange(location: text.utf16.count, length: 0)
-    if let value = barAttribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() {
-        AXValueGetValue(value as! AXValue, .cfRange, &range)
-    }
+    var range = CFRange(location: 0, length: 0)
+    guard let value = barAttribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
+        AXValueGetValue(value as! AXValue, .cfRange, &range), range.location >= 0, range.location + range.length <= text.utf16.count
+    else { return nil }
     return (text, NSRange(location: range.location, length: range.length))
+}
+
+/// The text of a field whose selection does not matter.
+private func barText(_ element: AXUIElement) -> String? {
+    barAttribute(element, kAXRoleAttribute) as? String == kAXTextFieldRole ? barAttribute(element, kAXValueAttribute) as? String : nil
 }
 
 /// The address bar while it holds the keyboard.
@@ -131,11 +142,37 @@ private func anyBar(_ pid: pid_t) -> String? {
         let (element, depth) = queue.removeFirst()
         seen += 1
         if barAttribute(element, kAXRoleAttribute) as? String == "AXWebArea" { continue }
-        if let found = barField(element) { return found.text }
+        if let found = barText(element) { return found }
         guard depth < 12, let children = barAttribute(element, kAXChildrenAttribute) as? [AXUIElement] else { continue }
         queue.append(contentsOf: children.map { ($0, depth + 1) })
     }
     return nil
+}
+
+private struct Result {
+    let name: String
+    let want: String
+    let needsSelection: Bool
+    var got: String?
+    var suggestion = 0
+    var left = 0
+    var searched = false
+}
+
+/// Puts text in the focused bar with its end selected, without a key.
+private func placeSelection(_ pid: pid_t, text: String, from: Int) -> Bool {
+    guard let found = barAttribute(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute), CFGetTypeID(found) == AXUIElementGetTypeID()
+    else { return false }
+    let element = found as! AXUIElement
+    guard barField(element) != nil else { return false }
+    var range = CFRange(location: from, length: text.utf16.count - from)
+    guard AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString) == .success,
+        let value = AXValueCreate(.cfRange, &range),
+        AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+    else { return false }
+    usleep(300_000)
+    guard let bar = barField(element) else { return false }
+    return bar.text == text && bar.selected.location == from && bar.selected.length == range.length
 }
 
 private struct Window {
@@ -145,7 +182,7 @@ private struct Window {
 }
 
 /// Number-only lines of the input method's log, counted for each case.
-private func counts(_ windows: [Window]) -> [String: String] {
+private func counts(_ windows: [Window]) -> [String: (line: String, selected: Int)] {
     guard let first = windows.first else { return [:] }
     let format = DateFormatter()
     format.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -163,7 +200,7 @@ private func counts(_ windows: [Window]) -> [String: String] {
     show.waitUntilExit()
     let stamp = DateFormatter()
     stamp.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-    var result: [String: String] = [:]
+    var result: [String: (line: String, selected: Int)] = [:]
     for window in windows {
         var keys = 0
         var selected = 0
@@ -181,8 +218,9 @@ private func counts(_ windows: [Window]) -> [String: String] {
             if line.contains("edit: ") || line.contains("late read") { edits += 1 }
             if let range = line.range(of: "refusal: ") { refusals.append(String(line[range.upperBound...].components(separatedBy: " in ")[0])) }
         }
-        result[window.name] =
-            "keys read in place \(keys), with a selection \(selected), composed \(composed), refusals [\(refusals.joined(separator: ", "))]"
+        result[window.name] = (
+            "keys read in place \(keys), with a selection \(selected), composed \(composed), refusals [\(refusals.joined(separator: ", "))]", selected
+        )
     }
     return result
 }
@@ -265,7 +303,7 @@ private func runSafariBar(marks: Bool) -> Int32 {
     }
     if let previous = source(before) { TISSelectInputSource(previous) }
     let seen = marks ? counts(windows) : [:]
-    for (name, line) in lines { print("address bar \(name): \(line)\(seen[name].map { " | " + $0 } ?? "")") }
+    for (name, line) in lines { print("address bar \(name): \(line)\(seen[name].map { " | " + $0.line } ?? "")") }
     return status
 }
 
@@ -285,7 +323,8 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
     var status: Int32 = 0
     var browser: NSRunningApplication?
     var windows: [Window] = []
-    var lines: [(String, String)] = []
+    var results: [Result] = []
+    var notes: [String] = []
     let own = marks ? inputMethod : "com.apple.keylayout.ABC"
 
     do {
@@ -322,12 +361,16 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
         /// Measured: with the address bar in front a selection does not
         /// always take at once.
         func choose(_ id: String) throws {
-            for _ in 0..<4 where (try? select(id)) == nil { usleep(500_000) }
-            try select(id)
+            for _ in 0..<12 where (try? select(id)) == nil { usleep(500_000) }
+            do { try select(id) } catch {
+                let front = NSWorkspace.shared.frontmostApplication
+                throw Failure("\(error); secure input \(IsSecureEventInputEnabled()), in front pid \(front?.processIdentifier ?? 0) (the run's \(pid)), \(front?.bundleIdentifier ?? "?")")
+            }
         }
 
-        /// Empties the address bar, types, and reports what it holds.
-        func observe(_ lane: String, _ name: String, _ steps: () throws -> Void) throws {
+        /// Empties the address bar, types, and keeps what it holds for the
+        /// verdict. `raw` is what the plain keyboard leaves there.
+        func observe(_ lane: String, _ name: String, raw: String, want: String, suggested needs: Bool = false, _ steps: () throws -> Void) throws {
             try target.key(37, command: true)
             usleep(300_000)
             try target.key(backspace)
@@ -337,16 +380,55 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
             usleep(700_000)
             window.to = Date()
             windows.append(window)
-            guard let bar = focusedBar(pid) else {
-                lines.append((window.name, "the address bar could not be read"))
-                return
+            var result = Result(name: window.name, want: marks ? want : raw, needsSelection: needs)
+            if let bar = focusedBar(pid) {
+                let units = Array(bar.text.utf16)
+                let end = bar.selected.location + bar.selected.length
+                // A suggestion is the selected rest of the text.
+                let suggested = bar.selected.length > 0 && end == units.count
+                result.got = suggested ? String(utf16CodeUnits: Array(units[..<bar.selected.location]), count: bar.selected.location) : bar.text
+                result.suggestion = suggested ? bar.selected.length : 0
+                // Text behind the caret that is not selected is a suggestion left in the bar.
+                result.left = bar.selected.length == 0 ? max(0, units.count - bar.selected.location) : 0
             }
-            let units = Array(bar.text.utf16)
-            let end = bar.selected.location + bar.selected.length
-            // A suggestion is the selected rest of the text.
-            let suggested = bar.selected.length > 0 && end == units.count
-            let typed = suggested ? String(utf16CodeUnits: Array(units[..<bar.selected.location]), count: bar.selected.location) : bar.text
-            lines.append((window.name, "typed [\(typed)] suggestion \(suggested ? bar.selected.length : 0)"))
+            results.append(result)
+        }
+
+        /// The page of this run again, after one that was not: a second
+        /// launch with the same profile only hands the address to the
+        /// instance that is running.
+        func home() throws {
+            try run("/usr/bin/open", ["-n", "-a", application.path, "--args", "--user-data-dir=\(profile.path)", "http://\(startHost)/"])
+            var back = false
+            for _ in 0..<50 where !back {
+                usleep(200_000)
+                back = (try? target.check()) != nil
+            }
+            try target.check()
+            sleep(2)
+            // Measured: with the new tab's empty page in front no input method can be chosen.
+            try target.key(37, command: true)
+            usleep(500_000)
+        }
+
+        /// Types a word and presses Return: what the browser then searched for.
+        func search(_ name: String, keys: String, want: String) throws {
+            try target.key(37, command: true)
+            usleep(300_000)
+            try target.key(backspace)
+            usleep(300_000)
+            var window = Window(name: "history \(name)", from: Date())
+            try target.line(keys)
+            usleep(300_000)
+            try target.key(enter)
+            sleep(3)
+            window.to = Date()
+            windows.append(window)
+            var result = Result(name: window.name, want: marks ? want : keys, needsSelection: true)
+            let address = anyBar(pid) ?? ""
+            result.got = URLComponents(string: address.contains("://") ? address : "https://" + address)?.queryItems?.first { $0.name == "q" }?.value
+            result.searched = true
+            results.append(result)
         }
 
         /// A visit typed by hand is what makes the browser suggest the address.
@@ -364,44 +446,60 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
         }
 
         try choose(own)
-        try observe("no history", "sentence") { try target.line("tieengs vieetj") }
+        try observe("no history", "sentence", raw: "tieengs vieetj", want: "tiếng việt") { try target.line("tieengs vieetj") }
         // The first run of keys after a keyboard is chosen from outside may
         // not be the input method's: the same again tells the two apart.
-        try observe("no history", "sentence again") { try target.line("tieengs vieetj") }
-        try observe("no history", "english") { try target.line("issue") }
+        try observe("no history", "sentence again", raw: "tieengs vieetj", want: "tiếng việt") { try target.line("tieengs vieetj") }
+        try observe("no history", "english", raw: "issue", want: "isue") { try target.line("issue") }
 
-        try visit(seedHost)
-        try visit(seedHost)
+        for host in seedHosts {
+            try visit(host)
+            try visit(host)
+        }
         try choose(own)
-        try observe("history", "sentence") { try target.line("tieengs vieetj") }
-        try observe("history", "backspace on a suggestion") {
+        try observe("history", "sentence", raw: "tieengs vieetj", want: "tiếng việt", suggested: true) { try target.line("tieengs vieetj") }
+        try observe("history", "word edited twice", raw: "ddieenj", want: "điện", suggested: true) { try target.line("ddieenj") }
+        // Not edited while the suggestion is selected, and the word ends there.
+        try observe("history", "suggestion still there at the space", raw: "as ", want: "as ", suggested: true) { try target.line("as ") }
+        try observe("history", "backspace on a suggestion", raw: "tie", want: "tie", suggested: true) {
             try target.line("tie")
             usleep(400_000)
             try target.key(backspace)
         }
-        try observe("history", "word after a suggestion") { try target.line("tie vieetj") }
+        // Backspace took the suggestion, not a letter: the word goes on without marks.
+        try observe("history", "typed on after backspace on a suggestion", raw: "tieengs", want: "tieengs", suggested: true) {
+            try target.line("tie")
+            usleep(400_000)
+            try target.key(backspace)
+            usleep(400_000)
+            try target.line("engs")
+        }
+        try observe("history", "word after a suggestion", raw: "tie vieetj", want: "tie việt", suggested: true) { try target.line("tie vieetj") }
+        // A selection behind the word that no key made: set from outside, as a drag would.
+        var placed = false
+        try observe("history", "selection placed behind the word", raw: "tieen", want: "tiên", suggested: true) {
+            try target.line("tie")
+            usleep(400_000)
+            placed = placeSelection(pid, text: "tiexyz", from: 3)
+            if placed { try target.line("en") }
+        }
+        if !placed {
+            results.removeLast()
+            windows.removeLast()
+            notes.append("omnibox history selection placed behind the word: the bar took no selection from outside, not measured")
+        }
 
         // The page puts the focus in its password field.
         try visit(secretHost, with: own)
         try target.line("banj as")
         usleep(400_000)
-        try observe("history", "after a password field") { try target.line("vieetj") }
+        try observe("history", "after a password field", raw: "vieetj", want: "việt") { try target.line("vieetj") }
 
-        // Last: the page that follows is not this run's and takes no more keys.
-        try target.key(37, command: true)
-        usleep(300_000)
-        try target.key(backspace)
-        usleep(300_000)
-        var window = Window(name: "history english and Return", from: Date())
-        try target.line("issue")
-        usleep(300_000)
-        try target.key(enter)
-        sleep(3)
-        window.to = Date()
-        windows.append(window)
-        let address = anyBar(pid) ?? ""
-        let query = URLComponents(string: address.contains("://") ? address : "https://" + address)?.queryItems?.first { $0.name == "q" }?.value
-        lines.append((window.name, query.map { "searched [\($0)]" } ?? "no search seen; the address bar holds \(address.utf16.count) characters"))
+        // Last: each Return leaves the page of this run.
+        try search("marked word and Return", keys: "banj", want: "bạn")
+        try home()
+        try choose(own)
+        try search("english and Return", keys: "issue", want: "issue")
     } catch {
         print("STOP: \(error)")
         status = 3
@@ -421,9 +519,29 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
     if let previous = source(before) { TISSelectInputSource(previous) }
     try? FileManager.default.removeItem(at: profile)
     let seen = marks ? counts(windows) : [:]
-    for (name, line) in lines {
-        print("omnibox \(name): \(line)\(seen[name].map { " | " + $0 } ?? "")")
+    var wrong = 0
+    var open = 0
+    for result in results {
+        let log = seen[result.name]
+        let tail = log.map { " | " + $0.line } ?? ""
+        let shown = result.searched ? "searched" : "typed"
+        guard let got = result.got else {
+            open += 1
+            print("omnibox \(result.name): NOT CONCLUDED, \(result.searched ? "no search seen" : "the address bar could not be read")\(tail)")
+            continue
+        }
+        if marks, result.needsSelection, (log?.selected ?? 0) == 0 {
+            open += 1
+            print("omnibox \(result.name): NOT CONCLUDED, no key met a selection; \(shown) [\(got)]\(tail)")
+        } else if got != result.want || result.left > 0 {
+            wrong += 1
+            print("omnibox \(result.name): WRONG \(shown) [\(got)] want [\(result.want)] suggestion \(result.suggestion) left after the caret \(result.left)\(tail)")
+        } else {
+            print("omnibox \(result.name): ok \(shown) [\(got)] suggestion \(result.suggestion)\(tail)")
+        }
     }
+    for note in notes { print(note) }
     print("omnibox: \(proxy.refused) requests refused by the proxy, none left the machine")
+    if status == 0 { status = wrong > 0 ? 1 : open > 0 ? 3 : 0 }
     return status
 }

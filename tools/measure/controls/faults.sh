@@ -4,7 +4,7 @@
 # and puts the ordinary build back. Run from the repository root, with a
 # measure binary built. Changes the installed input method while it runs.
 #
-#   tools/measure/controls/faults.sh [measure options, e.g. --allow-other-tools]
+#   [ONLY=omnibox] tools/measure/controls/faults.sh [measure options, e.g. --allow-other-tools]
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -41,6 +41,8 @@ put "$work/faulty.app"
 control() { # defect, then the measure arguments
     local defect=$1 start
     shift
+    # ONLY=<word> runs the controls whose line holds that word.
+    if [ -n "${ONLY:-}" ] && [[ "$defect $*" != *"$ONLY"* ]]; then return; fi
     defaults write "$domain" Fault "$defect"
     start=$(date '+%Y-%m-%d %H:%M:%S')
     echo "=== $defect: measure $*"
@@ -56,3 +58,5 @@ control ban-lifts field marks "$@"
 control no-password field marks "$@"
 control warp-erase terminal dev.warp.Warp-Stable marks "$@"
 control ignore-plain document com.apple.TextEdit plain "$@"
+# The address bar's cases are judged too: a doubled key must turn them red.
+control double-key omnibox com.google.Chrome marks "$@"

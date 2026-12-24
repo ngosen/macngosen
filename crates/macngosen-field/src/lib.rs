@@ -14,7 +14,7 @@ pub mod plain;
 pub mod settings;
 pub mod tty;
 
-use wingosen_typing::{CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};
+use wingosen_typing::{RunKey, SymbolRun, CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};
 
 /// An answer the shell got from the system. `Unknown` covers a failed call,
 /// a missing permission and a value it does not understand.
@@ -174,6 +174,9 @@ pub struct Field {
     quick: QuickPunct,
     /// Follows the keys for the capital that starts a sentence or a line.
     capital: Capitalizer,
+    /// Follows the keys of an abbreviation with a digit or a symbol, which the words' engine
+    /// ends at each of them.
+    symbols: SymbolRun,
     /// Follows Ctrl and Shift for the tap that keeps a word as shown.
     tap: wingosen_typing::ModifierTap,
     /// Where the caret is after that key: a second one anywhere else is no pair.
@@ -213,6 +216,7 @@ impl Field {
             in_bar: false,
             quick: QuickPunct::default(),
             capital: Capitalizer::default(),
+            symbols: SymbolRun::default(),
             tap: wingosen_typing::ModifierTap::new(),
             quick_caret: None,
             catching: None,
@@ -265,6 +269,7 @@ impl Field {
 
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
+        self.symbols.forget();
         self.quick.forget();
         self.capital.forget();
         self.quick_caret = None;
@@ -325,6 +330,7 @@ impl Field {
     /// the shorter word; an edit still pending can no longer be checked
     /// against the text it should have left.
     pub fn erased(&mut self) {
+        self.symbols.key(RunKey::Back, false);
         self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
         // One character on screen can be several keys.
@@ -359,6 +365,12 @@ impl Field {
         }
         // A key typed while a modifier is held makes its release no tap.
         self.tap.down(wingosen_typing::TapKey::Other, 0);
+        if let Some(outcome) = self.symbol_run(key, reading).and_then(|run| self.symbol_edit(&run, key, reading)) {
+            self.quick.forget();
+            self.capital.forget();
+            self.quick_caret = None;
+            return outcome;
+        }
         let capital = self.capital_key(key, reading);
         let pair = self.quick_pair(key, reading);
         if let Some(outcome) = pair.and_then(|edit| self.quick_edit(edit, reading)) {
@@ -394,6 +406,64 @@ impl Field {
         {
             self.word.lock();
         }
+    }
+
+    /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since
+    /// a word start when Space or Enter ends them. Only where the text is read as it is.
+    fn symbol_run(&mut self, key: Key, reading: &Reading) -> Option<String> {
+        if reading.lagging || reading.terminal {
+            self.symbols.forget();
+            return None;
+        }
+        let typed = match key {
+            Key::Char(' ') => RunKey::Space,
+            Key::Char('\t') => RunKey::Break,
+            Key::Char(ch) => RunKey::Typed(ch),
+            Key::Enter => RunKey::Enter,
+        };
+        if matches!(typed, RunKey::Typed(_)) && self.symbols.begins_unknown() {
+            // The keys do not tell what is before the run: the text does.
+            let starts = reading.before.is_some_and(|before| before.chars().next_back().is_none_or(char::is_whitespace));
+            self.symbols.set_starts_word(starts);
+        }
+        self.symbols.key(typed, false)
+    }
+
+    /// The edit that writes an abbreviation's text over `run`, when the run holds one and is
+    /// right before the caret at a word start. Space is written with it; Enter goes through.
+    fn symbol_edit(&mut self, run: &str, key: Key, reading: &Reading) -> Option<Outcome> {
+        if self.pending.is_some() || self.settings_seen != settings::changes() {
+            return None;
+        }
+        let (lead, written) = wingosen_typing::symbol_candidates(run)
+            .find_map(|k| wingosen_typing::symbol_text(k).map(|t| (run.len() - k.len(), t)))?;
+        let (text, caret) = self.may_edit(reading).ok()?;
+        // The letters show as Vietnamese typing made them (`â1` for `aa1`); begun inside a
+        // word, only the plain keys tell the run from it.
+        let starts_word = self.symbols.starts_word();
+        let shown = wingosen_typing::symbol_run_forms(run)
+            .into_iter()
+            .filter(|form| form.starts_with(&run[..lead]) && (starts_word || form == run))
+            .find(|form| wingosen_typing::at_word_start(text, form))?;
+        let from = &shown[lead..];
+        let space = if key == Key::Enter { "" } else { " " };
+        let insert = format!("{written}{space}");
+        let delete_utf16 = from.encode_utf16().count();
+        let expect = format!("{}{insert}", &text[..text.len() - from.len()]);
+        let edit = Edit { delete_utf16, insert: insert.clone(), read_back_utf16: expect.encode_utf16().count(), pass_key: key == Key::Enter };
+        self.word.reset();
+        self.edits += 1;
+        self.pending = Some(Pending {
+            serial: self.edits,
+            lagging: false,
+            expect,
+            caret: caret - delete_utf16 as u64 + insert.encode_utf16().count() as u64,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end: None,
+        });
+        Some(Outcome::Replace(edit))
     }
 
     /// Follows the key for the capital that starts a sentence or a line: Some with the capital

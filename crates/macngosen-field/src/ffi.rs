@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 29;
+pub const ABI_VERSION: u32 = 30;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -578,6 +578,30 @@ pub unsafe extern "C" fn mnf_convert(stored: *const std::ffi::c_char, text: *con
     let done = catch_unwind(|| macngosen_settings::convert(stored.unwrap_or(""), text.unwrap_or("")));
     let (result, status) = done.unwrap_or_else(|_| (String::new(), "Không chuyển được đoạn này.".into()));
     owned(format!("{status}\n{result}"))
+}
+
+/// Whether F9 with these modifiers and Control is the key that converts the selection.
+///
+/// # Safety
+/// `stored` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_convert_key(stored: *const std::ffi::c_char, shift: u8, option: u8, command: u8) -> u8 {
+    let stored = unsafe { c_text(stored) }.unwrap_or("");
+    catch_unwind(|| macngosen_settings::is_convert_key(stored, shift != 0, option != 0, command != 0)).unwrap_or(false) as u8
+}
+
+/// The selection `text` converted by the Convert settings, or null when it stays as it is. Give
+/// the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_convert_selection(stored: *const std::ffi::c_char, text: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (stored, text) = unsafe { (c_text(stored), c_text(text)) };
+    match catch_unwind(|| macngosen_settings::convert_selection(stored.unwrap_or(""), text.unwrap_or(""))) {
+        Ok(Some(result)) => owned(result),
+        _ => std::ptr::null_mut(),
+    }
 }
 
 /// The backup file of everything in `state` (lines as `macngosen_settings::backup_text` takes

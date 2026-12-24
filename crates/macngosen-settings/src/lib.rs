@@ -14,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 23] = [
+pub const OFFERED: [&str; 24] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -39,6 +39,7 @@ pub const OFFERED: [&str; 23] = [
     "ConvertTo",
     "ConvertCase",
     "ConvertStripDiacritics",
+    "ConvertHotkey",
 ];
 
 /// The input methods offered, as the Windows window offers them: the table still lists the ones
@@ -132,6 +133,32 @@ pub fn learned_forget_all(learned: &Path) -> String {
         Ok(()) => "Đã quên hết những gì Đoán dấu đã học.".to_string(),
         Err(_) => "Không quên hết được. Thử lại sau.".to_string(),
     }
+}
+
+/// Whether F9 with these modifiers is the key that converts the selection (`ConvertHotkey`:
+/// Control with Shift, or Control with Option where Windows has Alt). Command is never part of it.
+pub fn is_convert_key(stored: &str, shift: bool, option: bool, command: bool) -> bool {
+    match wingosen_typing::convert_key(find(stored, "ConvertHotkey").map(str::trim)) {
+        Some(wingosen_typing::ConvertKey::CtrlShiftF9) => shift && !option && !command,
+        Some(wingosen_typing::ConvertKey::CtrlAltF9) => option && !shift && !command,
+        None => false,
+    }
+}
+
+/// The selection converted by the stored Convert settings, or `None` when there is nothing to
+/// put in its place: no text, text that is not in the source charset, or text left as it was.
+pub fn convert_selection(stored: &str, text: &str) -> Option<String> {
+    let number = |name| meaning(name, find(stored, name)).and_then(|v| v.parse().ok());
+    let settings = wingosen_typing::convert_settings(
+        meaning("ConvertFrom", find(stored, "ConvertFrom")),
+        meaning("ConvertTo", find(stored, "ConvertTo")),
+        number("ConvertCase"),
+        number("ConvertStripDiacritics"),
+    );
+    if text.is_empty() || wingosen_typing::not_in_source(text, &settings) {
+        return None;
+    }
+    wingosen_typing::convert(text, &settings).filter(|result| result != text)
 }
 
 /// One line of the machine check: `fix` rows count as work to do, a `note` only says something.
@@ -649,6 +676,9 @@ fn help_here(name: &str, help: &str) -> String {
             let own = help.split(" Chưa chạy trong ").next().unwrap_or(help);
             format!("{own} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.")
         }
+        // The key reads and replaces the selection itself, with no clipboard: only where the
+        // application lets an input method do that.
+        "ConvertHotkey" => "Chọn chữ trong app rồi bấm phím này: Ngó Sen đổi đoạn đó theo bảng mã ở trên. ⌘Z trả lại chữ cũ. Chạy ở những ô cho bộ gõ đọc đoạn đang chọn; ở nơi khác phím không làm gì. Hàng phím F đang chỉnh nhạc, độ sáng thì giữ thêm fn.".into(),
         "AutoCapitalizeAfterPunctuation" => format!("{help} Chưa chạy trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh."),
         _ => help.into(),
     }
@@ -719,7 +749,8 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                     enabled: state.enabled(name),
                     value: state.value(name),
                     values: state.values_of(name),
-                    choices: state.choices(name),
+                    // The keys as a Mac keyboard names them.
+                    choices: state.choices(name).into_iter().map(|c| c.replace("Ctrl+", "Control+").replace("Alt+", "Option+")).collect(),
                 };
                 all.last_mut().unwrap().items.push(Item::Row(row));
                 if name == "ChatShorthand" {
@@ -862,12 +893,35 @@ mod tests {
     #[test]
     fn the_convert_page_has_its_four_settings_and_the_two_fields() {
         let names: Vec<&str> = rows("", 4).iter().map(|r| r.name).collect();
-        assert_eq!(names, ["ConvertFrom", "ConvertTo", "ConvertCase", "ConvertStripDiacritics"]);
+        assert_eq!(names, ["ConvertFrom", "ConvertTo", "ConvertCase", "ConvertStripDiacritics", "ConvertHotkey"]);
+        assert_eq!(row("", 4, "ConvertHotkey").choices, ["Không dùng", "Control+Shift+F9", "Control+Option+F9"]);
+        assert!(!row("", 4, "ConvertHotkey").help.contains("Ctrl+Z"));
         assert_eq!(row("", 4, "ConvertFrom").label, "Từ bảng mã");
         assert_eq!(row("", 4, "ConvertFrom").value, "TCVN3 (ABC)");
         let json = pages_json("");
         assert!(json.contains("{\"kind\":\"convert\"}"), "{json}");
-        assert!(!json.contains("ConvertHotkey"), "{json}");
+    }
+
+    #[test]
+    fn the_convert_key_is_off_until_chosen_and_takes_exactly_its_modifiers() {
+        assert!(!is_convert_key("", true, false, false));
+        let shift = "ConvertHotkey\tctrl+shift+f9\n";
+        assert!(is_convert_key(shift, true, false, false));
+        assert!(!is_convert_key(shift, false, true, false) && !is_convert_key(shift, true, true, false));
+        assert!(!is_convert_key(shift, true, false, true));
+        let option = "ConvertHotkey\tctrl+alt+f9\n";
+        assert!(is_convert_key(option, false, true, false) && !is_convert_key(option, true, false, false));
+    }
+
+    #[test]
+    fn a_selection_is_replaced_only_when_converting_changes_it() {
+        // The defaults: TCVN3 to Unicode.
+        assert_eq!(convert_selection("", "Céng hoµ").as_deref(), Some("Cộng hoà"));
+        // Already Unicode, and plain letters: nothing to put in their place.
+        assert_eq!(convert_selection("", "Cộng hoà"), None);
+        assert_eq!(convert_selection("", "abc"), None);
+        assert_eq!(convert_selection("", ""), None);
+        assert_eq!(convert_selection("ConvertFrom\tUnicode\nConvertTo\tTCVN3 (ABC)\n", "Cộng hoà").as_deref(), Some("Céng hoµ"));
     }
 
     const STATE: &str = "v\tInputMethod\ttext\tVNI\nv\tShortOnsets\tnumber\t1\nl\tAppRules\tcom.apple.textedit\toff\t\t\tTextEdit\nl\tMacroTable\tvn\tViệt Nam\nl\tDictionaryWords\tđắk\n";

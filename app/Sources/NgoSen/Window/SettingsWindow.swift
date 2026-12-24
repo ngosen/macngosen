@@ -426,9 +426,32 @@ enum SettingsWindow {
         }
     }
 
+    /// Without a menu that names them, Command+A, C, V, X and Z do nothing in the text fields.
+    private static func menu() -> NSMenu {
+        let main = NSMenu()
+        let own = NSMenu()
+        own.addItem(withTitle: "Đóng cửa sổ", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        own.addItem(withTitle: "Thoát Cài đặt Ngó Sen", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = NSMenu(title: "Sửa")
+        edit.addItem(withTitle: "Hoàn tác", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Làm lại", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cắt", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Chép", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Dán", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Chọn tất cả", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        for sub in [own, edit] {
+            let item = NSMenuItem()
+            item.submenu = sub
+            main.addItem(item)
+        }
+        return main
+    }
+
     static func run() -> Never {
         let app = NSApplication.shared
         app.delegate = delegate
+        app.mainMenu = menu()
         let store = SettingsStore()
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 560),

@@ -30,16 +30,17 @@ pkgbuild --analyze --root "$work/root" "$work/components.plist" > /dev/null
 /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$work/components.plist" 2> /dev/null ||
   /usr/libexec/PlistBuddy -c "Add :0:BundleIsRelocatable bool false" "$work/components.plist"
 
-# Runs as root after the copy. It only asks macOS to list the input source, and has the
-# user's own session start the program for that: started from this script it registered with
-# a session that is not the one the user types in, and the source was not listed (measured at
-# the first real install). A refusal is not an error: the source appears after the next login.
+# Runs as root after the copy. It has the user's own session start the program, which lists
+# the input source and switches it on. Listing alone did not last: at the first real install
+# the source was gone minutes later, and a source that is listed but not switched on was seen
+# to vanish when the system's list of applications changed. A refusal is not an error: the
+# source can be added by hand after the next login.
 cat > "$work/scripts/postinstall" <<'SCRIPT'
 #!/bin/sh
 user=$(/usr/bin/stat -f%Su /dev/console)
 [ -n "$user" ] && [ "$user" != root ] || exit 0
 uid=$(/usr/bin/id -u "$user") || exit 0
-/bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" /usr/bin/open -n -g "/Library/Input Methods/NgoSen.app" --args --register || true
+/bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" /usr/bin/open -n -g "/Library/Input Methods/NgoSen.app" --args --install || true
 exit 0
 SCRIPT
 chmod 755 "$work/scripts/postinstall"

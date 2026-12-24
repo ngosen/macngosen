@@ -40,8 +40,11 @@ over the keys when they are right before the caret at a word start, which where 
 believed only when the answer shows it. Not in a terminal, not in the address bar; punctuation
 does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
-at a word end only where the text is read as it is, because Backspace right after must bring the
-abbreviation back: the shell asks the field before a plain Backspace erases. Those kept as typed
+at a word end, and Backspace right after brings the abbreviation back: the shell asks the field
+before a plain Backspace erases. Where answers lag the word is one typed here from its start,
+and (measured in Chrome) the Backspace erases a character even when the edit took the key: there
+the abbreviation is written back with a space and the key goes through to erase it. Not in a
+terminal, not in the address bar. Those kept as typed
 are counted in `chat-shorthand.tsv` in the input method's Application Support folder, shared
 with the settings window, which lists them in a sheet (fifty rows put into the page's form leave
 its rows drawn over each other). The capital that starts a
@@ -153,7 +156,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`
   switches the capital that starts a sentence on for the run and types its cases; `--pairs` does
-  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own. `--vni` with `marks` in `terminal`, `web` and `document`
+  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own, `--chat` for chat abbreviations (a
+  take-back is counted in the user's `chat-shorthand.tsv`: each field takes back abbreviations of
+  its own, once, and the file is to be emptied or put back after a run). `--vni` with `marks` in `terminal`, `web` and `document`
   sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it

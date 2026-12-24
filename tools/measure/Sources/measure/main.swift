@@ -318,6 +318,7 @@ func usage() -> Never {
                  --capitals          with marks in web and document: the capital that
                                      starts a sentence is on and its cases are typed
                  --pairs             the same for two spaces and two hyphens
+                 --chat              the same for chat abbreviations, Backspace included
                  --macros            the same for abbreviations, with a table of the
                                      run's own (the stored one is put back)
                  --vni               with marks in terminal, web and document: the

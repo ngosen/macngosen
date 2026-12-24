@@ -69,14 +69,44 @@ let Pairs = Switched("--pairs", ["DoubleSpaceToPeriod", "DoubleHyphenToEmDash"])
 let Macros = Switched(
     "--macros", ["Macros", "MacroTable"],
     values: [1 as CFNumber, ["a1\tmột", ">=\t≥", "vn\tViệt Nam"] as CFArray])
-let allSwitched = [Capitals, Pairs, Macros]
+let Chat = Switched("--chat", ["ChatShorthand"])
+let allSwitched = [Capitals, Pairs, Macros, Chat]
+
+extension Target {
+    /// Types `keys`; a `<` in them is Backspace.
+    func option(_ keys: String) throws {
+        for (at, part) in keys.split(separator: "<", omittingEmptySubsequences: false).enumerated() {
+            if at > 0 {
+                usleep(150_000)
+                try key(backspace)
+                usleep(150_000)
+            }
+            try line(String(part))
+        }
+    }
+}
 
 /// What an option types instead of the ordinary cases: a name, keys, the text expected.
-var optionLines: [(String, String, String)]? {
+/// `field`: which of the fields of a run this is, for cases that must not repeat.
+func optionLines(_ field: Int = 0) -> [(String, String, String)]? {
     if Capitals.on { return capitalLines.map { ("capital \($0.0)", $0.1, $0.2) } }
     if Pairs.on { return pairLines.map { ("pair \($0.0)", $0.1, $0.2) } }
     if Macros.on { return macroLines.map { ("abbreviation \($0.0)", $0.1, $0.2) } }
+    if Chat.on { return chatLines(field).map { ("chat \($0.0)", $0.1, $0.2) } }
     return nil
+}
+
+/// `<` is Backspace. An abbreviation taken back twice is kept as typed from then on, so
+/// each field takes back abbreviations of its own, once each.
+func chatLines(_ field: Int) -> [(String, String, String)] {
+    let (one, two) = [("bsi", "cty"), ("bth", "clb"), ("cx", "hqua")][field % 3]
+    return [
+        ("written out", "1 ko dc", "1 không dc"),
+        ("two in a row", "2 ko dc x", "2 không được x"),
+        ("marks around", "3 vieejt ko rooif", "3 việt không rồi"),
+        ("taken back", "4 \(one) <", "4 \(one)"),
+        ("taken back, then typed on", "5 \(two) < vieejt", "5 \(two) việt"),
+    ]
 }
 
 let macroLines = [

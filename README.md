@@ -1,35 +1,164 @@
+<div align="center">
+
+<img src="app/Resources/AppIcon-source.png" alt="Logo Ngó Sen" width="128">
+
 # Ngó Sen cho macOS
 
-Bộ gõ tiếng Việt Ngó Sen bản macOS. Đang xây dựng, chưa có bản dùng được.
+**Bộ gõ tiếng Việt dùng InputMethodKit, với lõi gõ chung cho macOS, Linux và Windows.**
 
-Lõi gõ dùng chung với [Ngó Sen trên Linux](https://github.com/ngosen/ngosen) và
-[Windows](https://github.com/ngosen/wingosen).
+[![License](https://img.shields.io/badge/license-GPL--3.0-1f6e5c)](LICENSE)
+[![macOS](https://img.shields.io/badge/macOS-13%2B-c9a96e)](#cai-dat)
 
-## Cài đặt
+[Tính năng](#tinh-nang) · [Cài đặt](#cai-dat) · [Cửa sổ cài đặt](#cua-so-cai-dat) · [Ứng dụng đã thử](#ung-dung-da-thu) · [Gỡ cài đặt](#go-cai-dat) · [English](#english)
 
-Cài đặt nằm trong menu nhập liệu của macOS (biểu tượng bàn phím trên thanh menu), dưới tiêu đề mang tên bộ gõ. Các mục chỉ xuất hiện khi Ngó Sen là bàn phím đang được chọn và con trỏ ở trong một ô nhập của ứng dụng phía trước.
+</div>
 
-Có ba kiểu gõ, trong đó một kiểu được đánh dấu: Telex, VNI và Telex + VNI.
+---
 
-`Bỏ dấu kiểu mới (oà, uý)`: khi được đánh dấu, dấu thanh được đặt như trong `hoà`, `uý`; khi không được đánh dấu, dấu thanh được đặt như trong `hòa`, `úy`. Mục này được đánh dấu mặc định.
+**Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-`Tắt trong <tên ứng dụng>`: Ngó Sen ngừng thêm dấu trong ứng dụng phía trước; các phím được gõ nguyên trạng. Dùng mục này khi Ngó Sen hoạt động không đúng trong một ứng dụng. Bấm lại để bật. Cài đặt áp dụng cho toàn bộ ứng dụng, không chỉ một ô nhập.
+> **Tình trạng:** đây là bản sớm, chưa có tệp phát hành công khai. Để cung cấp một trình cài đặt macOS mở mà không cảnh báo, Apple yêu cầu tài khoản Apple Developer trả phí 99 USD mỗi năm để có chứng chỉ Developer ID và công chứng phần mềm. Dự án chưa có tài khoản đó, vì vậy hiện chưa có bản tải xuống. Bạn vẫn có thể cài bằng cách build từ mã nguồn theo hướng dẫn bên dưới; việc này mất vài phút và không cần tài khoản Apple Developer.
 
-Thay đổi có hiệu lực từ phím tiếp theo, không cần khởi động lại.
+### Điểm khác biệt
 
-### Dành cho người dùng nâng cao
+Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. Nhờ vậy:
 
-Danh sách phía sau `Tắt trong` là tùy chọn `PlainApps` của `io.github.ngosen.inputmethod.NgoSenDev` và cũng có thể được đặt trong Terminal:
+- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Google Docs là nơi duy nhất Ngó Sen dùng chữ có gạch chân của macOS.
+- **Hợp với từng loại ứng dụng:** ô nhập thông thường, trình duyệt, Google Docs, trình soạn mã và terminal có cách sửa chữ riêng; bảng phía dưới ghi rõ từng nhóm.
+- **Chung quyết định gõ giữa ba hệ điều hành:** phần quyết định viết bằng Rust và dùng chung với các bản Linux, Windows; lớp macOS viết bằng Swift; cửa sổ cài đặt dùng SwiftUI và mang giao diện macOS.
+- **Không chạm vào mật khẩu:** khi ứng dụng giữ Secure Input, Ngó Sen chuyển phím qua nguyên trạng. Nhật ký chỉ ghi sự kiện, không bao giờ ghi chữ đã gõ.
+
+### Những tiện ích đáng chú ý
+
+- **Gõ và sửa chữ:** Telex, VNI, Telex + VNI; giữ đúng từ tiếng Anh; sửa chữ gõ sai và đoán dấu nếu bạn bật.
+- **Gõ nhanh:** bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat, viết hoa đầu câu, hai dấu cách thành dấu chấm và hai dấu gạch ngang thành gạch dài.
+- **Mang cài đặt theo mình:** quy tắc riêng cho từng ứng dụng, Chữ của tôi, chuyển mã và tệp sao lưu dùng chung với Ngó Sen trên Windows và Linux.
+
+## Mục lục
+
+- [✨ Tính năng nổi bật](#tinh-nang)
+- [📦 Cài đặt](#cai-dat)
+- [🔐 Thiết lập sau khi cài](#thiet-lap-sau-khi-cai)
+- [⚙️ Cửa sổ cài đặt](#cua-so-cai-dat)
+- [🖥️ Ứng dụng đã thử](#ung-dung-da-thu)
+- [🗑️ Gỡ cài đặt](#go-cai-dat)
+- [🛠️ Dành cho nhà phát triển](#nha-phat-trien)
+- [📜 Giấy phép](#giay-phep)
+- [English](#english)
+
+<a id="tinh-nang"></a>
+
+## ✨ Tính năng nổi bật
+
+- **Kiểu gõ:** Telex, VNI hoặc Telex + VNI; đặt dấu thanh kiểu cũ (`hòa`) hoặc kiểu mới (`hoà`).
+- **Giữ đúng từ không phải tiếng Việt:** một từ như `issue` được trả lại đúng như đã gõ.
+- **Sửa chữ gõ sai và đoán dấu** *(đều tắt sẵn):* `xem phmi` → `xem phim`, `toi di hoc` → `toi đi học`. Bấm `Backspace` ngay sau khi Ngó Sen đổi chữ để lấy lại dạng đã gõ. Ngó Sen có thể học từ có dấu bạn gõ, chỉ lưu trên máy này; bạn có thể tắt việc học, quên một từ hoặc quên hết.
+- **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey; dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`.
+- **Chữ viết tắt khi chat** *(tắt sẵn):* `ko` → `không`, `dc` → `được`. Bấm `Backspace` ngay sau khi bung để lấy lại chữ viết tắt.
+- **Gõ nhanh** *(tắt sẵn):* viết hoa chữ đầu câu, hai lần `Space` thành dấu chấm và `--` thành gạch dài.
+- **Chuyển mã:** đổi chữ giữa `TCVN3`, `VNI Windows` và `Unicode` trong cửa sổ cài đặt, hoặc đổi thẳng đoạn đang chọn bằng `Control+Shift+F9` hay `Control+Option+F9`. Phím tắt này tắt cho tới khi bạn chọn một tổ hợp.
+- **Theo từng ứng dụng:** tắt Ngó Sen trong một ứng dụng, hoặc dùng kiểu gõ khác riêng cho ứng dụng đó.
+- **Sao lưu:** tệp sao lưu đọc được trên Ngó Sen cho macOS, Windows và Linux.
+- **Chữ của tôi:** những từ tự thêm vào danh sách này luôn được tính là tiếng Việt và không bị đổi lại.
+- **Phím chốt chữ:** nhấp riêng `Control` để giữ từ đúng như đang hiện.
+- **Bảng mã đầu ra:** Unicode, TCVN3 hoặc VNI Windows.
+
+<a id="cai-dat"></a>
+
+## 📦 Cài đặt
+
+Ngó Sen hiện được cài từ mã nguồn. Cần có:
+
+- **Xcode Command Line Tools:** mở Terminal và chạy `xcode-select --install`.
+- **Rust:** cài bằng [rustup](https://rustup.rs).
+
+Sau đó chạy bốn lệnh:
+
+```sh
+git clone https://github.com/ngosen/macngosen.git
+cd macngosen
+tools/build.sh
+tools/install.sh
+```
+
+`tools/build.sh` tải đúng phiên bản lõi dùng chung đã được ghim và tạo `build/NgoSenDev.app`. `tools/install.sh` chép ứng dụng vào `~/Library/Input Methods` cho tài khoản hiện tại, không hỏi mật khẩu quản trị viên, rồi yêu cầu macOS đăng ký bộ gõ. Danh sách nguồn nhập trước khi cài được lưu trong `~/Library/Application Support/macngosen-dev`.
+
+Mở **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese**, thêm **Ngó Sen Dev**, rồi chọn nó từ biểu tượng bàn phím trên thanh menu. Nếu chưa thấy trong danh sách, hãy đăng xuất rồi đăng nhập lại.
+
+### Máy Mac dùng Intel
+
+Bản universal có thể được tạo bằng các lệnh sau:
+
+```sh
+rustup target add x86_64-apple-darwin aarch64-apple-darwin
+UNIVERSAL=1 tools/build.sh
+tools/install.sh
+```
+
+Bản này chưa từng được chạy trên phần cứng Intel. Ngó Sen được phát triển và đo trên Apple silicon.
+
+### Cập nhật
+
+Trong repository đã tải về, chạy:
+
+```sh
+git pull
+tools/build.sh
+tools/install.sh
+```
+
+Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó chỉ ảnh hưởng đến Warp và terminal tích hợp của VS Code.
+
+> **Tránh xung đột:** OpenKey, EVKey, GoTiengViet và các công cụ gõ khác chạy cùng lúc có thể tranh nhau xử lý phím. Hãy thoát chúng khi dùng Ngó Sen.
+
+Repository đã tạo được trình cài đặt thật. Ví dụ:
+
+```sh
+RELEASE=1 VERSION=0.1.0 tools/build.sh
+VERSION=0.1.0 tools/package.sh
+```
+
+Hai lệnh này tạo `build/NgoSen-0.1.0.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Tệp chưa được phát hành vì khi không có công chứng của Apple, macOS chặn nó trên máy khác; trình cài đặt cũng chưa được thử rộng rãi.
+
+<a id="thiet-lap-sau-khi-cai"></a>
+
+## 🔐 Thiết lập sau khi cài
+
+**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ cần để gõ có dấu trong Warp và terminal tích hợp của VS Code. Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, hai terminal này gõ chữ không dấu; các nơi khác vẫn hoạt động. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+
+Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
+
+```json
+"editor.accessibilitySupport": "off"
+```
+
+<a id="cua-so-cai-dat"></a>
+
+## ⚙️ Cửa sổ cài đặt
+
+Khi Ngó Sen là bàn phím đang dùng, mở biểu tượng bàn phím trên thanh menu, tìm phần mang tên bộ gõ rồi chọn **Cài đặt…**. Mọi thay đổi được lưu ngay và có thể hoàn tác.
+
+Ngay trong menu nhập liệu có các lựa chọn **Telex**, **VNI**, **Telex + VNI**, cách đặt dấu thanh và **Tắt trong \<tên ứng dụng\>**.
+
+- **Gõ chữ:** chọn kiểu gõ, bật Sửa chữ gõ sai và việc học từ.
+- **Gõ nhanh:** quản lý bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat và viết hoa đầu câu.
+- **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng.
+- **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.
+- **Sao lưu:** lưu và khôi phục cài đặt bằng tệp dùng chung với Ngó Sen trên Windows và Linux.
+- **Nâng cao:** Đoán dấu, cách đặt dấu thanh, Chữ của tôi, phím chốt chữ, bảng mã đầu ra và các tuỳ chọn ít dùng khác.
+- **Kiểm tra máy:** kiểm tra những gì Ngó Sen cần trên máy này, lưu các dòng nhật ký của vài phút gần nhất và sao chép báo cáo. Nhật ký và báo cáo không chứa chữ đã gõ.
+- **Giới thiệu:** thông tin về Ngó Sen.
+
+<details>
+<summary><b>Cấu hình dành cho người rành kỹ thuật</b></summary>
+
+Bản build từ mã nguồn lưu cài đặt trong miền preferences `io.github.ngosen.inputmethod.NgoSenDev`. `PlainApps` là danh sách mã định danh của các ứng dụng cần gõ nguyên trạng; dấu `*` ở cuối khớp với phần đầu của mã định danh:
 
 ```sh
 defaults write io.github.ngosen.inputmethod.NgoSenDev PlainApps -array "dev.warp.Warp-Stable" "com.example.*"
 ```
 
-Mỗi mục là mã định danh đầy đủ của một ứng dụng. Mục kết thúc bằng `*` khớp với mọi mã định danh bắt đầu như vậy. Mục chỉ có `*` sẽ bị bỏ qua.
-
-Khi bật lại một ứng dụng từ menu, mọi mục khớp với ứng dụng đó đều bị xóa, kể cả mục kết thúc bằng `*`.
-
-Tìm mã định danh của ứng dụng:
+Tìm mã định danh của một ứng dụng:
 
 ```sh
 osascript -e 'id of app "Warp"'
@@ -41,4 +170,65 @@ Xóa danh sách:
 defaults delete io.github.ngosen.inputmethod.NgoSenDev PlainApps
 ```
 
-Giấy phép: GPL-3.0.
+</details>
+
+<a id="ung-dung-da-thu"></a>
+
+## 🖥️ Ứng dụng đã thử
+
+Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
+
+| Nhóm ứng dụng | Cách xử lý chữ |
+| :--- | :--- |
+| **Ứng dụng Mac thông thường** *(TextEdit, Spotlight và ô tìm kiếm Apps)* | Viết lại từ ngay tại chỗ rồi đọc lại kết quả. |
+| **Safari** | Viết lại ngay tại chỗ. |
+| **Chrome, Edge và các trình duyệt Chromium khác** | Chrome và Edge đã được đo: viết lại tại chỗ, chỉ với từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Thanh địa chỉ vẫn gõ được dấu; gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt tại đó. Các trình duyệt Chromium khác dùng quy tắc của Chrome. |
+| **Google Docs** | Soạn chữ theo cách có gạch chân. |
+| **VS Code** | Trình soạn thảo xử lý như Chrome. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
+| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 xóa ký tự rồi viết lại; Warp và terminal của VS Code gửi các phím `Backspace` và cần Accessibility. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. Alacritty, Ghostty, kitty, WezTerm và Rio dùng quy tắc của Warp. |
+| **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
+| **Các trình duyệt WebKit khác** | Dùng quy tắc của Safari. |
+
+Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệt WebKit khác, trình duyệt Chromium khác, biến thể VS Code, Cursor, Alacritty, Ghostty, kitty, WezTerm và Rio — chưa được tự đo trên máy này.
+
+**Giới hạn đã biết:**
+
+- Trên Chrome và Edge, nếu một trang xóa sạch ô nhập giữa lúc đang gõ một từ, từ đó được giữ nguyên không dấu.
+- Trong iTerm2, Ngó Sen không nhận ra lời hỏi mật khẩu do chính một chương trình vẽ hoặc do máy từ xa gửi tới.
+
+<a id="go-cai-dat"></a>
+
+## 🗑️ Gỡ cài đặt
+
+Xóa **Ngó Sen Dev** trong **System Settings > Keyboard > Input Sources**, rồi chạy lệnh sau trong repository:
+
+```sh
+tools/uninstall.sh
+```
+
+Script xóa ứng dụng và báo những gì còn lại. Cài đặt và các từ đã học vẫn nằm trong `~/Library/Preferences` và `~/Library/Application Support/io.github.ngosen.inputmethod.NgoSenDev`; chỉ xóa chúng bằng tay khi bạn không muốn giữ lại.
+
+<a id="nha-phat-trien"></a>
+
+## 🛠️ Dành cho nhà phát triển
+
+- `tools/check.sh`: chạy test Rust, build `build/NgoSenDev.app` và thực hiện 15 phép kiểm tra bundle. Hãy chạy trước khi merge.
+- `tools/measure`: gõ qua bộ gõ đã cài vào các cửa sổ do chính công cụ mở, rồi so sánh giá trị thật. Xem [AGENTS.md](AGENTS.md) để biết các chế độ đo.
+- `crates/macngosen-field`: quyết định cách gõ, giao diện C; phần cần test không nhập thư viện macOS.
+- `crates/macngosen-settings`: các trang, hàng và câu chữ của cửa sổ cài đặt, dùng chung với cửa sổ Windows.
+- `app/`: lớp Swift và cửa sổ SwiftUI.
+- `tools/`: build, cài đặt, kiểm tra, đóng gói và đo trên ứng dụng thật.
+
+Báo lỗi tại [github.com/ngosen/macngosen/issues](https://github.com/ngosen/macngosen/issues).
+
+<a id="giay-phep"></a>
+
+## 📜 Giấy phép
+
+Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng chung với [Ngó Sen trên Linux](https://github.com/ngosen/ngosen) và [Windows](https://github.com/ngosen/wingosen), phát hành theo LGPL-2.1-or-later; lõi này được xây dựng trên [bamboo-core](https://github.com/bamboo-vi/bamboo-core), phát hành theo MIT. Bảng từ dùng để đoán dấu lấy từ [Tim Sen](https://github.com/ngosen/timsen).
+
+<a id="english"></a>
+
+## English
+
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). It is an early version and there is no public release yet because the project is waiting for a paid Apple Developer account for Developer ID signing and notarization. For now, install it from source with `git clone https://github.com/ngosen/macngosen.git`, `cd macngosen`, `tools/build.sh`, and `tools/install.sh`. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

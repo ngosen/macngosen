@@ -18,9 +18,9 @@ Windows window: `crates/macngosen-settings` builds them from the `ngosen-setting
 ngosen/wingosen (pinned by commit) and keeps the rows of settings macOS acts on, named in
 `OFFERED`. A setting goes on that list only when the input method follows it. So far: the input
 method, w and brackets for ư ơ, one-key finals and onsets, restoring a word that is not Vietnamese,
-where the tone mark goes, and two spaces for a period and two hyphens for a long dash (only
-where the text is read as it is: not in a terminal, not where answers lag; the first of the pair
-must be right before the caret), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
+where the tone mark goes, and two spaces for a period and two hyphens for a long dash (not in
+a terminal, not in the address bar; the first of the pair must be right before the caret, which
+where answers lag is believed only when the answer shows it), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
 The page "Chuyển mã" converts text between the old charsets and Unicode in the window, with the
 shared conversion code; text that is not in the source charset is left as it is. The key that
 converts a selection in an application (`ConvertHotkey`, Control+Shift+F9 or Control+Option+F9,
@@ -151,7 +151,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`
-  switches the capital that starts a sentence on for the run and types its cases. `--vni` with `marks` in `terminal`, `web` and `document`
+  switches the capital that starts a sentence on for the run and types its cases; `--pairs` does
+  the same for two spaces and two hyphens. `--vni` with `marks` in `terminal`, `web` and `document`
   sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it

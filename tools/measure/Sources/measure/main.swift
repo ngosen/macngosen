@@ -317,6 +317,7 @@ func usage() -> Never {
                  --allow-other-tools run although another typing tool is running
                  --capitals          with marks in web and document: the capital that
                                      starts a sentence is on and its cases are typed
+                 --pairs             the same for two spaces and two hyphens
                  --vni               with marks in terminal, web and document: the
                                      input method types VNI and VNI cases are typed
         modes: marks: the input method, marks expected; passive: the input
@@ -348,6 +349,7 @@ atexit {
     release()
     Method.end()
     Capitals.end()
+    Pairs.end()
 }
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {

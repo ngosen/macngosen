@@ -28,32 +28,53 @@ enum Method {
     }
 }
 
-// `--capitals`: the capital that starts a sentence is switched on for the
-// run and its cases are typed. The stored choice is put back at the end.
-enum Capitals {
-    static let on = CommandLine.arguments.contains("--capitals")
+// `--capitals`, `--pairs`: settings switched on for the run, whose cases are
+// typed. What was stored is put back at the end.
+final class Switched {
+    let on: Bool
+    private let keys: [CFString]
+    private let domain = inputMethod as CFString
+    private var before: [CFPropertyList?] = []
+    private var touched = false
 
-    private static let key = "AutoCapitalizeAfterPunctuation" as CFString
-    private static let domain = inputMethod as CFString
-    private static var before: CFPropertyList?
-    private static var touched = false
+    init(_ flag: String, _ keys: [String]) {
+        on = CommandLine.arguments.contains(flag)
+        self.keys = keys.map { $0 as CFString }
+    }
 
-    static func begin() {
+    func begin() {
         guard on, !touched else { return }
-        before = CFPreferencesCopyAppValue(key, domain)
+        before = keys.map { CFPreferencesCopyAppValue($0, domain) }
         touched = true
-        CFPreferencesSetAppValue(key, 1 as CFNumber, domain)
+        for key in keys { CFPreferencesSetAppValue(key, 1 as CFNumber, domain) }
         CFPreferencesAppSynchronize(domain)
+        // The input method learns of it from the preferences service.
         usleep(700_000)
     }
 
-    static func end() {
+    func end() {
         guard touched else { return }
-        CFPreferencesSetAppValue(key, before, domain)
+        for (key, value) in zip(keys, before) { CFPreferencesSetAppValue(key, value, domain) }
         CFPreferencesAppSynchronize(domain)
         touched = false
     }
 }
+
+let Capitals = Switched("--capitals", ["AutoCapitalizeAfterPunctuation"])
+let Pairs = Switched("--pairs", ["DoubleSpaceToPeriod", "DoubleHyphenToEmDash"])
+
+/// What an option types instead of the ordinary cases: a name, keys, the text expected.
+var optionLines: [(String, String, String)]? {
+    Capitals.on ? capitalLines.map { ("capital \($0.0)", $0.1, $0.2) } : Pairs.on ? pairLines.map { ("pair \($0.0)", $0.1, $0.2) } : nil
+}
+
+let pairLines = [
+    ("two spaces", "1 xong  rooif", "1 xong. rồi"),
+    ("two hyphens", "2 a--b", "2 a\u{2014}b"),
+    ("marks around", "3 vieejt  rooif--nhes", "3 việt. rồi\u{2014}nhé"),
+    ("single ones stay", "4 a b-c", "4 a b-c"),
+    ("three spaces", "5 a   b", "5 a.  b"),
+]
 
 /// Each starts with a digit, so the start of the field, which not every
 /// application tells, decides nothing.

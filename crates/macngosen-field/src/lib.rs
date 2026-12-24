@@ -555,7 +555,7 @@ impl Field {
     /// answers lag.
     fn quick_pair(&mut self, key: Key, reading: &Reading) -> Option<QuickEdit> {
         let options = settings::quick();
-        if !options.any() || reading.lagging || reading.terminal {
+        if !options.any() || reading.terminal || reading.address_bar {
             self.quick.forget();
             return None;
         }
@@ -584,7 +584,7 @@ impl Field {
         self.edits += 1;
         self.pending = Some(Pending {
             serial: self.edits,
-            lagging: false,
+            lagging: reading.lagging,
             expect,
             caret: caret - delete_utf16 as u64 + quick.to.encode_utf16().count() as u64,
             was: text.to_owned(),
@@ -593,6 +593,14 @@ impl Field {
             line_end: None,
         });
         self.quick_caret = None;
+        if reading.lagging {
+            // The pair ends a word: what follows is a word typed here from its start.
+            self.typed.clear();
+            self.new_keys("");
+            self.unknown_word = false;
+            self.fresh_start = None;
+            self.next_caret = Some(caret - delete_utf16 as u64 + quick.to.encode_utf16().count() as u64);
+        }
         Some(Outcome::Replace(edit))
     }
 

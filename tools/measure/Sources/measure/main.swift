@@ -315,6 +315,8 @@ func usage() -> Never {
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
                  --allow-other-tools run although another typing tool is running
+                 --capitals          with marks in web and document: the capital that
+                                     starts a sentence is on and its cases are typed
                  --vni               with marks in terminal, web and document: the
                                      input method types VNI and VNI cases are typed
         modes: marks: the input method, marks expected; passive: the input
@@ -345,6 +347,7 @@ overlap = arguments.contains("--overlap")
 atexit {
     release()
     Method.end()
+    Capitals.end()
 }
 if arguments.count == 4, arguments[1] == "fixture" { runFixture(folder: arguments[2], mark: arguments[3]) }
 if arguments.count >= 3, arguments[1] == "field", ["marks", "abc"].contains(arguments[2]) {

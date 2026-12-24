@@ -92,6 +92,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         let wanted = currentSource()
         Plain.begin(bundle)
         Method.begin()
+        Capitals.begin()
         try run("/usr/bin/open", ["-b", bundle, file.path])
         opened = true
         var ready = false
@@ -102,7 +103,8 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         guard ready else { throw Failure("the document did not open in front, or a dialog is in the way") }
         usleep(1_500_000)
         let vniCases = vniLines.map { line in DocumentCase(name: "vni \(line.0)", steps: { try $0.line(line.1) }, marks: line.2, abc: line.1) }
-        for test in Plain.mode == "switched" ? [switchedCase(bundle)] : Method.vni ? vniCases : documentCases {
+        let capitalCases = capitalLines.map { line in DocumentCase(name: "capital \(line.0)", steps: { try $0.line(line.1) }, marks: line.2, abc: line.1) }
+        for test in Plain.mode == "switched" ? [switchedCase(bundle)] : Capitals.on ? capitalCases : Method.vni ? vniCases : documentCases {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             // Empty the document: select all, erase. Both go only to the
             // window carrying this run's mark.

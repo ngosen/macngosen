@@ -382,8 +382,9 @@ impl Field {
             // Not the second of a pair after all: it may be the first of one.
             self.quick_pair(key, reading);
         }
-        let outcome = match capital.and_then(|letter| self.capital_edit(letter, reading)) {
-            Some(outcome) => outcome,
+        let outcome = match capital {
+            Some(letter) if reading.lagging => self.capital_typed(letter, key, reading),
+            Some(letter) => self.capital_edit(letter, reading).unwrap_or_else(|| self.typed_key(key, reading)),
             None => self.typed_key(key, reading),
         };
         let caret = reading.selection.filter(|s| s.1 == 0).map(|s| s.0);
@@ -470,7 +471,7 @@ impl Field {
     /// when this key is a letter to type as one. Only where the text is read as it is.
     fn capital_key(&mut self, key: Key, reading: &Reading) -> Option<char> {
         let options = settings::capitals();
-        if !options.any() || reading.lagging || reading.terminal {
+        if !options.any() || reading.terminal || reading.address_bar {
             self.capital.forget();
             return None;
         }
@@ -480,12 +481,50 @@ impl Field {
         };
         let sure = self.capital.key(typed, options)?;
         let starts_line = || {
+            // Where answers lag, the text read may be the one before the last key.
+            if reading.lagging {
+                return None;
+            }
             let before = reading.before?;
             // All blank and cut short by the read: the line may start further back.
             let whole = reading.selection.is_some_and(|s| s.0 == before.encode_utf16().count() as u64);
             Some(start_of_line(before) && (whole || !before.trim().is_empty()))
         };
         (sure || starts_line() == Some(true)).then(|| letter.map(|ch| ch.to_ascii_uppercase())).flatten()
+    }
+
+    /// Where answers lag: `letter`, a capital, is followed as the key typed, so the word it
+    /// starts is the one remembered, and written in place of the key where that key would
+    /// have gone through. Nothing is erased, so no answer has to be believed for it.
+    fn capital_typed(&mut self, letter: char, key: Key, reading: &Reading) -> Outcome {
+        let sure = !self.banned()
+            && reading.password == Answer::No
+            && reading.secure_input == Answer::No
+            && !reading.distrusted
+            && reading.selection.is_some_and(|s| s.1 == 0);
+        // An edit still unsettled: its answer is the old one, and two edits cannot be awaited.
+        let (Some(text), Some((at, _)), true, None) = (reading.before, reading.selection, sure, self.pending.as_ref()) else {
+            return self.typed_key(key, reading);
+        };
+        match self.typed_key(Key::Char(letter), reading) {
+            Outcome::Pass if self.pending.is_none() => {
+                let expect = format!("{text}{letter}");
+                let edit = Edit { delete_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
+                self.edits += 1;
+                self.pending = Some(Pending {
+                    serial: self.edits,
+                    lagging: true,
+                    expect,
+                    caret: at + 1,
+                    was: text.to_owned(),
+                    was_caret: at,
+                    late: false,
+                    line_end: None,
+                });
+                Outcome::Replace(edit)
+            }
+            other => other,
+        }
     }
 
     /// The edit that types `letter`, a capital, in place of the key.

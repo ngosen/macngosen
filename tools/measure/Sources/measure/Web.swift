@@ -304,6 +304,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         let wanted = currentSource()
         Plain.begin(bundle)
         Method.begin()
+        Capitals.begin()
         // A window of its own where the browser has one to give; the user's
         // tabs are not touched.
         if bundle == "com.apple.Safari" {
@@ -332,6 +333,13 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             cases = ["plain", "area", "rich"].flatMap { field in
                 vniLines.map { line in
                     WebCase(name: "\(field) vni \(line.0)", field: field, before: [], steps: { target, _ in try target.line(line.1) }, marks: line.2, abc: line.1)
+                }
+            }
+        }
+        if Capitals.on, mode == "marks" {
+            cases = ["plain", "area", "rich"].flatMap { field in
+                capitalLines.map { line in
+                    WebCase(name: "\(field) capital \(line.0)", field: field, before: [], steps: { target, _ in try target.line(line.1) }, marks: line.2, abc: line.1)
                 }
             }
         }

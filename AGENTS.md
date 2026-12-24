@@ -45,7 +45,10 @@ are counted in `chat-shorthand.tsv` in the input method's Application Support fo
 with the settings window, which lists them in a sheet (fifty rows put into the page's form leave
 its rows drawn over each other). The capital that starts a
 sentence or a line (`AutoCapitalizeAfterPunctuation`, off by default) is an edit that types the
-letter as a capital, by the shared rules, where the text is read as it is. The user's own words
+letter as a capital, by the shared rules. Where answers lag (Chromium browsers, VS Code) only the
+keys typed tell where a sentence starts, never the start of a line or field; the capital is
+followed as the key typed and written in its place, erasing nothing. Not in a terminal, not in
+the address bar. The user's own words
 (`DictionaryWords`, used while `EnableDictionary` is on) count as Vietnamese for the engine: never
 given back as the keys typed. They are added and removed in a sheet on the page "Nâng cao", checked
 by the shared code, and handed to the engine when they change. The word store of the core fixes
@@ -147,7 +150,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   and nothing read is printed but the tool's own spellings and lengths), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
-  log whether the input method was called). `--vni` with `marks` in `terminal`, `web` and `document`
+  log whether the input method was called). `--capitals` with `marks` in `web` and `document`
+  switches the capital that starts a sentence on for the run and types its cases. `--vni` with `marks` in `terminal`, `web` and `document`
   sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the
   repeated matrix. After a run, also one that stopped, it closes the windows
   the application gained and quits the application if the run started it. It takes over the keyboard while it

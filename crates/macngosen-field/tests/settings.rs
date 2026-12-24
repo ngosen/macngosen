@@ -297,3 +297,15 @@ fn quick_a_password_field_is_left_as_typed() {
     field.password = true;
     assert_eq!(field.keys("a  b--c"), "a  b--c");
 }
+
+#[test]
+fn an_app_with_a_rule_types_by_it_and_the_next_app_by_the_general_settings() {
+    let _one = stored(&[]);
+    let rules = "com.example.vni\t\tVNI\t\tVni app\ncom.example.off\toff\t\t\tOff app\n";
+    assert!(!settings::apply_for("", rules, "com.example.vni").1);
+    assert_eq!(typed("vie65t "), "việt ");
+    assert_eq!(typed("vieejt "), "vieejt ");
+    assert!(settings::apply_for("", rules, "com.example.off").1);
+    assert!(!settings::apply_for("", rules, "com.example.other").1);
+    assert_eq!(typed("vieejt "), "việt ");
+}

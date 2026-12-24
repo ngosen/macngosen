@@ -47,6 +47,14 @@ pub fn apply_stored(stored: &str) -> usize {
     METHODS.iter().position(|m| *m == method).unwrap_or(0)
 }
 
+/// Takes up the settings for the application `bundle`: the stored ones with what its rule among
+/// `rules` (a line each) changes. Returns the index of the input method in use there, and whether
+/// the application is switched off.
+pub fn apply_for(stored: &str, rules: &str, bundle: &str) -> (usize, bool) {
+    let app = macngosen_settings::for_app(stored, rules, bundle);
+    (apply_stored(&app.stored), app.off)
+}
+
 /// Takes up `method` (any case; a name not offered types Telex) and where
 /// the tone mark goes, with every other setting at its default.
 pub fn apply(method: &str, modern_tone: bool) -> usize {

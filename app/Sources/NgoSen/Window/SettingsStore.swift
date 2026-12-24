@@ -41,26 +41,34 @@ final class SettingsStore: NSObject, ObservableObject {
     @Published private(set) var saved: Saved?
 
     struct Saved: Equatable {
-        let name: String
         let label: String
-        /// What was stored before; nil when nothing was.
-        let before: String?
         let serial: Int
     }
 
+    /// The rules of single apps.
+    @Published private(set) var rules: [Stored.Rule] = []
+    /// Puts back what the last change replaced.
+    private var undoLast: (() -> Void)?
+    /// Counts the reloads that found something changed.
+    @Published private(set) var stamp = 0
+
     private var serial = 0
-    private var shown = "\u{0}"
+    /// What the pages were last built from; nil before the first time, when nothing stored is
+    /// still something to show.
+    private var shown: String?
 
     override init() {
         super.init()
         reload()
         // The input menu and `defaults write` change the same values from other processes; the
         // change notification of UserDefaults is only for this one.
-        for name in Stored.numbers.keys { defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
+        for name in watched { defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
     }
 
+    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey] }
+
     deinit {
-        for name in Stored.numbers.keys { defaults.removeObserver(self, forKeyPath: name) }
+        for name in watched { defaults.removeObserver(self, forKeyPath: name) }
     }
 
     override func observeValue(
@@ -70,12 +78,35 @@ final class SettingsStore: NSObject, ObservableObject {
     }
 
     func reload() {
-        let lines = Stored.lines()
-        if lines == shown { return }
-        shown = lines
+        let lines = Stored.lines(), rules = Stored.rules()
+        if lines + "\u{0}" + rules == shown { return }
+        shown = lines + "\u{0}" + rules
+        stamp += 1
+        self.rules = Stored.ruleList()
         guard let raw = mnf_settings_pages(lines) else { return }
         defer { mnf_string_free(raw) }
         pages = (try? JSONDecoder().decode([PageSpec].self, from: Data(String(cString: raw).utf8))) ?? []
+    }
+
+    /// Shows "Đã lưu …" for a change just made; `undo` puts back what it replaced.
+    private func made(_ label: String, undo: @escaping () -> Void) {
+        reload()
+        serial += 1
+        undoLast = undo
+        saved = Saved(label: label, serial: serial)
+    }
+
+    /// Changes one thing of an application's own settings, or adds the application.
+    func setRule(of app: String, name: String, off: Bool? = nil, method: String? = nil) {
+        let before = Stored.rules()
+        Stored.changeRule(of: app, name: name, off: off, method: method, keepEmpty: true)
+        if Stored.rules() != before { made(name) { Stored.write(rules: before) } }
+    }
+
+    func removeRule(of app: String, name: String) {
+        let before = Stored.rules()
+        Stored.removeRule(of: app)
+        if Stored.rules() != before { made(name) { Stored.write(rules: before) } }
     }
 
     private func item(_ name: String) -> PageItem? {
@@ -88,14 +119,12 @@ final class SettingsStore: NSObject, ObservableObject {
         guard let item = item(name), item.values?.contains(value) == true, value != item.value else { return }
         let before = Stored.text(name)
         Stored.write(name, value)
-        reload()
-        serial += 1
-        saved = Saved(name: name, label: item.label ?? name, before: before, serial: serial)
+        made(item.label ?? name) { Stored.write(name, before) }
     }
 
     func undo() {
-        guard let last = saved else { return }
-        Stored.write(last.name, last.before)
+        undoLast?()
+        undoLast = nil
         reload()
         saved = nil
     }

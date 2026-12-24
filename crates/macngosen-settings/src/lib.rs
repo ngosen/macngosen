@@ -5,7 +5,8 @@
 use std::collections::BTreeSet;
 
 use ngosen_settings::pages::{self, Block, Side, State};
-use ngosen_settings::{keys, words};
+use ngosen_settings::{apps, keys, words};
+use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
@@ -38,6 +39,81 @@ pub fn meaning(name: &str, stored: Option<&str>) -> Option<&'static str> {
     let spec = keys::spec(name)?;
     let read = spec.read(stored.map(str::trim), true);
     Some(if name == "InputMethod" && !METHODS.contains(&read) { spec.default } else { read })
+}
+
+/// How one application types.
+pub struct ForApp {
+    /// Its keys go through as typed.
+    pub off: bool,
+    /// The stored settings with what the application's rule changes.
+    pub stored: String,
+}
+
+fn lines(text: &str) -> Vec<String> {
+    text.lines().filter(|l| !l.is_empty()).map(String::from).collect()
+}
+
+fn text(lines: &[String]) -> String {
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// The settings for the application `bundle` (its bundle identifier, any case): `stored` as
+/// [`meaning`] reads it, `rules` the rules of single apps, a line each as Ngó Sen on Windows keeps
+/// them, with the bundle identifier where Windows has the program's file name.
+pub fn for_app(stored: &str, rules: &str, bundle: &str) -> ForApp {
+    let Some(rule) = app_rule(&lines(rules), bundle) else {
+        return ForApp { off: false, stored: stored.to_owned() };
+    };
+    let mut all = stored.to_owned();
+    // An input method that is not offered here follows the setting for all apps.
+    if let Some(method) = rule.method.filter(|m| METHODS.contains(m)) {
+        let others = stored.lines().filter(|l| l.split_once('\t').is_none_or(|(n, _)| n != "InputMethod"));
+        all = others.map(|l| format!("{l}\n")).collect::<String>() + &format!("InputMethod\t{method}\n");
+    }
+    ForApp { off: rule.off, stored: all }
+}
+
+/// The rules with one thing changed for `bundle`: `off`, or `method` (empty: as all apps), None
+/// leaving it as it is. `name` is what to call the app when it has no rule yet. A rule that says
+/// nothing any more is taken away unless `keep_empty`: the window keeps an app just added.
+pub fn rule_set(rules: &str, bundle: &str, name: &str, off: Option<bool>, method: Option<&str>, keep_empty: bool) -> String {
+    let all = lines(rules);
+    let Some(mut rule) = app_rule(&all, bundle).or_else(|| AppRule::read(bundle).map(|r| r.named(name))) else {
+        return text(&all);
+    };
+    if let Some(off) = off {
+        rule.off = off;
+    }
+    if let Some(method) = method {
+        rule.method = METHODS.iter().copied().find(|m| *m == method);
+    }
+    if rule.is_empty() && !keep_empty {
+        return text(&without_app_rule(&all, &rule.exe));
+    }
+    text(&with_app_rule(&all, &rule))
+}
+
+pub fn rule_removed(rules: &str, bundle: &str) -> String {
+    text(&without_app_rule(&lines(rules), bundle))
+}
+
+/// The rules for the window: a list of `{app, name, off, method, summary}`; `method` is empty
+/// when the app types as all do.
+pub fn rules_json(rules: &str) -> String {
+    let all: Vec<String> = apps::rules(&lines(rules))
+        .iter()
+        .map(|r| {
+            format!(
+                "{{\"app\":{},\"name\":{},\"off\":{},\"method\":{},\"summary\":{}}}",
+                quote(&r.exe),
+                quote(&r.name),
+                r.off,
+                quote(r.method.filter(|m| METHODS.contains(m)).unwrap_or("")),
+                quote(&apps::summary(r))
+            )
+        })
+        .collect();
+    format!("[{}]", all.join(","))
 }
 
 /// The value of `name` in `stored`: on each line a name, a tab and the value.
@@ -206,6 +282,65 @@ fn quote(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";
+
+    #[test]
+    fn an_app_without_a_rule_types_as_all_do() {
+        let app = for_app("InputMethod\tVNI\n", RULES, "com.apple.Notes");
+        assert_eq!((app.off, app.stored.as_str()), (false, "InputMethod\tVNI\n"));
+        assert!(!for_app("", "", "com.apple.TextEdit").off);
+        assert!(!for_app("", RULES, "").off);
+    }
+
+    #[test]
+    fn a_rule_switches_an_app_off_or_gives_it_an_input_method() {
+        assert!(for_app("", RULES, "com.apple.textedit").off);
+        assert!(for_app("", RULES, "COM.APPLE.TEXTEDIT").off);
+        let chrome = for_app("InputMethod\tTelex\nW2U\teverywhere\n", RULES, "com.google.Chrome");
+        assert!(!chrome.off);
+        assert_eq!(meaning("InputMethod", find(&chrome.stored, "InputMethod")), Some("VNI"));
+        assert_eq!(find(&chrome.stored, "W2U"), Some("everywhere"));
+    }
+
+    #[test]
+    fn a_rule_with_an_input_method_not_offered_follows_all_apps() {
+        let app = for_app("InputMethod\tVNI\n", "a.b\t\tVIQR\t\tA\n", "a.b");
+        assert_eq!(meaning("InputMethod", find(&app.stored, "InputMethod")), Some("VNI"));
+    }
+
+    #[test]
+    fn switching_off_from_the_menu_adds_a_rule_and_switching_on_takes_it_away() {
+        let off = rule_set("", "com.apple.TextEdit", "TextEdit", Some(true), None, false);
+        assert_eq!(off, "com.apple.textedit\toff\t\t\tTextEdit\n");
+        assert_eq!(rule_set(&off, "com.apple.TextEdit", "TextEdit", Some(false), None, false), "");
+        // A rule that still says something stays.
+        let on = rule_set(RULES, "com.google.Chrome", "Chrome", Some(true), None, false);
+        let back = rule_set(&on, "com.google.Chrome", "Chrome", Some(false), None, false);
+        assert!(back.contains("com.google.chrome\t\tVNI\t\tChrome"), "{back}");
+        // What cannot be read is kept.
+        assert!(back.contains("?\tnewer"), "{back}");
+    }
+
+    #[test]
+    fn the_window_changes_one_thing_of_a_rule_and_keeps_an_empty_one() {
+        let added = rule_set("", "com.apple.Notes", "Notes", None, None, true);
+        assert_eq!(added, "com.apple.notes\t\t\t\tNotes\n");
+        let vni = rule_set(&added, "com.apple.Notes", "", None, Some("VNI"), true);
+        assert_eq!(vni, "com.apple.notes\t\tVNI\t\tNotes\n");
+        let general = rule_set(&vni, "com.apple.Notes", "", Some(true), Some(""), true);
+        assert_eq!(general, "com.apple.notes\toff\t\t\tNotes\n");
+        assert_eq!(rule_removed(&general, "COM.APPLE.NOTES"), "");
+    }
+
+    #[test]
+    fn the_rules_are_json_for_the_window() {
+        // By name, as the Windows page lists them.
+        let json = rules_json(RULES);
+        assert!(json.starts_with("[{\"app\":\"com.google.chrome\",\"name\":\"Chrome\",\"off\":false,\"method\":\"VNI\",\"summary\":\"VNI\"}"), "{json}");
+        assert!(json.contains("\"app\":\"com.apple.textedit\",\"name\":\"TextEdit\",\"off\":true,\"method\":\"\",\"summary\":\"Luôn tắt tiếng Việt\""), "{json}");
+        assert_eq!(rules_json(""), "[]");
+    }
 
     fn rows(stored: &str, page: usize) -> Vec<Row> {
         let items = sections(stored, page).into_iter().flat_map(|s| s.items);

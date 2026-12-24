@@ -16,51 +16,66 @@ enum Settings {
     static var modernTone: Bool { Stored.meaning(toneKey) == "1" }
 
     private static var applied: String?
+    /// The application the engine was last set up for is switched off by its rule.
+    private static var ruleOff = false
 
-    /// Hands the stored choices to the engine when they are not the ones
-    /// it has. Asked at every key: the choice can also be made from outside,
-    /// in the settings window or with `defaults write`.
-    static func refresh() {
-        let lines = Stored.lines()
-        if applied == lines { return }
-        applied = lines
-        method = Int(mnf_settings_stored(lines))
+    /// Hands the stored choices for the application `bundle` to the engine when they are not the
+    /// ones it has. Asked at every key: the choice can also be made from outside, in the settings
+    /// window or with `defaults write`.
+    static func refresh(for bundle: String) {
+        let lines = Stored.lines(), rules = Stored.rules()
+        let all = lines + "\u{0}" + rules + "\u{0}" + bundle
+        if applied == all { return }
+        applied = all
+        let answer = mnf_settings_app(lines, rules, bundle)
+        method = Int(answer & 3)
+        ruleOff = answer & 128 != 0
     }
 
-    static func choose(method index: Int) {
+    /// In an application with an input method of its own, the choice is that application's.
+    static func choose(method index: Int, in bundle: String) {
         guard methods.indices.contains(index) else { return }
-        UserDefaults.standard.set(methods[index], forKey: methodKey)
-        refresh()
+        if !bundle.isEmpty, Stored.rule(of: bundle)?.method.isEmpty == false {
+            Stored.changeRule(of: bundle, name: name(of: bundle), method: methods[index])
+        } else {
+            UserDefaults.standard.set(methods[index], forKey: methodKey)
+        }
+        refresh(for: bundle)
     }
 
     static func toggleModernTone() {
         UserDefaults.standard.set(modernTone ? 0 : 1, forKey: toneKey)
-        refresh()
     }
 
     private static var plainList: [String] {
         UserDefaults.standard.stringArray(forKey: plainKey) ?? []
     }
 
-    static func isOff(in bundle: String) -> Bool {
+    /// Listed by hand in `PlainApps`, which also takes the beginning of an identifier.
+    private static func listed(_ bundle: String) -> Bool {
         let list = plainList
         return !list.isEmpty && mnf_plain_app(list.joined(separator: "\n"), bundle) == 1
     }
 
-    static func toggleOff(in bundle: String) {
-        guard !bundle.isEmpty else { return }
-        var list = plainList
-        if isOff(in: bundle) {
-            // Every entry that names the application goes, also one that
-            // names it by its beginning.
-            list.removeAll { mnf_plain_app($0, bundle) == 1 }
-        } else {
-            list.append(bundle)
-        }
-        UserDefaults.standard.set(list, forKey: plainKey)
+    static func isOff(in bundle: String) -> Bool {
+        refresh(for: bundle)
+        return ruleOff || listed(bundle)
     }
 
-    /// The name the user knows the application by.
+    static func toggleOff(in bundle: String) {
+        guard !bundle.isEmpty else { return }
+        if listed(bundle) {
+            // Every entry that names the application goes, also one that names it by its beginning.
+            var list = plainList
+            list.removeAll { mnf_plain_app($0, bundle) == 1 }
+            UserDefaults.standard.set(list, forKey: plainKey)
+            if ruleOff { Stored.changeRule(of: bundle, name: name(of: bundle), off: false) }
+        } else {
+            Stored.changeRule(of: bundle, name: name(of: bundle), off: !ruleOff)
+        }
+        refresh(for: bundle)
+    }
+
     static func name(of bundle: String) -> String {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return bundle }
         let name = FileManager.default.displayName(atPath: url.path)
@@ -125,5 +140,57 @@ enum Stored {
         } else {
             defaults.removeObject(forKey: name)
         }
+    }
+
+    /// The rules of single apps, a line each, as Ngó Sen on Windows keeps them.
+    static let rulesKey = "AppRules"
+
+    static func rules() -> String {
+        (defaults.stringArray(forKey: rulesKey) ?? []).map { $0 + "\n" }.joined()
+    }
+
+    static func write(rules: String) {
+        let lines = rules.split(separator: "\n").map(String.init)
+        if lines.isEmpty { defaults.removeObject(forKey: rulesKey) } else { defaults.set(lines, forKey: rulesKey) }
+    }
+
+    struct Rule: Decodable, Identifiable {
+        let app: String
+        let name: String
+        let off: Bool
+        let method: String
+        let summary: String
+        var id: String { app }
+    }
+
+    static func ruleList() -> [Rule] {
+        guard let raw = mnf_rules_json(rules()) else { return [] }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode([Rule].self, from: Data(String(cString: raw).utf8))) ?? []
+    }
+
+    static func rule(of bundle: String) -> Rule? {
+        ruleList().first { $0.app == bundle.lowercased() }
+    }
+
+    /// Changes one thing of an application's rule; nil leaves it. The window keeps a rule that
+    /// says nothing, the menu does not.
+    static func changeRule(of bundle: String, name: String, off: Bool? = nil, method: String? = nil, keepEmpty: Bool = false) {
+        let flag: Int8 = off.map { $0 ? 1 : 0 } ?? -1
+        let changed: UnsafeMutablePointer<CChar>?
+        if let method {
+            changed = method.withCString { mnf_rules_set(rules(), bundle, name, flag, $0, keepEmpty ? 1 : 0) }
+        } else {
+            changed = mnf_rules_set(rules(), bundle, name, flag, nil, keepEmpty ? 1 : 0)
+        }
+        guard let changed else { return }
+        defer { mnf_string_free(changed) }
+        write(rules: String(cString: changed))
+    }
+
+    static func removeRule(of bundle: String) {
+        guard let changed = mnf_rules_removed(rules(), bundle) else { return }
+        defer { mnf_string_free(changed) }
+        write(rules: String(cString: changed))
     }
 }

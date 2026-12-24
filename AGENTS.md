@@ -8,7 +8,7 @@ An input method that rewrites the word before the caret in place where the field
 passes keys through everywhere else. The input menu of macOS carries the settings, under the
 input source's name and only while a session of this input method is live in the application in
 front: the input method (Telex, VNI, Telex + VNI), where the tone mark goes, and "off in this
-application", which is the `PlainApps` list below, and "Cài đặt…", which opens the settings
+application" (a rule of that application; the hand-kept `PlainApps` list below still counts), and "Cài đặt…", which opens the settings
 window: the same executable in a helper bundle of its own inside the input method's
 (`Contents/Helpers/NgoSenSettings.app`, the input method's identifier plus `.settings`). Under the
 input method's own identifier macOS takes the open window for the input method and does not start
@@ -21,7 +21,11 @@ method, w and brackets for ư ơ, one-key finals and onsets, restoring a word th
 where the tone mark goes, and two spaces for a period and two hyphens for a long dash (only
 where the text is read as it is: not in a terminal, not where answers lag; the first of the pair
 must be right before the caret), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
-The stored settings go to Rust as lines of name and value at every key. The engine keeps one set of settings for the
+The stored settings go to Rust as lines of name and value at every key, with the rules of single
+apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
+Windows has the program's file name) and the application in front: a rule switches an
+application off or gives it an input method of its own. The page "Theo từng app" edits the rules;
+"off in this application" in the menu writes one too, and still clears an entry of `PlainApps`. The engine keeps one set of settings for the
 process; which names are valid is decided in Rust, the stored choice is compared at every key (so
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 18
+#define MNF_ABI_VERSION 19
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -112,10 +112,21 @@ uint8_t mnf_banned(const MnfField *field);
  * (one entry a line; a trailing * matches a beginning) names the bundle. */
 uint8_t mnf_plain_app(const char *list, const char *bundle);
 
-// Takes up the stored settings: on each line a name of the settings table,
-// a tab and the value. Returns the index of the input method in use
-// (0 Telex, 1 VNI, 2 Telex + VNI).
-uint8_t mnf_settings_stored(const char *stored);
+// Takes up the settings for the application in front: `stored` (on each
+// line a name of the settings table, a tab and the value) with what the rule
+// of `bundle` among `rules` changes. Returns the index of the input method in
+// use there (0 Telex, 1 VNI, 2 Telex + VNI), plus 128 when the application is
+// switched off.
+uint8_t mnf_settings_app(const char *stored, const char *rules, const char *bundle);
+
+// The rules of single apps with one thing changed for `bundle`: `off` (0, 1,
+// -1 leaves it) or `method` (empty: as all apps; null leaves it). A rule that
+// says nothing goes unless keep_empty is 1. Give the result to mnf_string_free.
+char *mnf_rules_set(const char *rules, const char *bundle, const char *name,
+                    int8_t off, const char *method, uint8_t keep_empty);
+char *mnf_rules_removed(const char *rules, const char *bundle);
+// The rules for the window, as JSON. Give the result to mnf_string_free.
+char *mnf_rules_json(const char *rules);
 
 // How each setting is stored: name, tab, "number" or "text", a line each.
 // Lives as long as the process.

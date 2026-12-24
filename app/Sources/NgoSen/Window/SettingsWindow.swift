@@ -11,6 +11,7 @@ let enamel = Color(nsColor: NSColor(name: nil) { look in
 
 /// The page about Ngó Sen: the one page that is not rows of settings.
 let aboutTitle = "Giới thiệu"
+let appsTitle = "Theo từng app"
 
 /// Each page's symbol, by its title; the titles come from Rust.
 func icon(of page: String) -> String {
@@ -176,7 +177,8 @@ struct SettingsView: View {
     @EnvironmentObject private var store: SettingsStore
     @State private var page: String? = "Gõ chữ"
 
-    private var titles: [String] { store.pages.map(\.title) + [aboutTitle] }
+    /// In the order of the Linux and Windows windows.
+    private var titles: [String] { store.pages.map(\.title) + [appsTitle, aboutTitle] }
 
     var body: some View {
         NavigationSplitView {
@@ -201,6 +203,8 @@ struct SettingsView: View {
             Group {
                 if let spec = store.pages.first(where: { $0.title == page }) {
                     RowsPage(page: spec)
+                } else if page == appsTitle {
+                    AppsPage()
                 } else {
                     AboutPage()
                 }

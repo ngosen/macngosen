@@ -93,6 +93,8 @@ struct RowsPage: View {
             .disabled(item.enabled == false)
         case "macros":
             MacrosSection()
+        case "chat":
+            ChatList()
         case "convert":
             ConvertFields()
         case "try":

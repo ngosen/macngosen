@@ -3,6 +3,7 @@
 //! so that the two do not drift apart. Nothing here needs macOS.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
@@ -13,7 +14,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 14] = [
+pub const OFFERED: [&str; 15] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -24,6 +25,7 @@ pub const OFFERED: [&str; 14] = [
     "DoubleSpaceToPeriod",
     "DoubleHyphenToEmDash",
     "Macros",
+    "ChatShorthand",
     // Used by the window's own page, not by typing.
     "ConvertFrom",
     "ConvertTo",
@@ -71,6 +73,44 @@ pub fn convert(stored: &str, text: &str) -> (String, String) {
         Some(result) => (result, format!("{} ký tự.", words::count(words::letters(text)))),
         None => (String::new(), "Không chuyển được đoạn này.".into()),
     }
+}
+
+/// Whether the stored settings switch the chat abbreviations on.
+pub fn chat_on(stored: &str) -> bool {
+    keys::spec("ChatShorthand").is_some_and(|spec| spec.read(find(stored, "ChatShorthand").map(str::trim), true) == "1")
+}
+
+/// Every chat abbreviation, those kept as typed first: `[{key, text, kept}]`. `file`: where the
+/// kept ones are counted, shared with the input method.
+pub fn chat_json(file: &Path) -> String {
+    let kept = chat::kept(file).unwrap_or_default();
+    let rows: Vec<String> = chat::entries(&kept)
+        .iter()
+        .map(|(key, text)| format!("{{\"key\":{},\"text\":{},\"kept\":{}}}", quote(key), quote(text), kept.contains(&key.to_lowercase())))
+        .collect();
+    format!("[{}]", rows.join(","))
+}
+
+/// Keeps the abbreviation `key` as typed, or has it written out again. False when the file
+/// could not be changed.
+pub fn chat_keep(file: &Path, key: &str, keep: bool) -> bool {
+    if keep { chat::keep_as_typed(file, key) } else { chat::expand_again(file, key) }.is_ok()
+}
+
+/// The abbreviations kept as typed, a line each.
+pub fn chat_kept(file: &Path) -> String {
+    chat::kept(file).unwrap_or_default().iter().map(|key| format!("{key}\n")).collect()
+}
+
+/// Makes the kept abbreviations exactly those of `keys` (a line each) that the table has.
+pub fn chat_set_kept(file: &Path, keys: &str) -> bool {
+    let Ok(now) = chat::kept(file) else { return false };
+    let want: BTreeSet<String> = keys.lines().map(str::to_lowercase).collect();
+    chat::keys().iter().map(|key| key.to_lowercase()).all(|key| match (now.contains(&key), want.contains(&key)) {
+        (false, true) => chat::keep_as_typed(file, &key).is_ok(),
+        (true, false) => chat::expand_again(file, &key).is_ok(),
+        _ => true,
+    })
 }
 
 /// The table of abbreviations travels as lines: the abbreviation, a tab and its text.
@@ -369,6 +409,8 @@ fn help_here(name: &str, help: &str) -> String {
         // Where the text is read a step late or not at all, the pair stays as typed.
         "DoubleSpaceToPeriod" => format!("{help} Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh."),
         "DoubleHyphenToEmDash" => "Chưa chạy trong trình duyệt, VS Code và cửa sổ dòng lệnh: ở đó -- giữ nguyên.".into(),
+        // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
+        "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Chưa bung trong trình duyệt họ Chrome, VS Code và cửa sổ dòng lệnh.".into(),
         _ => help.into(),
     }
 }
@@ -394,6 +436,8 @@ enum Item {
     Convert,
     /// The table of abbreviations, with the fields that add to it.
     Macros,
+    /// The chat abbreviations, each with its switch to keep it as typed.
+    Chat,
 }
 
 struct Section {
@@ -435,6 +479,9 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                     choices: state.choices(name),
                 };
                 all.last_mut().unwrap().items.push(Item::Row(row));
+                if name == "ChatShorthand" {
+                    all.last_mut().unwrap().items.push(Item::Chat);
+                }
             }
             // Two choices side by side on Windows: two rows here.
             Block::Swap(sides) => {
@@ -488,6 +535,7 @@ pub fn pages_json(stored: &str) -> String {
         ),
         Item::Convert => "{\"kind\":\"convert\"}".to_string(),
         Item::Macros => "{\"kind\":\"macros\"}".to_string(),
+        Item::Chat => "{\"kind\":\"chat\"}".to_string(),
         Item::Note(text) => format!("{{\"kind\":\"note\",\"text\":{}}}", quote(text)),
         Item::Try(label, help) => format!("{{\"kind\":\"try\",\"label\":{},\"help\":{}}}", quote(label), quote(help)),
     };
@@ -679,6 +727,46 @@ mod tests {
         assert_eq!(macro_file(TABLE, false), "vn\tViệt Nam\r\nhn\tHà Nội\r\n");
         // Not Unicode: nothing is read.
         assert!(macro_import(TABLE, &[0xff, 0xfe, 0xff], "x.txt").is_err());
+    }
+
+    fn kept_file(name: &str) -> std::path::PathBuf {
+        let file = std::env::temp_dir().join(format!("macngosen-{}-{name}.tsv", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        file
+    }
+
+    #[test]
+    fn the_quick_page_has_the_chat_abbreviations_with_their_list() {
+        assert_eq!(row("", 1, "ChatShorthand").value, "0");
+        assert!(row("", 1, "ChatShorthand").help.contains("Chưa bung trong"), "{}", row("", 1, "ChatShorthand").help);
+        let json = pages_json("");
+        let (switch, list) = (json.find("\"ChatShorthand\"").unwrap(), json.find("{\"kind\":\"chat\"}").unwrap());
+        assert!(switch < list, "{json}");
+        assert_eq!(chat_on("ChatShorthand\t1\n"), true);
+        assert_eq!(chat_on(""), false);
+    }
+
+    #[test]
+    fn an_abbreviation_is_kept_as_typed_and_expanded_again() {
+        let file = kept_file("keep");
+        assert!(chat_json(&file).contains("{\"key\":\"ko\",\"text\":\"không\",\"kept\":false}"));
+        assert!(chat_keep(&file, "ko", true));
+        let json = chat_json(&file);
+        // Those kept come first.
+        assert!(json.starts_with("[{\"key\":\"ko\",\"text\":\"không\",\"kept\":true}"), "{json}");
+        assert_eq!(chat_kept(&file), "ko\n");
+        assert!(chat_keep(&file, "ko", false));
+        assert_eq!(chat_kept(&file), "");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn a_restore_sets_which_abbreviations_are_kept() {
+        let file = kept_file("restore");
+        assert!(chat_keep(&file, "ko", true));
+        assert!(chat_set_kept(&file, "dc\nnot-one\n"));
+        assert_eq!(chat_kept(&file), "dc\n");
+        let _ = std::fs::remove_file(&file);
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

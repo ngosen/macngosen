@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 22;
+pub const ABI_VERSION: u32 = 23;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -18,6 +18,9 @@ pub const ERROR: i32 = -1;
 /// `MnfReading::key_kind`.
 pub const KEY_CHAR: u8 = 0;
 pub const KEY_ENTER: u8 = 1;
+/// Backspace, asked only when [`mnf_can_take_back`] says so: an edit that brings back what the
+/// last word end changed, or [`PASS`] for a Backspace that erases as usual.
+pub const KEY_BACKSPACE: u8 = 2;
 
 /// Answers are 0 for no, 1 for yes, anything else for unknown.
 #[repr(C)]
@@ -187,8 +190,9 @@ pub unsafe extern "C" fn mnf_key(
     }
     guard(|| {
         let key = match (key_kind, char::from_u32(key)) {
-            (KEY_ENTER, _) => Key::Enter,
-            (KEY_CHAR, Some(c)) => Key::Char(c),
+            (KEY_ENTER, _) => Some(Key::Enter),
+            (KEY_CHAR, Some(c)) => Some(Key::Char(c)),
+            (KEY_BACKSPACE, _) => None,
             _ => return ERROR,
         };
         let before = unsafe { text(r.before, r.before_len) };
@@ -213,7 +217,11 @@ pub unsafe extern "C" fn mnf_key(
             keeps_old_answer: r.keeps_old_answer != 0,
             address_bar: r.address_bar != 0,
         };
-        match field.key(key, &reading) {
+        let outcome = match key {
+            Some(key) => field.key(key, &reading),
+            None => field.take_back(&reading).map_or(Outcome::Pass, Outcome::Replace),
+        };
+        match outcome {
             Outcome::Pass => PASS,
             Outcome::Replace(Edit { delete_utf16, insert, read_back_utf16, pass_key }) => {
                 let units = insert.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
@@ -682,6 +690,73 @@ pub unsafe extern "C" fn mnf_macro_import(
 pub unsafe extern "C" fn mnf_macro_file(table: *const std::ffi::c_char, unikey: u8) -> *mut std::ffi::c_char {
     let table = unsafe { c_text(table) };
     owned(catch_unwind(|| macngosen_settings::macro_file(table.unwrap_or(""), unikey == 1)).unwrap_or_default())
+}
+
+/// 1 when a Backspace now may bring back what the last word end changed: ask with
+/// [`KEY_BACKSPACE`].
+///
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_can_take_back(field: *const Field) -> u8 {
+    unsafe { field.as_ref() }.is_some_and(|field| catch_unwind(std::panic::AssertUnwindSafe(|| field.can_take_back())).unwrap_or(false)) as u8
+}
+
+/// Switches the chat abbreviations as the stored settings say. `file`: where those kept as
+/// typed are counted (its folder must exist), or null.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_chat(stored: *const std::ffi::c_char, file: *const std::ffi::c_char) {
+    let (stored, file) = unsafe { (c_text(stored), c_text(file)) };
+    let _ = catch_unwind(|| {
+        crate::settings::apply_chat(macngosen_settings::chat_on(stored.unwrap_or("")), file.map(std::path::Path::new));
+    });
+}
+
+/// Every chat abbreviation as JSON (`macngosen_settings::chat_json`). Give the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// `file` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_chat_list(file: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let file = unsafe { c_text(file) }.unwrap_or("");
+    owned(catch_unwind(|| macngosen_settings::chat_json(std::path::Path::new(file))).unwrap_or_default())
+}
+
+/// Keeps the chat abbreviation `key` as typed (`keep` 1) or has it written out again. 1 when
+/// the file was changed.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_chat_keep(file: *const std::ffi::c_char, key: *const std::ffi::c_char, keep: u8) -> u8 {
+    let (file, key) = unsafe { (c_text(file), c_text(key)) };
+    let (Some(file), Some(key)) = (file, key) else { return 0 };
+    catch_unwind(|| macngosen_settings::chat_keep(std::path::Path::new(file), key, keep == 1)).unwrap_or(false) as u8
+}
+
+/// The chat abbreviations kept as typed, a line each. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `file` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_chat_kept(file: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let file = unsafe { c_text(file) }.unwrap_or("");
+    owned(catch_unwind(|| macngosen_settings::chat_kept(std::path::Path::new(file))).unwrap_or_default())
+}
+
+/// Makes the kept chat abbreviations exactly those of `keys`, a line each. 1 when done.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_chat_set_kept(file: *const std::ffi::c_char, keys: *const std::ffi::c_char) -> u8 {
+    let (file, keys) = unsafe { (c_text(file), c_text(keys)) };
+    let Some(file) = file else { return 0 };
+    catch_unwind(|| macngosen_settings::chat_set_kept(std::path::Path::new(file), keys.unwrap_or(""))).unwrap_or(false) as u8
 }
 
 /// How each setting macOS acts on is stored: its name, a tab, and `number` or `text`, a line each.

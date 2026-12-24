@@ -281,6 +281,39 @@ impl Field {
         self.drop_keys();
     }
 
+    /// Whether [`Field::take_back`] may have something to bring back: asked before the text is read
+    /// for a Backspace.
+    pub fn can_take_back(&self) -> bool {
+        self.word.can_take_back()
+    }
+
+    /// Backspace right after a word end that wrote an abbreviation out: the edit that brings the
+    /// abbreviation back. None when there is nothing to bring back or the text is not what that
+    /// word end left; the Backspace then erases as usual ([`Field::erased`]).
+    pub fn take_back(&mut self, reading: &Reading) -> Option<Edit> {
+        if !self.word.can_take_back() || reading.lagging || reading.terminal {
+            return None;
+        }
+        let (text, caret) = self.may_edit(reading).ok()?;
+        let (del_chars, insert) = self.word.take_back(text)?;
+        let delete_utf16: usize = text.chars().rev().take(del_chars).map(char::len_utf16).sum();
+        let kept = &text[..text.len() - text.chars().rev().take(del_chars).map(char::len_utf8).sum::<usize>()];
+        let expect = format!("{kept}{insert}");
+        let grown = insert.encode_utf16().count() as u64;
+        self.edits += 1;
+        self.pending = Some(Pending {
+            serial: self.edits,
+            lagging: false,
+            expect: expect.clone(),
+            caret: caret - delete_utf16 as u64 + grown,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end: None,
+        });
+        Some(Edit { delete_utf16, insert, read_back_utf16: expect.encode_utf16().count(), pass_key: false })
+    }
+
     /// The application erased a character (Backspace). The next read shows
     /// the shorter word; an edit still pending can no longer be checked
     /// against the text it should have left.
@@ -639,6 +672,9 @@ impl Field {
                 if before.is_empty() {
                     return Outcome::Pass;
                 }
+                // A chat abbreviation is written out only where Backspace can bring it back
+                // (`take_back`): the text must be read as it is.
+                self.word.set_gives_back(!reading.lagging && !reading.terminal);
                 self.word.sync_text(text);
                 if !self.word.end_changes(ch) {
                     return Outcome::Pass;

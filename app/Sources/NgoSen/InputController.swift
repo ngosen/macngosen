@@ -214,7 +214,14 @@ final class InputController: IMKInputController {
             }
             // Backspace shortens the word, which the next read shows. Any
             // other key may move the caret.
-            if event.keyCode == backspace { mnf_erased(field) } else { mnf_moved(field) }
+            if event.keyCode == backspace {
+                // Right after a word end that wrote an abbreviation out, Backspace brings it back.
+                let plain = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+                if plain, mnf_can_take_back(field) == 1, type(.backspace, in: client) { return true }
+                mnf_erased(field)
+            } else {
+                mnf_moved(field)
+            }
             AddressBar.forget()
             return false
         }
@@ -630,6 +637,8 @@ final class InputController: IMKInputController {
     private enum TypedKey {
         case char(Unicode.Scalar)
         case enter
+        /// Only where the field may bring back what the last word end changed.
+        case backspace
     }
 
     /// The key as the engine sees it, nil for shortcuts and keys that type nothing.
@@ -687,6 +696,7 @@ final class InputController: IMKInputController {
             switch key {
             case .char(let scalar): (UInt8(MNF_KEY_CHAR), scalar.value)
             case .enter: (UInt8(MNF_KEY_ENTER), 0)
+            case .backspace: (UInt8(MNF_KEY_BACKSPACE), 0)
             }
         let front = NSWorkspace.shared.frontmostApplication
         let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()

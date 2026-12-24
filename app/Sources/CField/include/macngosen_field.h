@@ -5,12 +5,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 22
+#define MNF_ABI_VERSION 23
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
 #define MNF_KEY_CHAR 0
 #define MNF_KEY_ENTER 1
+// Backspace, asked only when mnf_can_take_back says 1: an edit that brings back
+// what the last word end changed, or MNF_PASS for one that erases as usual.
+#define MNF_KEY_BACKSPACE 2
 // UTF-16 units to read before the caret.
 #define MNF_READ_UTF16 128
 // How long an application gets to show an edit before it counts as lost.
@@ -151,6 +154,18 @@ char *mnf_macro_without(const char *table, const char *key);
 char *mnf_macro_import(const char *table, const uint8_t *bytes, size_t len, const char *name);
 // The file UniKey reads (unikey 1) or a copy that keeps every line.
 char *mnf_macro_file(const char *table, uint8_t unikey);
+
+// 1 when a Backspace now may bring back what the last word end changed.
+uint8_t mnf_can_take_back(const MnfField *field);
+// Switches the chat abbreviations as the stored settings say; `file` counts
+// those kept as typed (its folder must exist).
+void mnf_chat(const char *stored, const char *file);
+// JSON [{key, text, kept}]; give it to mnf_string_free.
+char *mnf_chat_list(const char *file);
+uint8_t mnf_chat_keep(const char *file, const char *key, uint8_t keep);
+// The kept abbreviations, a line each; give it to mnf_string_free.
+char *mnf_chat_kept(const char *file);
+uint8_t mnf_chat_set_kept(const char *file, const char *keys);
 
 // How each setting is stored: name, tab, "number" or "text", a line each.
 // Lives as long as the process.

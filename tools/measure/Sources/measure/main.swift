@@ -319,6 +319,8 @@ func usage() -> Never {
                                      starts a sentence is on and its cases are typed
                  --pairs             the same for two spaces and two hyphens
                  --chat              the same for chat abbreviations, Backspace included
+                 --guess             the same for fixing mistyped words and guessing
+                                     marks, with learning off for the run
                  --macros            the same for abbreviations, with a table of the
                                      run's own (the stored one is put back)
                  --vni               with marks in terminal, web and document: the

@@ -57,8 +57,9 @@ the address bar. The user's own words
 given back as the keys typed. They are added and removed in a sheet on the page "Nâng cao", checked
 by the shared code, and handed to the engine when they change. The word store of the core fixes
 mistyped words (`FixTypos`) and adds marks to words typed without them (`GuessDiacritics`), both
-off by default, only where the text is read as it is, since Backspace right after must take the
-change back. Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
+off by default; Backspace right after takes the change back. Where answers lag the word is one
+typed here from its start, and the take-back lets the key through as for a chat abbreviation.
+Not in a terminal, not in the address bar. Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
 `tools/build.sh` copies them with their notices from the core's checkout into the bundle. The
 store is opened only once a switch is on. While it is, it learns the marked words typed
 (`LearnDiacritics`, on by default) into `learned-diacritics` beside the chat abbreviations' file:
@@ -156,7 +157,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`
   switches the capital that starts a sentence on for the run and types its cases; `--pairs` does
-  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own, `--chat` for chat abbreviations (a
+  the same for two spaces and two hyphens, `--macros` for abbreviations with a table of its own, `--guess` for fixing mistyped words and guessing marks (learning off for the run),
+  `--chat` for chat abbreviations (a
   take-back is counted in the user's `chat-shorthand.tsv`: each field takes back abbreviations of
   its own, once, and the file is to be emptied or put back after a run). `--vni` with `marks` in `terminal`, `web` and `document`
   sets the input method to VNI for the run, types VNI cases and puts the stored choice back. `tools/measure/controls/` holds the fault controls and the

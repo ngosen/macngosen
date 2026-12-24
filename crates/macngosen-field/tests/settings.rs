@@ -738,18 +738,32 @@ fn backspace_right_after_takes_a_guess_back() {
 }
 
 #[test]
-fn nothing_is_guessed_where_the_text_is_not_read_as_it_is() {
-    let lagging = |keys: &str| {
+fn where_answers_lag_words_typed_here_are_fixed_guessed_and_taken_back() {
+    let _g = guessing((Some(1), Some(1)));
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("khong co gi tooii "), "khong có gi tôi ");
+    let mut field = Box::new();
+    field.lagging = true;
+    assert_eq!(field.keys("khong co "), "khong có ");
+    assert_eq!(field.backspace(), "khong co");
+}
+
+#[test]
+fn nothing_is_guessed_in_an_address_bar_or_a_terminal() {
+    let typed_in = |bar: bool, keys: &str| {
         let mut field = Box::new();
-        field.lagging = true;
+        field.lagging = bar;
+        field.address_bar = bar;
+        field.terminal = !bar;
         field.keys(keys).to_owned()
     };
     let plain = {
         let _g = guessing((None, None));
-        lagging("khong co gi tooii ")
+        (typed_in(true, "khong co gi tooii "), typed_in(false, "khong co gi tooii "))
     };
     let _g = guessing((Some(1), Some(1)));
-    assert_eq!(lagging("khong co gi tooii "), plain);
+    assert_eq!((typed_in(true, "khong co gi tooii "), typed_in(false, "khong co gi tooii ")), plain);
 }
 
 #[test]

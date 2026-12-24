@@ -837,7 +837,7 @@ impl Field {
         // right after can take it back. Decided at each key: taking the store away, even for
         // a moment, ends the sentence it guesses.
         let (options, store) = settings::guess();
-        let here = !reading.terminal && !reading.lagging;
+        let here = !reading.terminal && !reading.address_bar;
         self.word.set_guess(if here { store } else { None });
         self.word.set_guess_options(options);
         self.word.set_guess_writes(here);

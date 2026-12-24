@@ -667,6 +667,14 @@ impl Field {
     }
 
     fn decide(&mut self, key: Key, reading: &Reading) -> Outcome {
+        // The store changes a word only where the change is written over it and Backspace
+        // right after can take it back. Decided at each key: taking the store away, even for
+        // a moment, ends the sentence it guesses.
+        let (options, store) = settings::guess();
+        let here = !reading.terminal && !reading.lagging;
+        self.word.set_guess(if here { store } else { None });
+        self.word.set_guess_options(options);
+        self.word.set_guess_writes(here);
         let caught = self.catching.take();
         self.refusal = None;
         if let Some(pending) = self.pending.take() {

@@ -41,7 +41,15 @@ sentence or a line (`AutoCapitalizeAfterPunctuation`, off by default) is an edit
 letter as a capital, by the shared rules, where the text is read as it is. The user's own words
 (`DictionaryWords`, used while `EnableDictionary` is on) count as Vietnamese for the engine: never
 given back as the keys typed. They are added and removed in a sheet on the page "Nâng cao", checked
-by the shared code, and handed to the engine when they change. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+by the shared code, and handed to the engine when they change. The word store of the core fixes
+mistyped words (`FixTypos`) and adds marks to words typed without them (`GuessDiacritics`), both
+off by default, only where the text is read as it is, since Backspace right after must take the
+change back. Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
+`tools/build.sh` copies them with their notices from the core's checkout into the bundle. The
+store is opened only once a switch is on. While it is, it learns the marked words typed
+(`LearnDiacritics`, on by default) into `learned-diacritics` beside the chat abbreviations' file:
+words, kept on this machine, never from a field under a password ban. A sentence is learned when
+it ends, so the shell tells the field when it is left. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;
@@ -144,6 +152,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
 ## Tripwires
 
 - Never log typed text or keys. An input method sees passwords; logs record events, not text.
+  The one file that holds typed words is `learned-diacritics`, a feature the user can switch off.
 - The bundle identifier is permanent once users install a release: choosing it is a maintainer
   decision.
 - Signing keys, certificates and notarization credentials never enter the repository.

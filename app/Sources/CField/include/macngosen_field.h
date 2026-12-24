@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 24
+#define MNF_ABI_VERSION 25
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -166,6 +166,11 @@ char *mnf_mine_view(const char *stored, const char *words, const char *typed);
 /* What to say, a line break, the new words; mnf_mine_put is null when the word cannot be added. */
 char *mnf_mine_put(const char *words, const char *typed);
 char *mnf_mine_without(const char *words, const char *word);
+/* The word store: what the stored settings ask of it, the files shipped with the input method
+   and the file it learns into. Opens it when it has something to do; saves when a save is due. */
+void mnf_guess(const char *stored, const char *table, const char *names, const char *learned);
+/* Saves what the word store learned. */
+void mnf_learned_save(void);
 void mnf_chat(const char *stored, const char *file);
 // JSON [{key, text, kept}]; give it to mnf_string_free.
 char *mnf_chat_list(const char *file);

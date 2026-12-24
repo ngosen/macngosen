@@ -179,6 +179,14 @@ enum Stored {
         return folder.appendingPathComponent("chat-shorthand.tsv").path
     }()
 
+    /// What the word store learned, beside the chat abbreviations' file.
+    static let learnedFile = URL(fileURLWithPath: chatFile).deletingLastPathComponent().appendingPathComponent("learned-diacritics").path
+
+    /// The table and the names list of the word store, shipped in the input method's bundle.
+    static func shipped(_ name: String) -> String? {
+        Bundle.main.url(forResource: name, withExtension: nil)?.path
+    }
+
     private static func kept() -> String {
         guard let raw = mnf_chat_kept(chatFile) else { return "" }
         defer { mnf_string_free(raw) }
@@ -313,5 +321,6 @@ final class MacroWatch: NSObject {
         mnf_macros(lines, Stored.macros())
         mnf_chat(lines, Stored.chatFile)
         mnf_words(lines, Stored.words())
+        mnf_guess(lines, Stored.shipped("diacritics.timsen"), Stored.shipped("diacritics.names"), Stored.learnedFile)
     }
 }

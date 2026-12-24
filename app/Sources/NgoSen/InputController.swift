@@ -97,6 +97,9 @@ final class InputController: IMKInputController {
         takeOver = false
         passwordWatch?.invalidate()
         passwordWatch = nil
+        // Leaving ends the sentence, which is what the word store learns from.
+        mnf_moved(field)
+        mnf_learned_save()
         super.deactivateServer(sender)
     }
 

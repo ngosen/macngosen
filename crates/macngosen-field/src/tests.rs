@@ -41,6 +41,8 @@ struct Fake {
     /// The next key arrives before the application shows a late edit and
     /// before the shell's timer.
     fast_keys: bool,
+    /// The box is a browser's address bar.
+    address_bar: bool,
 }
 
 impl Fake {
@@ -65,6 +67,7 @@ impl Fake {
             old_answer: None,
             coming: None,
             fast_keys: false,
+            address_bar: false,
         }
     }
 
@@ -105,6 +108,7 @@ impl Fake {
             lagging: self.lagging,
             idle: std::mem::take(&mut self.paused),
             keeps_old_answer: self.keeps_old_answer && !self.not_told,
+            address_bar: self.address_bar,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -287,6 +291,7 @@ fn unreadable_field_passes_keys() {
         lagging: false,
         idle: false,
         keeps_old_answer: false,
+        address_bar: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [
@@ -1076,4 +1081,180 @@ fn old_answer_is_not_trusted_without_the_flag() {
     fake.keys(&mut field, "tieengs");
     // Nothing is built on an edit the answers do not show.
     assert_eq!(fake.text, "tiêngs");
+}
+
+/// An address bar that offers the rest of an address as selected text.
+fn bar() -> (Field, Fake) {
+    let (field, mut fake) = lagging("");
+    fake.address_bar = true;
+    (field, fake)
+}
+
+/// Types `first` into an empty bar, `offered` while a suggestion is
+/// selected, and `rest` once it is gone.
+fn through_a_suggestion(first: &str, offered: &str, rest: &str) -> String {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, first);
+    fake.selected = 9;
+    fake.keys(&mut field, offered);
+    fake.selected = 0;
+    fake.keys(&mut field, rest);
+    assert!(!field.banned());
+    fake.text
+}
+
+#[test]
+fn bar_a_word_typed_through_a_suggestion_catches_up() {
+    assert_eq!(through_a_suggestion("t", "iee", "ngs"), "tiếng");
+    assert_eq!(through_a_suggestion("t", "iee", "ngs vieetj"), "tiếng việt");
+}
+
+#[test]
+fn bar_a_word_edited_twice_catches_up() {
+    assert_eq!(through_a_suggestion("d", "d", "ieenj"), "điện");
+    assert_eq!(through_a_suggestion("d", "dos", " "), "đó ");
+    assert_eq!(through_a_suggestion("D", "D", "UWOWNGF"), "ĐƯỜNG");
+}
+
+#[test]
+fn bar_a_key_that_takes_a_mark_back_is_not_typed_twice() {
+    assert_eq!(through_a_suggestion("a", "s", "s"), "as");
+    assert_eq!(through_a_suggestion("a", "s", "s "), "as ");
+    assert_eq!(through_a_suggestion("d", "d", "d"), "dd");
+    assert_eq!(through_a_suggestion("o", "f", "f"), "of");
+}
+
+#[test]
+fn bar_an_english_word_typed_through_a_suggestion_stays_whole() {
+    assert_eq!(through_a_suggestion("i", "ss", "ue "), "issue ");
+    assert_eq!(through_a_suggestion("i", "s", "sue "), "issue ");
+    assert_eq!(through_a_suggestion("l", "e", "ss "), "less ");
+    assert_eq!(through_a_suggestion("p", "o", "ssible "), "possible ");
+    assert_eq!(through_a_suggestion("p", "oss", "ible "), "possible ");
+}
+
+#[test]
+fn bar_enter_catches_up_before_the_search() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "b");
+    fake.selected = 9;
+    fake.keys(&mut field, "anj");
+    fake.selected = 0;
+    fake.key(&mut field, Key::Enter);
+    assert_eq!(fake.text, "bạn\n");
+
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "i");
+    fake.selected = 9;
+    fake.keys(&mut field, "ss");
+    fake.selected = 0;
+    fake.keys(&mut field, "ue");
+    fake.key(&mut field, Key::Enter);
+    assert_eq!(fake.text, "issue\n");
+    assert!(!field.banned());
+}
+
+#[test]
+fn bar_a_suggestion_that_comes_back_does_not_cost_the_word() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "ie");
+    fake.selected = 0;
+    fake.keys(&mut field, "e");
+    assert_eq!(fake.text, "tiê");
+    fake.selected = 3;
+    fake.keys(&mut field, "ngs");
+    fake.selected = 0;
+    fake.keys(&mut field, " ");
+    assert_eq!(fake.text, "tiếng ");
+    assert!(!field.banned());
+}
+
+#[test]
+fn bar_nothing_is_edited_while_the_suggestion_is_selected() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "a");
+    fake.selected = 9;
+    assert_eq!(fake.key(&mut field, Key::Char('s')), Outcome::Pass);
+    assert_eq!(fake.key(&mut field, Key::Char(' ')), Outcome::Pass);
+    assert_eq!(fake.text, "as ");
+    fake.selected = 0;
+    fake.keys(&mut field, "banj ");
+    assert_eq!(fake.text, "as bạn ");
+}
+
+#[test]
+fn a_page_field_does_not_catch_up() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    assert_eq!(fake.text, "tieen");
+}
+
+#[test]
+fn bar_a_caret_that_is_not_where_the_keys_left_it_ends_the_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    // The same word, elsewhere: the selection was put there without a key.
+    fake.reports = Some("xyz tiee".to_owned());
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    assert_eq!(fake.key(&mut field, Key::Char('g')), Outcome::Pass);
+    assert_eq!(fake.text, "tieeng");
+}
+
+#[test]
+fn bar_backspace_ends_the_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    fake.text.pop();
+    field.erased();
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    assert_eq!(fake.text, "tien");
+}
+
+#[test]
+fn bar_a_pause_ends_the_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    fake.paused = true;
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    assert_eq!(fake.key(&mut field, Key::Char('g')), Outcome::Pass);
+    assert_eq!(fake.text, "tieeng");
+}
+
+#[test]
+fn bar_a_password_seen_ends_the_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    field.password_seen();
+    fake.keys(&mut field, "ngs ");
+    assert_eq!(fake.text, "tieengs ");
+}
+
+#[test]
+fn bar_a_moved_caret_ends_the_catch_up() {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "iee");
+    fake.selected = 0;
+    field.moved();
+    assert_eq!(fake.key(&mut field, Key::Char('n')), Outcome::Pass);
+    assert_eq!(fake.text, "tieen");
 }

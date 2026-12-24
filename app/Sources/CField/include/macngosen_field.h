@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 14
+#define MNF_ABI_VERSION 15
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -51,6 +51,8 @@ typedef struct {
     // Not 0 when the application answers with the old text after an edit
     // until a key goes through to it.
     uint8_t keeps_old_answer;
+    // Not 0 when the focused box is known to be a browser's address bar.
+    uint8_t address_bar;
 } MnfReading;
 
 typedef struct {
@@ -114,6 +116,9 @@ uint8_t mnf_plain_app(const char *list, const char *bundle);
 // holds this many characters and has its caret there (negative: not said):
 // 0 other, 1 editor, 2 terminal, 3 terminal mirroring the screen.
 uint8_t mnf_box_kind(const char *classes, uint32_t held, int64_t caret);
+// 1 when these roles (the focused element's, then its ancestors', nearest
+// first, white-space separated) are those of a browser's address bar.
+uint8_t mnf_address_bar(const char *roles);
 // The process that holds the terminals of application pid, or 0.
 int32_t mnf_tty_holder(int32_t pid);
 

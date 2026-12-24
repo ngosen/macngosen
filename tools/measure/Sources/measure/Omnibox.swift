@@ -489,17 +489,19 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
             notes.append("omnibox history selection placed behind the word: the bar took no selection from outside, not measured")
         }
 
-        // The page puts the focus in its password field.
-        try visit(secretHost, with: own)
-        try target.line("banj as")
-        usleep(400_000)
-        try observe("history", "after a password field", raw: "vieetj", want: "việt") { try target.line("vieetj") }
-
-        // Last: each Return leaves the page of this run.
+        // Each Return leaves the page of this run: the tool comes back to it.
         try search("marked word and Return", keys: "banj", want: "bạn")
         try home()
         try choose(own)
         try search("english and Return", keys: "issue", want: "issue")
+        try home()
+
+        // Last, so that no ban a password leaves reaches another case. The
+        // page puts the focus in its password field.
+        try visit(secretHost, with: own)
+        try target.line("banj as")
+        usleep(400_000)
+        try observe("history", "after a password field", raw: "vieetj", want: "việt") { try target.line("vieetj") }
     } catch {
         print("STOP: \(error)")
         status = 3

@@ -60,3 +60,5 @@ control warp-erase terminal dev.warp.Warp-Stable marks "$@"
 control ignore-plain document com.apple.TextEdit plain "$@"
 # The address bar's cases are judged too: a doubled key must turn them red.
 control double-key omnibox com.google.Chrome marks "$@"
+# A word is edited while a suggestion is selected next to it.
+control ignore-selection omnibox com.google.Chrome marks "$@"

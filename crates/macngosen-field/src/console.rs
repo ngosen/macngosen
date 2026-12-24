@@ -4,7 +4,7 @@
 //! wingosen does for consoles.
 
 use crate::Answer;
-use wingosen_typing::{ConsoleErase, ConsoleTail, Word, console_rewrite, is_word_char};
+use wingosen_typing::{ConsoleErase, ConsoleTail, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Sent {
@@ -20,6 +20,10 @@ pub struct Console {
     word: Word,
     /// The settings changes this terminal has taken up.
     settings_seen: u64,
+    /// The keys of an abbreviation with a digit or a symbol, which the word ends at.
+    symbols: SymbolRun,
+    /// What the line shows for those keys: the same, unless typing changed a letter.
+    shown: String,
 }
 
 impl Console {
@@ -32,11 +36,15 @@ impl Console {
     pub fn forget(&mut self) {
         self.tail.reset();
         self.word.reset();
+        self.symbols.forget();
+        self.shown.clear();
     }
 
     /// Backspace, typed by the terminal.
     pub fn erased(&mut self) {
         self.tail.back();
+        self.symbols.key(RunKey::Back, false);
+        self.shown.pop();
     }
 
     /// One key that types a character. `hides_input` is asked only when the
@@ -54,6 +62,46 @@ impl Console {
     }
 
     fn typed(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
+        // Asked at most once for a key.
+        let mut hides = Some(hides_input);
+        let mut hidden = move || hides.take().map_or(Answer::Unknown, |ask| ask());
+        let run = self.symbols.key(if ch == ' ' { RunKey::Space } else { RunKey::Typed(ch) }, false);
+        if let Some(run) = run {
+            // Only keys the line shows as typed: nothing can be read here to tell otherwise.
+            let found = (self.shown == run)
+                .then(|| wingosen_typing::symbol_candidates(&run).find_map(|k| wingosen_typing::symbol_text(k).map(|t| (k.chars().count(), t))))
+                .flatten();
+            if let Some((erase, text)) = found {
+                self.tail.reset();
+                self.word.reset();
+                self.shown.clear();
+                if hidden() != Answer::No {
+                    return Sent::Pass;
+                }
+                return Sent::Text(format!("{}{text} ", "\u{7f}".repeat(erase)));
+            }
+        }
+        let sent = self.word_key(ch, &mut hidden);
+        if self.symbols.is_empty() {
+            self.shown.clear();
+        } else {
+            match &sent {
+                Sent::Pass => self.shown.push(ch),
+                Sent::Text(text) => {
+                    for c in text.chars() {
+                        if c == '\u{7f}' {
+                            self.shown.pop();
+                        } else {
+                            self.shown.push(c);
+                        }
+                    }
+                }
+            }
+        }
+        sent
+    }
+
+    fn word_key(&mut self, ch: char, hides_input: &mut dyn FnMut() -> Answer) -> Sent {
         if self.settings_seen != crate::settings::changes() {
             // A word begun by the old rules is not followed any further.
             self.settings_seen = crate::settings::changes();

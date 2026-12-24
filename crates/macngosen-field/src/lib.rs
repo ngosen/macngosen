@@ -433,7 +433,8 @@ impl Field {
     /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since
     /// a word start when Space or Enter ends them. Only where the text is read as it is.
     fn symbol_run(&mut self, key: Key, reading: &Reading) -> Option<String> {
-        if reading.terminal || reading.address_bar {
+        // In a terminal Enter runs the line: it is run as typed.
+        if reading.address_bar || (reading.terminal && key == Key::Enter) {
             self.symbols.forget();
             return None;
         }

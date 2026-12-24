@@ -149,7 +149,10 @@ struct Target {
         case .panel:
             return
         }
-        guard focusedTitle(of: front.pid).contains(mark) else { throw Failure("the focused window is not the one opened for this run") }
+        // No mark: a window this run did not open, proved by `also` alone.
+        guard mark.isEmpty || focusedTitle(of: front.pid).contains(mark) else {
+            throw Failure("the focused window is not the one opened for this run")
+        }
         try also()
     }
 
@@ -363,6 +366,11 @@ if arguments.count >= 4, arguments[1] == "web", ["marks", "abc", "shown-first", 
     exit(runWeb(bundle: arguments[2], mode: arguments[3]))
 }
 guard arguments.count >= 4, arguments[1] == "terminal", ["marks", "passive", "abc", "plain", "switched"].contains(arguments[3]) else { usage() }
+// The terminal inside an editor is not a window this tool can open.
+if ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium"].contains(arguments[2]) {
+    if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) { keyGap = gap * 1000 }
+    exit(runCodeTerminal(bundle: arguments[2], mode: arguments[3]))
+}
 let bundle = arguments[2]
 let expectMarks = arguments[3] == "marks"
 if let at = arguments.firstIndex(of: "--gap-ms"), at + 1 < arguments.count, let gap = UInt32(arguments[at + 1]) {

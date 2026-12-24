@@ -239,15 +239,21 @@ let webCases =
                 try target.line("banj ")
             }, marks: "chào\nbạn ", abc: "chaof\nbanj "),
         // A one-word search: the English word is whole again when Enter
-        // arrives. Known limit, measured in Chrome: the word typed next
-        // stays without marks while that edit is unreported, so it is not
-        // part of this case.
+        // arrives.
         WebCase(
             name: "area english and enter", field: "area", before: [],
             steps: { target, _ in
                 try target.line("issue")
                 try target.key(enter)
             }, marks: "issue\n", abc: "issue\n"),
+        // The line typed after that Enter.
+        WebCase(
+            name: "area line after english and enter", field: "area", before: [],
+            steps: { target, _ in
+                try target.line("issue")
+                try target.key(enter)
+                try target.line("as banj vieetj ")
+            }, marks: "issue\ná bạn việt ", abc: "issue\nas banj vieetj "),
         WebCase(
             name: "plain after a password", field: "plain", before: [], steps: { target, _ in try target.line("vieejt") }, marks: "việt", abc: "vieejt",
             afterPassword: true)

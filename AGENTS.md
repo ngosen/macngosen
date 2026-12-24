@@ -20,8 +20,8 @@ pause of more than a second never edits. Enter and a key that may move the caret
 pause. Backspace into text that was not typed here, and an answer that does not end with the word
 remembered, are followed the same way: the key goes through and the next answer tells whether it
 started a word (an address bar emptied and typed into). Enter puts an English word back only when
-the answer is fresh and ends with exactly the word typed; the word typed right after that stays
-without marks while the edit is unreported. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
+the answer is fresh and ends with exactly the word typed; the first key after that is not edited
+while the edit is unreported (measured in Chrome: one key, and the line typed next has its marks). A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
 the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
@@ -64,10 +64,11 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
   its end with a pasted table, read back as text, own typing undone, clipboard restored) or
-  `omnibox <bundle id>` (the address bar; only reports: for a Chromium browser a second instance
-  with a profile of its own whose traffic all ends in a proxy inside the tool, for Safari the
-  user's own bar, where Return is never pressed and nothing read is printed but the tool's own
-  spellings and lengths), and
+  `omnibox <bundle id>` (the address bar: for a Chromium browser a second instance with a profile
+  of its own whose traffic all ends in a proxy inside the tool, each case judged, and a case that
+  needs a suggestion and met none not concluded; four cases are wrong today, the word typed while
+  a suggestion is selected. For Safari the user's own bar, only reported: Return is never pressed
+  and nothing read is printed but the tool's own spellings and lengths), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `tools/measure/controls/` holds the fault controls and the

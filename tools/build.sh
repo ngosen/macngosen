@@ -4,12 +4,21 @@
 #   tools/build.sh
 #   FAULTS=1 tools/build.sh
 #   UNIVERSAL=1 tools/build.sh
+#   RELEASE=1 VERSION=1.0.0 tools/build.sh    build/NgoSen.app, what users install
 #
-# An ad-hoc signature is enough to run locally. Release signing is not done here.
+# An ad-hoc signature is enough to run locally. A release is signed with the Developer ID
+# named in MACNGOSEN_SIGN_IDENTITY, with the hardened runtime notarization asks for.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-app=build/NgoSenDev.app
+# The release has a name and an identifier of its own, so it installs beside the development build.
+name=NgoSenDev
+if [ "${RELEASE:-}" = 1 ]; then
+  [ "${FAULTS:-}" = 1 ] && { echo "a build with faults is never a release" >&2; exit 2; }
+  name=NgoSen
+  UNIVERSAL=1
+fi
+app=build/$name.app
 # UNIVERSAL=1 also builds for Intel and joins the two: what a release ships.
 archs=(arm64)
 [ "${UNIVERSAL:-}" = 1 ] && archs+=(x86_64)
@@ -33,8 +42,20 @@ lipo -create "${bins[@]}" -output "$bin"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/NgoSen"
-cp app/Resources/Info.plist "$app/Contents/Info.plist"
+# The description files are the development build's; a release takes its own name and version.
+describe() { # source, destination
+  cp "$1" "$2"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$2"
+  [ "${RELEASE:-}" = 1 ] || return 0
+  sed -i '' -e 's/NgoSenDev/NgoSen/g' -e 's/Ngó Sen Dev/Ngó Sen/' "$2"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION:?a release needs VERSION}" "$2"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER:-1}" "$2"
+}
+describe app/Resources/Info.plist "$app/Contents/Info.plist"
 cp app/Resources/MenuIcon.tiff "$app/Contents/Resources/"
+rm -rf build/AppIcon.iconset
+swift tools/make-app-icon.swift app/Resources/AppIcon-source.png build/AppIcon.iconset
+iconutil -c icns build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 # The word table and the names list of the core, from the checkout the library was built with,
 # and their notices. They are not in this repository: the table is 12 MB.
 core=$(cargo metadata --format-version 1 --filter-platform aarch64-apple-darwin |
@@ -50,11 +71,14 @@ done
 helper="$app/Contents/Helpers/NgoSenSettings.app"
 mkdir -p "$helper/Contents/MacOS" "$helper/Contents/Resources"
 cp "$bin" "$helper/Contents/MacOS/NgoSenSettings"
-cp app/Resources/Settings-Info.plist "$helper/Contents/Info.plist"
-cp app/Resources/Logo.png "$helper/Contents/Resources/"
-codesign --force --sign "${MACNGOSEN_SIGN_IDENTITY:--}" "$helper"
+describe app/Resources/Settings-Info.plist "$helper/Contents/Info.plist"
+cp app/Resources/Logo.png "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/"
+sign=(--force --sign "${MACNGOSEN_SIGN_IDENTITY:--}")
+# Notarization refuses a signature without the hardened runtime and a timestamp.
+[ "${RELEASE:-}" = 1 ] && [ -n "${MACNGOSEN_SIGN_IDENTITY:-}" ] && sign+=(--options runtime --timestamp)
+codesign "${sign[@]}" "$helper"
 # Ad hoc by default. A fixed identity from the keychain keeps permissions the
 # user granted (Accessibility) across rebuilds; it is named in the
 # environment, never in the repository.
-codesign --force --sign "${MACNGOSEN_SIGN_IDENTITY:--}" "$app"
+codesign "${sign[@]}" "$app"
 echo "built: $app"

@@ -18,7 +18,7 @@
 
 **Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-> **Tình trạng:** 0.1.1 là bản phát hành đầu tiên dùng được, còn sớm, với tệp dựng sẵn để tải xuống. Bản này chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm, mà dự án chưa có. Vì vậy, macOS chặn trình cài đặt ở lần đầu; các bước bên dưới chỉ cách cho phép mở.
+> **Tình trạng:** bản dựng sẵn 0.1.1 **chưa dùng được**: trên máy thử, cài xong "Ngó Sen" không hiện trong danh sách bộ gõ của macOS, và lỗi ở trình cài chưa sửa xong. Hiện chỉ có cách build từ mã nguồn bên dưới là chạy được. Bản dựng sẵn cũng chưa được Apple công chứng, vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có.
 
 ### Điểm khác biệt
 
@@ -69,6 +69,8 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 ## 📦 Cài đặt
 
 ### Tải bản dựng sẵn
+
+> Các bước này chưa cho ra kết quả trên máy thử (xem Tình trạng ở đầu trang). Giữ lại để ai muốn thử và báo lỗi.
 
 1. Tải `NgoSen-0.1.1.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
 2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**. Khi macOS báo không thể mở, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh dòng có tên trình cài đặt, rồi chạy lại. Trình cài đặt hỏi mật khẩu quản trị viên và cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng trên máy.
@@ -249,4 +251,4 @@ Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng
 
 ## English
 
-Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). Version 0.1.1 is an early release; download `NgoSen-0.1.1.dmg` from [Releases](https://github.com/ngosen/macngosen/releases). It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt 0.1.1 installer does not work yet (the input source is not offered after the install), so build from source for now. For testers: `NgoSen-0.1.1.dmg` from [Releases](https://github.com/ngosen/macngosen/releases). It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

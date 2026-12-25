@@ -179,6 +179,12 @@ final class InputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
+            // Measured in VS Code: a shortcut pressed while a word is marked text is lost, a save
+            // included. The word is committed as Command or Control goes down, before the key.
+            if !composing.isEmpty, !event.modifierFlags.intersection([.command, .control]).isEmpty, let client = sender as? IMKTextInput {
+                commitComposing(in: client)
+                mnf_console_forget(console)
+            }
             modifiersChanged(event)
             return false
         }
@@ -224,6 +230,15 @@ final class InputController: IMKInputController {
         }
         if Self.pressed.contains(where: { (client.bundleIdentifier() ?? "").hasPrefix($0) }), FocusedBox.allowed() {
             return typeInConsole(event, client: client, pressing: true)
+        }
+        var untold = Self.boxes.contains(client.bundleIdentifier() ?? "") && !FocusedBox.allowed()
+        #if FAULTS
+            if Self.boxes.contains(client.bundleIdentifier() ?? ""), faulted("no-accessibility") { untold = true }
+        #endif
+        if untold {
+            // Editor or terminal cannot be told apart: only a composed word is right in both.
+            // No edit in place follows, which the terminal would take as added text.
+            return typeInStandIn(event, client: client, always: true) ?? false
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
@@ -426,20 +441,35 @@ final class InputController: IMKInputController {
 
     /// nil: the field describes its text, the key goes the usual way.
     /// `everywhere`: the application is composed whatever its answers say,
-    /// wherever it has a caret.
-    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput, everywhere: Bool = false) -> Bool? {
+    /// wherever it has a caret. `always`: the same, and nothing is ever edited in place.
+    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput, everywhere: Bool = false, always: Bool = false) -> Bool? {
         let selection = client.selectedRange()
         let hasCaret = selection.location != NSNotFound
         let before = hasCaret ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
         // While a word is composed the stand-in counts the marked text
         // too: its answers say nothing then, and are not asked for.
-        var look = !composing.isEmpty ? 1 : everywhere ? 0 : mnf_standin_look(
+        var look = !composing.isEmpty || always ? 1 : everywhere ? 0 : mnf_standin_look(
             standIn, hasCaret ? 1 : 0, UInt64(hasCaret ? selection.location : 0), UInt64(hasCaret ? selection.length : 0),
             before?.count ?? 0)
         if shapes { log.notice("stand-in: look \(look, privacy: .public) composing \(self.composing.utf16.count, privacy: .public)") }
         // Nothing here can be read back: a password signal of any kind
         // stops this path, as in a terminal.
-        let closed = IsSecureEventInputEnabled() || mnf_banned(field) != 0 || passwordSignal() != 0
+        var closed = IsSecureEventInputEnabled() || mnf_banned(field) != 0 || passwordSignal() != 0
+        if always {
+            // Marked text is drawn on screen: at a prompt that hides input it would show the
+            // password.
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+            let holder = mnf_tty_holder(front)
+            closed = closed || (holder != 0 && mnf_app_hides_input(holder) != 0)
+            if composing.isEmpty {
+                guard hasCaret, !closed, case .char(let scalar)? = typedKey(event),
+                    scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)
+                else {
+                    mnf_console_forget(console)
+                    return false
+                }
+            }
+        }
         if everywhere, composing.isEmpty {
             // A word is composed from its start, or from its first letter
             // typed as it is. Every other key is the usual route's, which
@@ -530,7 +560,7 @@ final class InputController: IMKInputController {
         if let last = composing.last, !(last.isLetter || last.isNumber) {
             // The usual route types the key that ended the word, so that it
             // has seen every key that is not part of a word.
-            let hands = everywhere && !takeOver && last.unicodeScalars.count == 1 && last.unicodeScalars.first == scalar && composing.count > 1
+            let hands = (everywhere || always) && !takeOver && last.unicodeScalars.count == 1 && last.unicodeScalars.first == scalar && composing.count > 1
             if hands { composing.removeLast() }
             if takeOver {
                 showComposing(in: client)
@@ -538,7 +568,7 @@ final class InputController: IMKInputController {
             commitComposing(in: client)
             // After a key handed on, the memory goes on: the Backspace right after may bring
             // the word back.
-            if hands { return nil }
+            if hands { return always ? false : nil }
             mnf_console_forget(console)
         } else {
             showComposing(in: client)

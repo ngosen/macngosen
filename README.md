@@ -79,7 +79,7 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên **Ngó Sen Dev**. Có thể cài cả hai cùng lúc.
 
-Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ cần cho Warp và VS Code.
+Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ bắt buộc với Warp.
 
 Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
 
@@ -125,7 +125,7 @@ tools/build.sh
 tools/install.sh
 ```
 
-Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó cần cho Warp và VS Code.
+Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó chỉ bắt buộc với Warp.
 
 > **Tránh xung đột:** OpenKey, EVKey, GoTiengViet và các công cụ gõ khác chạy cùng lúc có thể tranh nhau xử lý phím. Hãy thoát chúng khi dùng Ngó Sen.
 
@@ -142,7 +142,7 @@ Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó 
 
 ## 🔐 Thiết lập sau khi cài
 
-**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ cần để gõ có dấu trong Warp và VS Code (cả ô soạn thảo lẫn terminal). Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, hai ứng dụng này gõ chữ không dấu; trong trình duyệt họ Chrome, chữ đang gõ có gạch chân; các nơi khác không đổi. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ bắt buộc để gõ có dấu trong Warp. Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, Warp gõ chữ không dấu; trong VS Code và trình duyệt họ Chrome, chữ đang gõ có gạch chân; các nơi khác không đổi. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 
@@ -203,7 +203,7 @@ Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
 | **Chrome, Edge và các trình duyệt Chromium khác** | Chrome và Edge đã được đo: viết lại tại chỗ, chỉ với từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Thanh địa chỉ vẫn gõ được dấu; gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt tại đó. Các trình duyệt Chromium khác dùng quy tắc của Chrome. |
 | **Google Docs** | Soạn chữ theo cách có gạch chân. |
 | **VS Code** | Trình soạn thảo xử lý như Chrome. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
-| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 xóa ký tự rồi viết lại; Warp và terminal của VS Code gửi các phím `Backspace` và cần Accessibility. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. Alacritty, Ghostty, kitty, WezTerm và Rio dùng quy tắc của Warp. |
+| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 xóa ký tự rồi viết lại; Warp và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, VS Code gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. Alacritty, Ghostty, kitty, WezTerm và Rio dùng quy tắc của Warp. |
 | **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
 | **Các trình duyệt WebKit khác** | Dùng quy tắc của Safari. |
 

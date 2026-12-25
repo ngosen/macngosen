@@ -39,6 +39,8 @@ private func control(_ code: CGKeyCode, shift: Bool = false) throws {
     let flags: CGEventFlags = shift ? [.maskControl, .maskShift] : .maskControl
     down.flags = flags
     up.flags = flags
+    modifier(59, .maskControl, down: true)
+    defer { modifier(59, .maskControl, down: false) }
     down.post(tap: .cghidEventTap)
     usleep(40_000)
     up.post(tap: .cghidEventTap)
@@ -123,7 +125,23 @@ func runCodeTerminal(bundle: String, mode: String) -> Int32 {
                 try $0.line("jt > 9")
                 try $0.key(enter)
             }, marks: "vieejt", passive: "vieejt")
-        for test in Plain.mode == "switched" ? [listed] : cases.filter({ !$0.known }) {
+        // A key of the line's own right after a word: a word still being composed must reach the
+        // line before it.
+        let after = [
+            Case(name: "10", steps: { try $0.line("> 10 echo xin chaof"); try $0.key(enter) }, marks: "xin chào", passive: "xin chaof"),
+            Case(
+                name: "11",
+                steps: {
+                    try $0.line("echo > 98765")
+                    try $0.key(enter)
+                    try $0.line("echo 987")
+                    try $0.key(48)
+                    usleep(600_000)
+                    try $0.line(" > 11")
+                    try $0.key(enter)
+                }, marks: "98765", passive: "98765"),
+        ]
+        for test in Plain.mode == "switched" ? [listed] : cases.filter({ !$0.known }) + after {
             try test.steps(target)
             usleep(700_000)
             let path = folder.appendingPathComponent(test.name).path

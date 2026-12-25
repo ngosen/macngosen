@@ -5,8 +5,8 @@ CÀI
 2. Bản này chưa được Apple công chứng, nên macOS sẽ báo không mở được.
    Mở Cài đặt hệ thống > Quyền riêng tư & Bảo mật, kéo xuống cuối,
    bấm "Vẫn mở" cạnh dòng nhắc tới "Cài Ngó Sen.pkg", rồi làm theo trình cài.
-3. Mở Cài đặt hệ thống > Bàn phím > Nguồn đầu vào > Sửa, bấm dấu +,
-   chọn Tiếng Việt, thêm "Ngó Sen".
+3. Chờ khoảng một phút, rồi mở Cài đặt hệ thống > Bàn phím > Nguồn đầu vào > Sửa,
+   bấm dấu +, chọn Tiếng Việt, thêm "Ngó Sen".
    Chưa thấy "Ngó Sen" trong danh sách thì đăng xuất rồi đăng nhập lại.
 4. Chọn Ngó Sen ở biểu tượng bàn phím trên thanh menu.
 

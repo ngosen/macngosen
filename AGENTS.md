@@ -203,8 +203,12 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   running before an install keep what they knew (found 25/12/2026, each step confirmed on that
   Mac without a logout): the Keyboard pane and the input menu each read a per-user cache of input
   sources (`com.apple.IntlDataCache.le*` under the user's cache folder, one per program), and the
-  launcher does not start the new input method, so a source chosen types as it is. The installer's
-  script therefore registers the source, removes those caches and starts the input method. A program that was already running keeps
+  launcher does not start the new input method, so a source chosen types as it is. The system-wide list
+  in `/System/Library/Caches` is renewed by root only, or at the next login. The installer's script
+  (`tools/release/postinstall`) therefore ends the old process, registers as root and as the user,
+  removes the user's caches and starts the input method, then does it again once the receipt is
+  written: installing 0.1.2 over 0.1.1, one early pass left the source unlisted and the old
+  process serving. The order follows Squirrel's and other projects' installers. A program that was already running keeps
   its list in memory until it starts again: the Apps panel ("Siri AI") crashed in Apple's code
   each time the keyboard was switched to the new source, until its next start. So the
   instructions tell the user to log out after installing. That

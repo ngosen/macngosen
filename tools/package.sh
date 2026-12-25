@@ -35,28 +35,7 @@ pkgbuild --analyze --root "$work/root" "$work/components.plist" > /dev/null
 # real installs, and one made after the installer had ended held every time; why is not known.
 # So it registers at once and again after the installer is done. Switching the source on by
 # program does nothing on macOS 27 (the call reports success), so that stays with the user.
-cat > "$work/scripts/postinstall" <<'SCRIPT'
-#!/bin/sh
-user=$(/usr/bin/stat -f%Su /dev/console)
-[ -n "$user" ] && [ "$user" != root ] || exit 0
-uid=$(/usr/bin/id -u "$user") || exit 0
-app="/Library/Input Methods/NgoSen.app"
-as_user() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" "$@"; }
-as_user /usr/bin/open -n -g "$app" --args --register || true
-/bin/sleep 2
-# macOS keeps a list of input sources per program, written before this install: the Keyboard
-# pane then does not offer the new one and the input menu shows it greyed. Without the files
-# each program scans the folders again. They are caches; nothing else is kept in them.
-cache=$(as_user /usr/bin/getconf DARWIN_USER_CACHE_DIR)
-case "$cache" in
-  /private/var/folders/*|/var/folders/*)
-    as_user /usr/bin/find "$cache" -maxdepth 2 -name 'com.apple.IntlDataCache.le*' -delete 2>/dev/null || true ;;
-esac
-# The launcher of macOS does not start an input method installed after it started itself; a
-# source chosen then types as it is. Started here, it serves until the next login starts it.
-as_user /usr/bin/open -g "$app" || true
-exit 0
-SCRIPT
+cp tools/release/postinstall "$work/scripts/postinstall"
 chmod 755 "$work/scripts/postinstall"
 
 # Expanded below in the form bash 3.2, the one macOS ships, accepts for an empty list.

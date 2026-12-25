@@ -74,12 +74,12 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 1. Tải `NgoSen-0.1.1.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
 2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**. Khi macOS báo không thể mở, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh dòng có tên trình cài đặt, rồi chạy lại. Trình cài đặt hỏi mật khẩu quản trị viên và cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng trên máy.
-3. Chờ khoảng một phút, rồi vào **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese** và thêm **Ngó Sen**. Nếu chưa thấy trong danh sách, hãy đăng xuất rồi đăng nhập lại, sau đó thêm lần nữa.
+3. Đăng xuất rồi đăng nhập lại, sau đó vào **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese** và thêm **Ngó Sen**.
 4. Chọn **Ngó Sen** từ biểu tượng bàn phím trên thanh menu.
 
 Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên **Ngó Sen Dev**. Có thể cài cả hai cùng lúc.
 
-Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ cần cho Warp và terminal tích hợp của VS Code.
+Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ cần cho Warp và VS Code.
 
 Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
 
@@ -125,7 +125,7 @@ tools/build.sh
 tools/install.sh
 ```
 
-Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó chỉ ảnh hưởng đến Warp và terminal tích hợp của VS Code.
+Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó cần cho Warp và VS Code.
 
 > **Tránh xung đột:** OpenKey, EVKey, GoTiengViet và các công cụ gõ khác chạy cùng lúc có thể tranh nhau xử lý phím. Hãy thoát chúng khi dùng Ngó Sen.
 
@@ -142,7 +142,7 @@ Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó 
 
 ## 🔐 Thiết lập sau khi cài
 
-**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ cần để gõ có dấu trong Warp và terminal tích hợp của VS Code. Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, hai terminal này gõ chữ không dấu; các nơi khác vẫn hoạt động. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ cần để gõ có dấu trong Warp và VS Code (cả ô soạn thảo lẫn terminal). Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, hai ứng dụng này gõ chữ không dấu; trong trình duyệt họ Chrome, chữ đang gõ có gạch chân; các nơi khác không đổi. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 

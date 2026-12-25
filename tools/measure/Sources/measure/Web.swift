@@ -286,6 +286,21 @@ let shownFirst = WebCase(
     name: "password shown before the first key", field: "secret", before: ["show"], steps: { target, _ in try target.line("banj as") }, marks: "banj as",
     abc: "banj as")
 
+/// A profile made for the run, without the pages and questions of a first start.
+private func firefoxProfile() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let settings = [
+        "browser.shell.checkDefaultBrowser": "false", "browser.aboutwelcome.enabled": "false", "browser.startup.page": "0",
+        "browser.startup.homepage_override.mstone": "\"ignore\"", "datareporting.policy.dataSubmissionEnabled": "false",
+        "datareporting.policy.dataSubmissionPolicyBypassNotification": "true", "termsofuse.bypassNotification": "true",
+        "app.update.enabled": "false", "signon.rememberSignons": "false", "browser.sessionstore.resume_from_crash": "false",
+    ]
+    let text = settings.map { "user_pref(\"\($0.key)\", \($0.value));\n" }.joined()
+    try text.write(to: folder.appendingPathComponent("user.js"), atomically: true, encoding: .utf8)
+    return folder
+}
+
 func runWeb(bundle: String, mode: String) -> Int32 {
     var settle: useconds_t = 300_000
     if let at = CommandLine.arguments.firstIndex(of: "--settle-ms"), at + 1 < CommandLine.arguments.count, let ms = UInt32(CommandLine.arguments[at + 1]) {
@@ -297,6 +312,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
     let server = PageServer(mark: mark)
     var status: Int32 = 0
     var opened = false
+    var profile: URL?
     let tidy = Tidy(bundle: bundle)
     var wantedField = ""
     let target = Target(owner: .bundle(bundle), mark: mark) {
@@ -317,6 +333,10 @@ func runWeb(bundle: String, mode: String) -> Int32 {
         // tabs are not touched.
         if bundle == "com.apple.Safari" {
             try run("/usr/bin/open", ["-b", bundle, server.url])
+        } else if bundle.hasPrefix("org.mozilla.") {
+            let made = try firefoxProfile()
+            profile = made
+            try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--profile", made.path, "--new-instance", server.url])
         } else {
             try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", server.url])
         }
@@ -425,6 +445,7 @@ func runWeb(bundle: String, mode: String) -> Int32 {
     usleep(300_000)
     server.stop()
     tidy.finish()
+    if let profile { try? FileManager.default.removeItem(at: profile) }
     status = max(status, Plain.end())
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status

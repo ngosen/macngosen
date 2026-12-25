@@ -493,6 +493,8 @@ do {
         // iTerm2 asks before running a .command file; its own scripting does not.
         try run("/usr/bin/osascript", ["-e", "tell application id \"\(bundle)\" to create window with default profile command \"\(script.path)\""])
         try run("/usr/bin/open", ["-b", bundle])
+    } else if homedTerminals.contains(bundle) {
+        try openWithOwnHome(bundle, folder: folder, script: script.path)
     } else {
         try run("/usr/bin/open", ["-b", bundle, script.path])
     }

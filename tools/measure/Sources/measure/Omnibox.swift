@@ -370,7 +370,7 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
 
         /// Empties the address bar, types, and keeps what it holds for the
         /// verdict. `raw` is what the plain keyboard leaves there.
-        func observe(_ lane: String, _ name: String, raw: String, want: String, suggested needs: Bool = false, _ steps: () throws -> Void) throws {
+        func observe(_ lane: String, _ name: String, raw: String, want: String, composed: String? = nil, suggested needs: Bool = false, _ steps: () throws -> Void) throws {
             try target.key(37, command: true)
             usleep(300_000)
             try target.key(backspace)
@@ -380,7 +380,9 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
             usleep(700_000)
             window.to = Date()
             windows.append(window)
-            var result = Result(name: window.name, want: marks ? want : raw, needsSelection: needs)
+            // Composed, a word meets no suggestion: the browser holds it back.
+            let composing = CommandLine.arguments.contains("--composed")
+            var result = Result(name: window.name, want: marks ? (composing ? composed ?? want : want) : raw, needsSelection: needs && !composing)
             if let bar = focusedBar(pid) {
                 let units = Array(bar.text.utf16)
                 let end = bar.selected.location + bar.selected.length
@@ -424,7 +426,7 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
             sleep(3)
             window.to = Date()
             windows.append(window)
-            var result = Result(name: window.name, want: marks ? want : keys, needsSelection: true)
+            var result = Result(name: window.name, want: marks ? want : keys, needsSelection: !CommandLine.arguments.contains("--composed"))
             let address = anyBar(pid) ?? ""
             result.got = URLComponents(string: address.contains("://") ? address : "https://" + address)?.queryItems?.first { $0.name == "q" }?.value
             result.searched = true
@@ -460,14 +462,14 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
         try observe("history", "sentence", raw: "tieengs vieetj", want: "tiếng việt", suggested: true) { try target.line("tieengs vieetj") }
         try observe("history", "word edited twice", raw: "ddieenj", want: "điện", suggested: true) { try target.line("ddieenj") }
         // Not edited while the suggestion is selected, and the word ends there.
-        try observe("history", "suggestion still there at the space", raw: "as ", want: "as ", suggested: true) { try target.line("as ") }
-        try observe("history", "backspace on a suggestion", raw: "tie", want: "tie", suggested: true) {
+        try observe("history", "suggestion still there at the space", raw: "as ", want: "as ", composed: "á ", suggested: true) { try target.line("as ") }
+        try observe("history", "backspace on a suggestion", raw: "tie", want: "tie", composed: "ti", suggested: true) {
             try target.line("tie")
             usleep(400_000)
             try target.key(backspace)
         }
         // Backspace took the suggestion, not a letter: the word goes on without marks.
-        try observe("history", "typed on after backspace on a suggestion", raw: "tieengs", want: "tieengs", suggested: true) {
+        try observe("history", "typed on after backspace on a suggestion", raw: "tieengs", want: "tieengs", composed: "tiéng", suggested: true) {
             try target.line("tie")
             usleep(400_000)
             try target.key(backspace)
@@ -477,11 +479,13 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
         try observe("history", "word after a suggestion", raw: "tie vieetj", want: "tie việt", suggested: true) { try target.line("tie vieetj") }
         // A selection behind the word that no key made: set from outside, as a drag would.
         var placed = false
+        if CommandLine.arguments.contains("--composed") { placed = true } else {
         try observe("history", "selection placed behind the word", raw: "tieen", want: "tiên", suggested: true) {
             try target.line("tie")
             usleep(400_000)
             placed = placeSelection(pid, text: "tiexyz", from: 3)
             if placed { try target.line("en") }
+        }
         }
         if !placed {
             results.removeLast()

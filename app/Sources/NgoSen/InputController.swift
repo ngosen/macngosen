@@ -269,6 +269,7 @@ final class InputController: IMKInputController {
         guard let key = typedKey(event) else {
             mnf_standin_broke(standIn)
             afterLetter = false
+            plainLetters = 0
             if shapes {
                 // Which modifiers and how many characters, never which key.
                 log.notice(
@@ -296,9 +297,12 @@ final class InputController: IMKInputController {
             mnf_standin_typed(standIn, letter && !afterLetter ? 1 : 0)
             afterLetter = letter
             lastTyped = scalar
+            plainLetters = letter ? plainLetters + 1 : 0
         } else {
             mnf_standin_broke(standIn)
             afterLetter = false
+            // An edit at a letter leaves a word that is not composed from here.
+            if case .char(let scalar) = key, scalar.properties.isAlphabetic { plainLetters = 2 } else { plainLetters = 0 }
         }
         return edited
     }
@@ -311,6 +315,9 @@ final class InputController: IMKInputController {
     /// The next marked text replaces the one character before the caret.
     private var takeOver = false
     private var afterLetter = false
+    /// Letters of the word at the caret that the usual route typed as they are; more than one
+    /// is not counted apart.
+    private var plainLetters = 0
     private var lastTyped: Unicode.Scalar?
 
     private func showComposing(in client: IMKTextInput) {
@@ -322,10 +329,25 @@ final class InputController: IMKInputController {
             selectionRange: NSRange(location: end, length: 0), replacementRange: over)
     }
 
+    /// Lets the engine end the word as a space would (a word that is not
+    /// Vietnamese goes back to its keys) without typing the space.
+    private func endComposedWord() {
+        var out = MnfText()
+        guard !composing.isEmpty, mnf_word_key(console, 0x20, &out) == MNF_REPLACE else { return }
+        defer { mnf_edit_free(out.text, out.len) }
+        for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
+            if unit.value == 0x7F { if !composing.isEmpty { composing.removeLast() } } else { composing.unicodeScalars.append(unit) }
+        }
+        if composing.hasSuffix(" ") { composing.removeLast() }
+    }
+
     private func commitComposing(in client: IMKTextInput, adding extra: String = "") {
         guard !composing.isEmpty || !extra.isEmpty else { return }
         client.insertText(composing + extra, replacementRange: NSRange(location: NSNotFound, length: 0))
         composing = ""
+        // The usual route did not see this word.
+        plainLetters = 0
+        mnf_moved(field)
     }
 
     // The items macOS shows under the input source in its input menu.
@@ -411,13 +433,22 @@ final class InputController: IMKInputController {
         let before = hasCaret ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
         // While a word is composed the stand-in counts the marked text
         // too: its answers say nothing then, and are not asked for.
-        let look = !composing.isEmpty ? 1 : everywhere ? (hasCaret ? 1 : 0) : mnf_standin_look(
+        var look = !composing.isEmpty ? 1 : everywhere ? 0 : mnf_standin_look(
             standIn, hasCaret ? 1 : 0, UInt64(hasCaret ? selection.location : 0), UInt64(hasCaret ? selection.length : 0),
             before?.count ?? 0)
         if shapes { log.notice("stand-in: look \(look, privacy: .public) composing \(self.composing.utf16.count, privacy: .public)") }
         // Nothing here can be read back: a password signal of any kind
         // stops this path, as in a terminal.
         let closed = IsSecureEventInputEnabled() || mnf_banned(field) != 0 || passwordSignal() != 0
+        if everywhere, composing.isEmpty {
+            // A word is composed from its start, or from its first letter
+            // typed as it is. Every other key is the usual route's, which
+            // also knows when a password ban ends.
+            guard hasCaret, !closed, case .char(let scalar)? = typedKey(event),
+                scalar.properties.isAlphabetic || ("0"..."9").contains(scalar), plainLetters <= 1
+            else { return nil }
+            look = plainLetters == 1 ? 2 : 1
+        }
         guard look != 0, !closed else {
             if !composing.isEmpty {
                 commitComposing(in: client)
@@ -441,12 +472,8 @@ final class InputController: IMKInputController {
             // Enter, Tab, arrows, shortcuts, and Backspace into text that
             // is already the document's: the word is finished first, and
             // what was typed before cannot be reopened.
+            if everywhere, event.keyCode != backspace { endComposedWord() }
             commitComposing(in: client)
-            mnf_console_forget(console)
-            return false
-        }
-        if everywhere, composing.isEmpty, !(scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)) {
-            // No word is open: a space or a mark is the application's own key.
             mnf_console_forget(console)
             return false
         }

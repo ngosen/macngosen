@@ -139,26 +139,32 @@ final class PageServer: @unchecked Sendable {
         <input id="plain" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" size="60">
         <input id="secret" type="password" autocomplete="new-password" size="60">
         <textarea id="area" autocapitalize="off" autocorrect="off" spellcheck="false" cols="60" rows="3"></textarea>
+        <div id="page" tabindex="0" style="outline:none">.</div>
         <div id="rich" contenteditable="true" autocapitalize="off" autocorrect="off" spellcheck="false" style="border:1px solid #888;min-height:2em"></div>
         <script>
         const plain = document.getElementById('plain'), secret = document.getElementById('secret');
         const area = document.getElementById('area'), rich = document.getElementById('rich');
+        // Not a text box: what its keydown hears is what a page shortcut would get.
+        const page = document.getElementById('page');
+        let heard = '';
+        page.addEventListener('keydown', e => { if (e.key.length === 1) heard += e.key; });
         let seq = 0;
         function run(c) {
-          if (c === 'reset') { plain.value = ''; secret.value = ''; secret.type = 'password'; area.value = ''; rich.textContent = ''; }
+          if (c === 'reset') { plain.value = ''; secret.value = ''; secret.type = 'password'; area.value = ''; rich.textContent = ''; heard = ''; }
           else if (c === 'show') secret.type = 'text';
           else if (c === 'hide') secret.type = 'password';
           else if (c === 'plain') plain.focus();
           else if (c === 'secret') secret.focus();
           else if (c === 'area') area.focus();
           else if (c === 'rich') rich.focus();
+          else if (c === 'page') page.focus();
           else if (c === 'blur') document.activeElement.blur();
         }
         async function tick() {
           const a = document.activeElement;
           try {
             const r = await fetch('state', { method: 'POST', body: JSON.stringify({
-              focus: document.hasFocus(), active: a ? a.id : '', plain: plain.value, secret: secret.value, area: area.value, rich: rich.textContent, type: secret.type, seq }) });
+              focus: document.hasFocus(), active: a ? a.id : '', plain: plain.value, secret: secret.value, area: area.value, rich: rich.textContent, page: heard, type: secret.type, seq }) });
             const c = await r.json();
             if (c.seq > seq) { for (const x of c.cmds) run(x); seq = c.seq; }
           } catch (e) {}
@@ -254,6 +260,8 @@ let webCases =
                 try target.key(enter)
                 try target.line("as banj vieetj ")
             }, marks: "issue\ná bạn việt ", abc: "issue\nas banj vieetj "),
+        // No text box has the focus: the keys are the page's own (its shortcuts).
+        WebCase(name: "page keys outside a text box", field: "page", before: [], steps: { target, _ in try target.line("banj k") }, marks: "banj k", abc: "banj k"),
         WebCase(
             name: "plain after a password", field: "plain", before: [], steps: { target, _ in try target.line("vieejt") }, marks: "việt", abc: "vieejt",
             afterPassword: true)

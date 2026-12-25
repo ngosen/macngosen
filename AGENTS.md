@@ -204,7 +204,10 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   Mac without a logout): the Keyboard pane and the input menu each read a per-user cache of input
   sources (`com.apple.IntlDataCache.le*` under the user's cache folder, one per program), and the
   launcher does not start the new input method, so a source chosen types as it is. The installer's
-  script therefore registers the source, removes those caches and starts the input method. That
+  script therefore registers the source, removes those caches and starts the input method. A program that was already running keeps
+  its list in memory until it starts again: the Apps panel ("Siri AI") crashed in Apple's code
+  each time the keyboard was switched to the new source, until its next start. So the
+  instructions tell the user to log out after installing. That
   script has not been run from a package yet. Unregistering another copy of the same bundle
   identifier with `lsregister -u` drops the installed one from the list: do not on a Mac that has
   the release installed. Switching the source on by program does nothing on macOS 27.3, so the

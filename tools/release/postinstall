@@ -1,0 +1,56 @@
+#!/bin/sh
+# Run by the installer as root. Never fails the install: logging out repairs what a step here
+# could not. What it prints goes to /var/log/install.log.
+app="/Library/Input Methods/NgoSen.app"
+exe="$app/Contents/MacOS/NgoSen"
+pkg=io.github.ngosen.inputmethod.NgoSen.pkg
+started=$(/bin/date +%s)
+
+user=$(/usr/bin/stat -f%Su /dev/console)
+uid=$(/usr/bin/id -u "$user" 2>/dev/null)
+[ "${uid:-0}" -ge 501 ] || uid=
+as_user() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" "$@"; }
+
+# A registration that hangs must not hold the installer.
+bounded() {
+  "$@" & job=$!
+  ( /bin/sleep 15; kill "$job" 2>/dev/null ) >/dev/null 2>&1 & guard=$!
+  wait "$job"; result=$?
+  kill "$guard" 2>/dev/null
+  return "$result"
+}
+
+refresh() {
+  # Only root can renew the system-wide list of input sources, which macOS otherwise renews at
+  # the next login.
+  bounded "$exe" --register; echo "NgoSen: registered as root: $?"
+  [ -n "$uid" ] || return 0
+  bounded as_user "$exe" --register; echo "NgoSen: registered as the user: $?"
+  # Programs read a list of their own, written before this install. They are caches: each
+  # program scans the folders again. Deleted with the user's rights, not root's.
+  cache=$(as_user /usr/bin/getconf DARWIN_USER_CACHE_DIR)
+  case "$cache" in
+    /private/var/folders/*|/var/folders/*)
+      as_user /usr/bin/find "$cache" -maxdepth 2 -type f -name 'com.apple.IntlDataCache.le*' -delete 2>/dev/null ;;
+  esac
+  # macOS may not start an input method that is newer than its launcher.
+  as_user /usr/bin/open -g "$app"; echo "NgoSen: started: $?"
+}
+
+# The version installed before goes on serving old code until it ends.
+[ -n "$uid" ] && as_user /usr/bin/pkill -f "^$exe"
+refresh
+
+# The installer still touches the bundle after this script, and a list written meanwhile was
+# found without the new source: once more when the receipt says the install is over.
+(
+  tries=0
+  while [ "$tries" -lt 60 ]; do
+    done_at=$(/usr/sbin/pkgutil --pkg-info "$pkg" 2>/dev/null | /usr/bin/sed -n 's/^install-time: //p')
+    [ "${done_at:-0}" -ge "$started" ] && break
+    tries=$((tries + 1)); /bin/sleep 1
+  done
+  /bin/sleep 5
+  refresh
+) </dev/null >/dev/null 2>&1 &
+exit 0

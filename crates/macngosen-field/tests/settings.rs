@@ -952,3 +952,88 @@ fn a_word_remembered_for_a_terminal_is_unicode_whatever_the_charset() {
     assert_eq!(console_typed("vieejt ", false), "viÖt ");
     assert_eq!(typed("vieejt "), "viÖt ");
 }
+
+/// What a word composed as marked text shows after these keys.
+fn composed(console: &mut Console, keys: &str) -> String {
+    let mut shown = String::new();
+    for ch in keys.chars() {
+        match console.composed_key(ch) {
+            Sent::Pass => shown.push(ch),
+            Sent::Text(text) => {
+                for c in text.chars() {
+                    if c == '\u{7f}' {
+                        shown.pop();
+                    } else {
+                        shown.push(c);
+                    }
+                }
+            }
+        }
+    }
+    shown
+}
+
+#[test]
+fn a_composed_word_writes_a_chat_abbreviation_out_and_backspace_brings_it_back() {
+    let _chat = with_chat(true);
+    let mut console = Console::new();
+    assert_eq!(composed(&mut console, "ko "), "không ");
+    assert!(console.can_take_back());
+    // The Backspace goes through after the edit and erases the space written back for it.
+    // The edit is the smallest one: what matters is the text it leaves.
+    let before: Vec<u16> = "a không ".encode_utf16().collect();
+    let (delete, insert) = console.take_back("a không ").unwrap();
+    assert_eq!(String::from_utf16(&before[..before.len() - delete]).unwrap() + &insert, "a ko ");
+    assert!(!console.can_take_back());
+    // Text that is not what the word end left brings nothing back.
+    let mut console = Console::new();
+    assert_eq!(composed(&mut console, "ko "), "không ");
+    assert_eq!(console.take_back("khác "), None);
+}
+
+#[test]
+fn a_terminal_keeps_a_chat_abbreviation_also_after_a_composed_word() {
+    let _chat = with_chat(true);
+    let mut console = Console::new();
+    assert_eq!(composed(&mut console, "ko "), "không ");
+    console.forget();
+    let mut line = String::new();
+    for ch in "ko ".chars() {
+        match console.terminal_key(ch, || Answer::No) {
+            Sent::Pass => line.push(ch),
+            Sent::Text(text) => line.push_str(&text),
+        }
+    }
+    assert_eq!(line, "ko ");
+}
+
+#[test]
+fn a_composed_word_starts_a_sentence_with_a_capital() {
+    let _one = with_stored(CAPITALS);
+    let mut field = Box::new();
+    field.lagging = true;
+    // The first word of a field is not known to start a sentence where answers lag.
+    assert_eq!(field.field.composed_letter('a'), None);
+    field.keys(". ");
+    assert_eq!(field.field.composed_letter('b'), Some('B'));
+    assert_eq!(field.field.composed_letter('a'), None);
+    field.keys(" ");
+    assert_eq!(field.field.composed_letter('c'), None);
+}
+
+#[test]
+fn a_composed_word_gets_no_capital_where_capitals_are_off() {
+    let _one = with_stored("InputMethod\tTelex\n");
+    let mut field = Box::new();
+    field.lagging = true;
+    field.keys("a. ");
+    assert_eq!(field.field.composed_letter('b'), None);
+}
+
+#[test]
+fn a_composed_word_is_fixed_but_gets_no_guessed_marks() {
+    let _g = guessing((Some(1), Some(1)));
+    assert_eq!(composed(&mut Console::new(), "tooii "), "tôi ");
+    // The usual route guesses "có" here: it knows the sentence.
+    assert_eq!(composed(&mut Console::new(), "khong co gi "), "khong co gi ");
+}

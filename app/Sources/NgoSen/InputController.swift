@@ -333,7 +333,7 @@ final class InputController: IMKInputController {
     /// Vietnamese goes back to its keys) without typing the space.
     private func endComposedWord() {
         var out = MnfText()
-        guard !composing.isEmpty, mnf_word_key(console, 0x20, &out) == MNF_REPLACE else { return }
+        guard !composing.isEmpty, mnf_composed_key(console, 0x20, &out) == MNF_REPLACE else { return }
         defer { mnf_edit_free(out.text, out.len) }
         for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
             if unit.value == 0x7F { if !composing.isEmpty { composing.removeLast() } } else { composing.unicodeScalars.append(unit) }
@@ -444,9 +444,33 @@ final class InputController: IMKInputController {
             // A word is composed from its start, or from its first letter
             // typed as it is. Every other key is the usual route's, which
             // also knows when a password ban ends.
+            let unmodified = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+            if event.keyCode == backspace, unmodified, hasCaret, !closed, selection.length == 0,
+                mnf_composed_can_take_back(console) == 1, let before
+            {
+                // Right after a word end that changed the word: the edit that brings the
+                // keys back, and the Backspace goes through after it.
+                var out = MnfText()
+                var delete = 0
+                let units = Array(before.utf16)
+                let verdict = units.withUnsafeBufferPointer { mnf_composed_take_back(console, $0.baseAddress, $0.count, &delete, &out) }
+                if verdict == MNF_REPLACE {
+                    defer { mnf_edit_free(out.text, out.len) }
+                    client.insertText(
+                        String(utf16CodeUnits: out.text, count: out.len),
+                        replacementRange: NSRange(location: selection.location - delete, length: delete))
+                    plainLetters = 0
+                    mnf_moved(field)
+                    return false
+                }
+            }
             guard hasCaret, !closed, case .char(let scalar)? = typedKey(event),
                 scalar.properties.isAlphabetic || ("0"..."9").contains(scalar), plainLetters <= 1
-            else { return nil }
+            else {
+                // A key the composed words do not follow: nothing is brought back after it.
+                mnf_console_forget(console)
+                return nil
+            }
             look = plainLetters == 1 ? 2 : 1
         }
         guard look != 0, !closed else {
@@ -457,7 +481,7 @@ final class InputController: IMKInputController {
             }
             return closed && look != 0 ? false : nil
         }
-        guard case .char(let scalar)? = typedKey(event) else {
+        guard case .char(var scalar)? = typedKey(event) else {
             if event.keyCode == backspace, !composing.isEmpty {
                 composing.removeLast()
                 mnf_console_erased(console)
@@ -475,18 +499,25 @@ final class InputController: IMKInputController {
             if everywhere, event.keyCode != backspace { endComposedWord() }
             commitComposing(in: client)
             mnf_console_forget(console)
-            return false
+            // Composed everywhere, the usual route follows this key as any other.
+            return everywhere ? nil : false
+        }
+        if everywhere, scalar.properties.isAlphabetic || ("0"..."9").contains(scalar),
+            let capital = Unicode.Scalar(mnf_composed_letter(field, scalar.value)), capital.value != 0
+        {
+            // The capital that starts a sentence: composed as the key typed.
+            scalar = capital
         }
         var out = MnfText()
         if look == 2, composing.isEmpty, let first = lastTyped {
             // The first letter is in the document already: the marked text
             // takes its place.
             mnf_console_forget(console)
-            _ = mnf_word_key(console, first.value, &out)
+            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, &out)
             composing = String(Character(first))
             takeOver = true
         }
-        let verdict = mnf_word_key(console, scalar.value, &out)
+        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, &out)
         if verdict == MNF_REPLACE {
             defer { mnf_edit_free(out.text, out.len) }
             for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
@@ -505,8 +536,10 @@ final class InputController: IMKInputController {
                 showComposing(in: client)
             }
             commitComposing(in: client)
-            mnf_console_forget(console)
+            // After a key handed on, the memory goes on: the Backspace right after may bring
+            // the word back.
             if hands { return nil }
+            mnf_console_forget(console)
         } else {
             showComposing(in: client)
         }

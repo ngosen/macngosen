@@ -523,6 +523,19 @@ impl Field {
         (sure || starts_line() == Some(true)).then(|| letter.map(|ch| ch.to_ascii_uppercase())).flatten()
     }
 
+    /// A letter or digit of a word composed as marked text, which the shell holds and this
+    /// field does not see: followed for the capital that starts a sentence, and Some with the
+    /// capital when this key is to be composed as one. Only the keys typed tell where a
+    /// sentence starts there, as where answers lag.
+    pub fn composed_letter(&mut self, ch: char) -> Option<char> {
+        let options = settings::capitals();
+        if !options.any() {
+            self.capital.forget();
+            return None;
+        }
+        self.capital.key(CapitalKey::Typed(ch), options)?.then(|| ch.to_ascii_uppercase())
+    }
+
     /// Where answers lag: `letter`, a capital, is followed as the key typed, so the word it
     /// starts is the one remembered, and written in place of the key where that key would
     /// have gone through. Nothing is erased, so no answer has to be believed for it.

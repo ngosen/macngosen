@@ -160,7 +160,7 @@ Ngay trong menu nhập liệu có các lựa chọn **Telex**, **VNI**, **Telex 
 
 - **Gõ chữ:** chọn kiểu gõ, bật Sửa chữ gõ sai và việc học từ.
 - **Gõ nhanh:** quản lý bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat và viết hoa đầu câu.
-- **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng.
+- **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng. Ứng dụng điều khiển máy từ xa và máy ảo (AnyDesk, TeamViewer, Parallels…) tắt sẵn, vì máy bên kia có bộ gõ riêng; bạn có thể bật lại.
 - **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.
 - **Sao lưu:** lưu và khôi phục cài đặt bằng tệp dùng chung với Ngó Sen trên Windows và Linux.
 - **Nâng cao:** Đoán dấu, cách đặt dấu thanh, Chữ của tôi, phím chốt chữ, bảng mã đầu ra và các tuỳ chọn ít dùng khác.

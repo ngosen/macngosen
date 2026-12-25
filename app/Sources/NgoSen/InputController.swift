@@ -256,7 +256,14 @@ final class InputController: IMKInputController {
                 return typeInConsole(event, client: client)
             }
         #endif
-        if Self.lagging.contains(client.bundleIdentifier() ?? ""), let handled = typeInStandIn(event, client: client) {
+        let chromium = Self.chromium.contains(client.bundleIdentifier() ?? "")
+        var everywhere = mnf_composes_everywhere(chromium ? 1 : 0, AXIsProcessTrusted() ? 1 : 0) != 0
+        #if FAULTS
+            if chromium, faulted("no-accessibility") { everywhere = true }
+        #endif
+        if Self.lagging.contains(client.bundleIdentifier() ?? ""),
+            let handled = typeInStandIn(event, client: client, everywhere: everywhere)
+        {
             return handled
         }
         guard let key = typedKey(event) else {
@@ -396,13 +403,15 @@ final class InputController: IMKInputController {
     }
 
     /// nil: the field describes its text, the key goes the usual way.
-    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput) -> Bool? {
+    /// `everywhere`: the application is composed whatever its answers say,
+    /// wherever it has a caret.
+    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput, everywhere: Bool = false) -> Bool? {
         let selection = client.selectedRange()
         let hasCaret = selection.location != NSNotFound
         let before = hasCaret ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
         // While a word is composed the stand-in counts the marked text
         // too: its answers say nothing then, and are not asked for.
-        let look = !composing.isEmpty ? 1 : mnf_standin_look(
+        let look = !composing.isEmpty ? 1 : everywhere ? (hasCaret ? 1 : 0) : mnf_standin_look(
             standIn, hasCaret ? 1 : 0, UInt64(hasCaret ? selection.location : 0), UInt64(hasCaret ? selection.length : 0),
             before?.count ?? 0)
         if shapes { log.notice("stand-in: look \(look, privacy: .public) composing \(self.composing.utf16.count, privacy: .public)") }
@@ -433,6 +442,11 @@ final class InputController: IMKInputController {
             // is already the document's: the word is finished first, and
             // what was typed before cannot be reopened.
             commitComposing(in: client)
+            mnf_console_forget(console)
+            return false
+        }
+        if everywhere, composing.isEmpty, !(scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)) {
+            // No word is open: a space or a mark is the application's own key.
             mnf_console_forget(console)
             return false
         }

@@ -1070,6 +1070,12 @@ pub unsafe extern "C" fn mnf_standin_look(standin: *mut StandIn, has_caret: u8, 
     standin.look((has_caret != 0).then_some(caret), selected, before_chars) as u8
 }
 
+/// 1 when every word in the application is composed as marked text.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_composes_everywhere(chromium: u8, accessibility: u8) -> u8 {
+    crate::standin::composes_everywhere(chromium != 0, accessibility != 0) as u8
+}
+
 /// After a key typed as it is; `starts_word` not 0 for a letter that
 /// follows a key that was not one.
 ///

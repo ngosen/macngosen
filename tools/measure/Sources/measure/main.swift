@@ -411,11 +411,15 @@ let folder = FileManager.default.temporaryDirectory.appendingPathComponent("meas
 let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
 
 let tidy = Tidy(bundle: bundle)
+var homedStarted = false
 
 func restore() {
     if let previous = source(before) { TISSelectInputSource(previous) }
     // Last, once the shell and the window of this run are gone.
-    defer { tidy.finish() }
+    defer {
+        tidy.finish()
+        if homedStarted { quitHomed(bundle) }
+    }
     // After a stop the shell of this run is still waiting: end it, by the
     // process number it wrote down itself.
     let ready = folder.appendingPathComponent("ready").path
@@ -494,11 +498,16 @@ do {
         try run("/usr/bin/osascript", ["-e", "tell application id \"\(bundle)\" to create window with default profile command \"\(script.path)\""])
         try run("/usr/bin/open", ["-b", bundle])
     } else if homedTerminals.contains(bundle) {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else {
+            throw Failure("\(bundle) is running; quit it first")
+        }
+        homedStarted = true
         try openWithOwnHome(bundle, folder: folder, script: script.path)
     } else {
         try run("/usr/bin/open", ["-b", bundle, script.path])
     }
-    let target = Target(owner: .bundle(bundle), mark: mark)
+    // Hyper names its window itself. No copy of it ran before this one, so the window is this run's.
+    let target = Target(owner: .bundle(bundle), mark: bundle == "co.zeit.hyper" ? "" : mark)
     var ready = false
     for _ in 0..<50 where !ready {
         usleep(200_000)

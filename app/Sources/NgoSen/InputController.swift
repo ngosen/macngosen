@@ -231,6 +231,10 @@ final class InputController: IMKInputController {
         if Self.pressed.contains(where: { (client.bundleIdentifier() ?? "").hasPrefix($0) }), FocusedBox.allowed() {
             return typeInConsole(event, client: client, pressing: true)
         }
+        if Self.leaking.contains(client.bundleIdentifier() ?? "") {
+            // Without the permission no keys can be pressed there: typed as they are.
+            return FocusedBox.allowed() ? typeInConsole(event, client: client, pressing: true, leaks: true) : false
+        }
         var untold = Self.boxes.contains(client.bundleIdentifier() ?? "") && !FocusedBox.allowed()
         #if FAULTS
             if Self.boxes.contains(client.bundleIdentifier() ?? ""), faulted("no-accessibility") { untold = true }
@@ -593,6 +597,15 @@ final class InputController: IMKInputController {
         "com.sigmaos.sigmaos.macos",
     ]
 
+    /// Measured in Firefox: it answers like Safari, but shows an edit a few milliseconds late.
+    /// Google Docs is typed in without marks there: composed as in Chrome, a letter was lost in a table.
+    private static let gecko: Set<String> = [
+        "org.mozilla.firefox",
+        "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "org.waterfoxproject.waterfox",
+        "io.gitlab.librewolf-community.librewolf", "one.ablaze.floorp", "org.torproject.torbrowser",
+        "net.mullvad.mullvadbrowser", "app.zen-browser.zen",
+    ]
+
     /// Measured in Chrome and Edge.
     private static let chromium: Set<String> = [
         "com.google.Chrome", "com.microsoft.edgemac",
@@ -613,7 +626,7 @@ final class InputController: IMKInputController {
 
     /// Measured: asked for the one character after the caret, these answer
     /// whenever there is one, and only then. Their length is always 0.
-    private static let browsers = webkit.union(chromium).union(code)
+    private static let browsers = webkit.union(gecko).union(chromium).union(code)
 
     /// Chrome and Edge answer like Safari but a step behind the page: after
     /// a page empties a field they still describe the old text.
@@ -687,6 +700,9 @@ final class InputController: IMKInputController {
         "io.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
         "com.raphaelamorim.rio",
     ]
+    /// Terminals that type the key an edit was made for although it was taken, as VS Code's
+    /// does. Measured in all three.
+    private static let leaking: Set<String> = ["org.tabby", "co.zeit.hyper", "com.cmuxterm.app"]
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
@@ -927,18 +943,8 @@ final class InputController: IMKInputController {
         if written == 0 { log.notice("edit not confirmed, session banned") }
         if written == 2 {
             // The text is as it was: some applications show an edit a moment later.
-            let want = edit.read_back_utf16
-            let serial = mnf_edit_serial(field)
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(MNF_SETTLE_MS))) { [weak self] in
-                guard let self else { return }
-                let at = client.selectedRange()
-                let has = at.location != NSNotFound
-                let late = has ? self.textBefore(at.location, units: want, in: client) : nil
-                let shown = self.withUnits(late) { units, count in
-                    mnf_settle(self.field, serial, units, count, has ? 1 : 0, UInt64(has ? at.location : 0))
-                }
-                if shown != 1 { log.notice("late edit never showed, session banned") }
-            }
+            // Looked for early: a page may empty its field soon after, which is not a lost edit.
+            awaitEdit(mnf_edit_serial(field), units: edit.read_back_utf16, in: client, looks: [5, 20, 60, Int(MNF_SETTLE_MS)], since: .now())
         }
         if shapes {
             let wantCaret = caret - edit.delete_utf16 + edit.insert_len
@@ -965,6 +971,27 @@ final class InputController: IMKInputController {
         #endif
         // An edit that cannot be confirmed may still land late: the key is not typed again.
         return edit.pass_key == 0
+    }
+
+    /// Reads back a late edit at each of `looks`, in milliseconds, until it shows. The last one judges it.
+    private func awaitEdit(_ serial: UInt64, units: Int, in client: IMKTextInput, looks: [Int], since start: DispatchTime) {
+        guard let next = looks.first else { return }
+        DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(next)) { [weak self] in
+            guard let self else { return }
+            let last = looks.count == 1
+            let at = client.selectedRange()
+            let has = at.location != NSNotFound
+            let late = has ? self.textBefore(at.location, units: units, in: client) : nil
+            let shown = self.withUnits(late) { text, count in
+                (last ? mnf_settle : mnf_peek)(self.field, serial, text, count, has ? 1 : 0, UInt64(has ? at.location : 0))
+            }
+            if shown == 1 { return }
+            if last {
+                log.notice("late edit never showed, session banned")
+            } else {
+                self.awaitEdit(serial, units: units, in: client, looks: Array(looks.dropFirst()), since: start)
+            }
+        }
     }
 
     /// One letter per character: l letter, d digit, s space, n line end,

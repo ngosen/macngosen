@@ -129,6 +129,21 @@ struct Pending {
     line_end: Option<String>,
 }
 
+impl Pending {
+    /// Whether a read shows the edit made, for a line end also with the line it began: the
+    /// Enter goes to the application after the edit.
+    fn shown(&self, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let (Some(back), Some(caret)) = (read_back, caret) else { return false };
+        if caret == self.caret {
+            return back == self.expect;
+        }
+        self.line_end.is_some()
+            && caret == self.caret + 1
+            && back.encode_utf16().count() == self.expect.encode_utf16().count()
+            && back.strip_suffix('\n').is_some_and(|line| self.expect.ends_with(line))
+    }
+}
+
 /// One input session: the word being typed and whether rewriting is banned.
 pub struct Field {
     word: Word,
@@ -1007,13 +1022,34 @@ impl Field {
         self.edits
     }
 
+    /// A look at a late edit before [`Field::settle`]: true when it shows, or was settled
+    /// already. An application may empty the field soon after, which must not look like an edit
+    /// it dropped. False changes nothing.
+    pub fn peek(&mut self, serial: u64, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        match self.pending.take_if(|p| p.late && p.serial == serial) {
+            None => true,
+            Some(pending) if !pending.lagging && pending.shown(read_back, caret) => {
+                self.confirm(pending);
+                true
+            }
+            pending => {
+                self.pending = pending;
+                false
+            }
+        }
+    }
+
     /// The shell's second read of a late edit, the last word on it: true
     /// when it shows, banned when it does not. Does nothing when a key
     /// settled the edit meanwhile.
     pub fn settle(&mut self, serial: u64, read_back: Option<&str>, caret: Option<u64>) -> bool {
         let Some(pending) = self.pending.take_if(|p| p.late && p.serial == serial) else { return true };
-        if read_back == Some(pending.expect.as_str()) && caret == Some(pending.caret) {
+        if pending.shown(read_back, caret) {
             self.confirm(pending);
+            true
+        } else if pending.line_end.is_some() && read_back == Some("") && caret == Some(0) {
+            // The Enter that made the edit sent the text off, as in a chat box.
+            self.word.reset();
             true
         } else if pending.lagging {
             // Left for the next key, whose answer is renewed; an edit that

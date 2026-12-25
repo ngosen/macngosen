@@ -2,7 +2,7 @@
 // home folder of this run's own, whose settings make the script its shell.
 // The settings and sessions of the user are neither read nor written.
 
-import Foundation
+import AppKit
 
 let homedTerminals = ["co.zeit.hyper", "org.tabby", "com.cmuxterm.app"]
 
@@ -43,4 +43,10 @@ func openWithOwnHome(_ bundle: String, folder: URL, script: String) throws {
         try write("command = \(script)\n", ".config/ghostty/config")
     }
     try run("/usr/bin/open", arguments)
+}
+
+/// Some ask before they quit. What this run started has nothing to keep.
+func quitHomed(_ bundle: String) {
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundle) { app.forceTerminate() }
+    usleep(500_000)
 }

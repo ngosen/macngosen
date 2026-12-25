@@ -1322,3 +1322,68 @@ fn bar_a_selection_met_right_after_a_pause_starts_no_catch_up() {
     assert_eq!(fake.key(&mut field, Key::Char(' ')), Outcome::Pass);
     assert_eq!(fake.text, "as ");
 }
+
+/// "issue" typed and its Enter made into an edit that the application has yet to show.
+fn enter_edit_on_its_way() -> (Fake, Field, usize) {
+    let mut fake = Fake::new("");
+    let mut field = Field::new();
+    for ch in "issue".chars() {
+        fake.key(&mut field, Key::Char(ch));
+    }
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    let Outcome::Replace(edit) = fake.key(&mut field, Key::Enter) else { panic!("no edit") };
+    (fake, field, edit.read_back_utf16)
+}
+
+#[test]
+fn an_edit_seen_early_outlives_a_field_emptied_right_after() {
+    let mut fake = Fake::new("");
+    let mut field = Field::new();
+    fake.key(&mut field, Key::Char('a'));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.key(&mut field, Key::Char('s'));
+    let serial = field.edit_serial();
+    assert!(!field.peek(serial, Some("a"), Some(1)), "not shown yet");
+    assert!(field.peek(serial, Some("á"), Some(1)));
+    assert!(field.settle(serial, Some(""), Some(0)));
+    assert!(!field.banned());
+}
+
+#[test]
+fn a_look_that_shows_nothing_new_leaves_the_last_word_to_the_timer() {
+    let mut fake = Fake::new("");
+    let mut field = Field::new();
+    fake.key(&mut field, Key::Char('a'));
+    fake.takes = Takes::Late;
+    fake.fast_keys = true;
+    fake.key(&mut field, Key::Char('s'));
+    let serial = field.edit_serial();
+    assert!(!field.peek(serial, Some("a"), Some(1)));
+    assert!(!field.banned());
+    assert!(!field.settle(serial, Some("a"), Some(1)));
+    assert!(field.banned());
+}
+
+#[test]
+fn an_edit_at_enter_counts_as_shown_with_the_line_end_after_it() {
+    let (_, mut field, units) = enter_edit_on_its_way();
+    assert_eq!(units, 5);
+    assert!(field.peek(field.edit_serial(), Some("ssue\n"), Some(6)));
+    assert!(!field.banned());
+}
+
+#[test]
+fn a_field_emptied_by_its_enter_is_not_a_lost_edit() {
+    let (_, mut field, _) = enter_edit_on_its_way();
+    assert!(field.settle(field.edit_serial(), Some(""), Some(0)));
+    assert!(!field.banned());
+}
+
+#[test]
+fn an_edit_at_enter_that_left_the_old_word_is_lost() {
+    let (_, mut field, _) = enter_edit_on_its_way();
+    assert!(!field.settle(field.edit_serial(), Some("isue\n"), Some(5)));
+    assert!(field.banned());
+}

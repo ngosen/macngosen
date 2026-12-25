@@ -287,14 +287,14 @@ let shownFirst = WebCase(
     abc: "banj as")
 
 /// A profile made for the run, without the pages and questions of a first start.
-private func firefoxProfile() throws -> URL {
+func firefoxProfile() throws -> URL {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let settings = [
         "browser.shell.checkDefaultBrowser": "false", "browser.aboutwelcome.enabled": "false", "browser.startup.page": "0",
         "browser.startup.homepage_override.mstone": "\"ignore\"", "datareporting.policy.dataSubmissionEnabled": "false",
         "datareporting.policy.dataSubmissionPolicyBypassNotification": "true", "termsofuse.bypassNotification": "true",
-        "app.update.enabled": "false", "signon.rememberSignons": "false", "browser.sessionstore.resume_from_crash": "false",
+        "app.update.enabled": "false", "signon.rememberSignons": "false", "browser.search.suggest.enabled": "false", "browser.urlbar.suggest.searches": "false", "browser.sessionstore.resume_from_crash": "false",
     ]
     let text = settings.map { "user_pref(\"\($0.key)\", \($0.value));\n" }.joined()
     try text.write(to: folder.appendingPathComponent("user.js"), atomically: true, encoding: .utf8)

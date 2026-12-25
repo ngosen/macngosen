@@ -27,17 +27,6 @@ case "--register":
     print("register: \(status)")
     printStatus(bundleID: bundleID)
     exit(status == noErr ? 0 : 1)
-case "--install":
-    // What the installer asks for: listed and switched on. A source that is only registered is
-    // forgotten when the system's list of applications changes, as it does right after an
-    // install (measured); one that is switched on is kept.
-    let status = register(bundle: Bundle.main)
-    let results = setEnabled(true, bundleID: bundleID)
-    let log = Logger(subsystem: "io.github.ngosen.inputmethod", category: "server")
-    log.notice("install: register \(status, privacy: .public) enable \(String(describing: results), privacy: .public)")
-    print("install: register \(status) enable \(results)")
-    printStatus(bundleID: bundleID)
-    exit(status == noErr && !results.isEmpty && results.allSatisfy { $0 == noErr } ? 0 : 1)
 case "--enable":
     let results = setEnabled(true, bundleID: bundleID)
     print("enable: \(results)")

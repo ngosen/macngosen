@@ -497,11 +497,16 @@ final class InputController: IMKInputController {
         }
         // A word ends at anything that is not a letter or a digit.
         if let last = composing.last, !(last.isLetter || last.isNumber) {
+            // The usual route types the key that ended the word, so that it
+            // has seen every key that is not part of a word.
+            let hands = everywhere && !takeOver && last.unicodeScalars.count == 1 && last.unicodeScalars.first == scalar && composing.count > 1
+            if hands { composing.removeLast() }
             if takeOver {
                 showComposing(in: client)
             }
             commitComposing(in: client)
             mnf_console_forget(console)
+            if hands { return nil }
         } else {
             showComposing(in: client)
         }

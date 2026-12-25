@@ -114,8 +114,10 @@ the browser's underline, and a finished word is not reopened. A Chromium browser
 the same way everywhere while the input method has no Accessibility permission (the maintainer's
 choice, 25/12/2026): the address bar cannot be told from a page then, and a composed word meets no
 suggestion. A word is composed from its start or from one letter typed as it is; every other key is
-the usual route's, which also ends a password ban. Enter ends the word as a space does. That route
-has none of the quick-typing features yet, and a word the page throws away in mid-word is typed
+the usual route's, which also ends a password ban. Enter ends the word as a space does. The key
+that ends a composed word is typed by the usual route too, so two spaces and two hyphens work as
+elsewhere, and abbreviations are the engine's. The capital that starts a sentence, chat abbreviations,
+fixing mistyped words and guessing marks do not work on that route yet (3, 6 and 9 of 15 in Chrome), and a word the page throws away in mid-word is typed
 again with the next one. `omnibox … --composed` judges it; the missing permission is stood in for
 by the fault `no-accessibility`. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a

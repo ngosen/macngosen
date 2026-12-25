@@ -229,6 +229,16 @@ void mnf_standin_free(MnfStandIn *standin);
 // Before a key: 0 edit in place, 1 compose as marked text, 2 compose over
 // the one character before the caret.
 uint8_t mnf_standin_look(MnfStandIn *standin, uint8_t has_caret, uint64_t caret, uint64_t selected, size_t before_chars);
+// mnf_word_key where the application is composed everywhere: the word end may also write a chat
+// abbreviation out and take the word store's changes.
+int32_t mnf_composed_key(MnfConsole *console, uint32_t key, MnfText *out);
+// 1 when a Backspace now may bring back what the last composed word's end changed.
+uint8_t mnf_composed_can_take_back(const MnfConsole *console);
+// The edit for that Backspace: MNF_REPLACE with the units to remove before the caret in *del and
+// the text to put there in out; the Backspace then goes through. MNF_PASS: nothing to bring back.
+int32_t mnf_composed_take_back(MnfConsole *console, const uint16_t *before, size_t before_len, size_t *del, MnfText *out);
+// A letter or digit that goes into a composed word: the capital to compose in its place, or 0.
+uint32_t mnf_composed_letter(MnfField *field, uint32_t key);
 // 1 when every word in the application is composed as marked text.
 uint8_t mnf_composes_everywhere(uint8_t chromium, uint8_t accessibility);
 // After a key typed as it is; starts_word for a letter after a non-letter.

@@ -1070,6 +1070,80 @@ pub unsafe extern "C" fn mnf_standin_look(standin: *mut StandIn, has_caret: u8, 
     standin.look((has_caret != 0).then_some(caret), selected, before_chars) as u8
 }
 
+/// `mnf_word_key` where the application is composed everywhere: the word end may also write a
+/// chat abbreviation out and take the store's changes.
+///
+/// # Safety
+/// As [`mnf_console_key`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_composed_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let Some(ch) = char::from_u32(key) else { return ERROR };
+        match console.composed_key(ch) {
+            Sent::Pass => PASS,
+            Sent::Text(text) => {
+                let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+                let len = units.len();
+                unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+                REPLACE
+            }
+        }
+    })
+}
+
+/// 1 when a Backspace now may bring back what the last composed word's end changed.
+///
+/// # Safety
+/// As [`mnf_console_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_composed_can_take_back(console: *const Console) -> u8 {
+    unsafe { console.as_ref() }.is_some_and(|c| catch_unwind(AssertUnwindSafe(|| c.can_take_back())).unwrap_or(false)) as u8
+}
+
+/// The edit for that Backspace, with the text before the caret: [`REPLACE`] with the units to
+/// remove before the caret in `delete` and the text to put there in `out`; the Backspace then
+/// goes through. [`PASS`] when there is nothing to bring back.
+///
+/// # Safety
+/// As [`mnf_console_key`]. `before` points to `before_len` UTF-16 units or is null; `delete`
+/// points to a `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_composed_take_back(console: *mut Console, before: *const u16, before_len: usize, delete: *mut usize, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    if out.is_null() || delete.is_null() {
+        return ERROR;
+    }
+    let before = unsafe { text(before, before_len) };
+    guard(|| {
+        let Some((units, insert)) = before.as_deref().and_then(|before| console.take_back(before)) else {
+            console.forget();
+            return PASS;
+        };
+        let insert = insert.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+        let len = insert.len();
+        unsafe {
+            delete.write(units);
+            out.write(MnfText { text: Box::into_raw(insert) as *mut u16, len });
+        }
+        REPLACE
+    })
+}
+
+/// A letter or digit that goes into a composed word: the capital to compose in its place, or 0.
+///
+/// # Safety
+/// `field` is null or a live pointer from `mnf_field_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_composed_letter(field: *mut Field, key: u32) -> u32 {
+    let Some(field) = (unsafe { field.as_mut() }) else { return 0 };
+    let Some(ch) = char::from_u32(key) else { return 0 };
+    catch_unwind(AssertUnwindSafe(|| field.composed_letter(ch))).ok().flatten().map_or(0, |c| c as u32)
+}
+
 /// 1 when every word in the application is composed as marked text.
 #[unsafe(no_mangle)]
 pub extern "C" fn mnf_composes_everywhere(chromium: u8, accessibility: u8) -> u8 {

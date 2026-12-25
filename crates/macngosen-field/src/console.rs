@@ -52,12 +52,53 @@ impl Console {
     /// word and passes the key.
     pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         crate::settings::type_unicode(false);
+        self.quick(false);
         self.typed(ch, hides_input)
+    }
+
+    /// One key of a word composed as marked text in an application that is composed
+    /// everywhere. The input method writes the word end itself there and asks
+    /// [`Console::take_back`] at the Backspace right after, so the word end may write a chat
+    /// abbreviation out and take the store's changes.
+    pub fn composed_key(&mut self, ch: char) -> Sent {
+        crate::settings::type_unicode(false);
+        self.quick(true);
+        self.typed(ch, || Answer::No)
+    }
+
+    /// What a word end may change, set before each key.
+    fn quick(&mut self, on: bool) {
+        let (options, store) = crate::settings::guess();
+        self.word.set_guess(if on { store } else { None });
+        // Mistyped words are fixed; marks are not guessed here. Each composed word is followed
+        // alone, and marks guessed without the sentence came out wrong (measured in Chrome).
+        self.word.set_guess_options(wingosen_typing::GuessOptions { marks: false, ..options });
+        self.word.set_guess_writes(on);
+        self.word.set_gives_back(on);
+    }
+
+    /// Whether [`Console::take_back`] may have something to bring back.
+    pub fn can_take_back(&self) -> bool {
+        self.word.can_take_back()
+    }
+
+    /// Backspace right after a composed word's end changed it, with the text before the
+    /// caret: the UTF-16 units to remove there and the text to put in their place. The
+    /// Backspace goes through after that edit (measured in Chrome: it erases a character even
+    /// when an edit took the key) and erases the space written back for it. None when the
+    /// text is not what the word end left.
+    pub fn take_back(&mut self, before: &str) -> Option<(usize, String)> {
+        let (chars, mut insert) = self.word.take_back(before)?;
+        insert.push(' ');
+        // The letters after what was brought back are not followed as a word.
+        self.forget();
+        Some((before.chars().rev().take(chars).map(char::len_utf16).sum(), insert))
     }
 
     /// `key` for a terminal, which shows Unicode only: a stored old charset is put aside.
     pub fn terminal_key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         crate::settings::type_unicode(true);
+        self.quick(false);
         self.typed(ch, hides_input)
     }
 

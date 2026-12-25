@@ -116,8 +116,12 @@ choice, 25/12/2026): the address bar cannot be told from a page then, and a comp
 suggestion. A word is composed from its start or from one letter typed as it is; every other key is
 the usual route's, which also ends a password ban. Enter ends the word as a space does. The key
 that ends a composed word is typed by the usual route too, so two spaces and two hyphens work as
-elsewhere, and abbreviations are the engine's. The capital that starts a sentence, chat abbreviations,
-fixing mistyped words and guessing marks do not work on that route yet (3, 6 and 9 of 15 in Chrome), and a word the page throws away in mid-word is typed
+elsewhere, and abbreviations are the engine's. The capital that starts a sentence is composed as
+the key typed (the field follows the composed letters for it), and the word memory of that route
+writes a chat abbreviation out and fixes a mistyped word at the word end; Backspace right after
+brings the keys back with an edit in place and goes through. Marks are not guessed on that route:
+each composed word is followed alone, and two attempts to keep the sentence gave wrong changes in
+Chrome with the real table (not reproduced with the test table), and a word the page throws away in mid-word is typed
 again with the next one. `omnibox … --composed` judges it; the missing permission is stood in for
 by the fault `no-accessibility`. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a

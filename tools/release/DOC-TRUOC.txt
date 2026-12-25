@@ -12,11 +12,11 @@ CÀI
    thêm "Ngó Sen".
 5. Chọn Ngó Sen ở biểu tượng bàn phím trên thanh menu.
 
-GÕ TRONG WARP
-Warp cần quyền Trợ năng (Accessibility) cho Ngó Sen, cấp trong
+GÕ TRONG WARP, HYPER, TABBY, CMUX
+Các ứng dụng này cần quyền Trợ năng (Accessibility) cho Ngó Sen, cấp trong
 Cài đặt hệ thống > Quyền riêng tư & Bảo mật; tên mục tuỳ bản macOS.
 Trang "Kiểm tra máy" trong cửa sổ Cài đặt của Ngó Sen cho biết đã cấp chưa.
-Không cấp thì trong Warp chữ ra không dấu. VS Code và trình duyệt họ Chrome
+Không cấp thì ở đó chữ ra không dấu. VS Code và trình duyệt họ Chrome
 vẫn gõ được dấu, chữ đang gõ có gạch chân; cấp quyền thì hết gạch chân.
 
 GỠ

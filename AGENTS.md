@@ -88,7 +88,8 @@ process; which names are valid is decided in Rust, the stored choice is compared
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
 applications the old end of the word is removed with Backspace keys pressed for the user and the new
-end typed as key events; without the permission Warp types without marks. The one password signal is the application in front holding Secure
+end typed as key events; without the permission Warp types without marks. Hyper, Tabby and cmux
+go the same way with one more Backspace, as they let the key that caused the edit through (measured 25/12/2026). The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
@@ -145,8 +146,11 @@ as it is. VS Code's setting `"editor.accessibilitySupport": "off"` keeps the ord
 remembered for a terminal is forgotten when the keyboard is switched away, and a word left as
 marked text is committed then. The user's list `PlainApps` (bundle identifiers, a trailing `*`
 for a beginning) names applications to type in without marks; the rule is in Rust and is applied
-before any route is chosen. Applications on the same engine as a measured one take its rule without having been measured
-themselves: other WebKit browsers Safari's, other Chromium browsers Chrome's, VS Code's variants
+before any route is chosen. Firefox is edited in place like Safari but shows an edit some
+milliseconds late: a late edit is looked for at 5, 20 and 60 ms and judged at 200, since a page may
+empty its field in between. Google Docs in Firefox types without marks: composed, a letter was lost
+in a table. Applications on the same engine as a measured one take its rule without having been measured
+themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, VS Code's variants
 and Cursor VS Code's, and Alacritty, Ghostty, kitty, WezTerm and Rio Warp's pressed keys (the names
 follow XKey's lists). On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
@@ -174,7 +178,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `omnibox <bundle id>` (the address bar: for a Chromium browser a second instance with a profile
   of its own whose traffic all ends in a proxy inside the tool, each case judged, and a case that
   needs a suggestion and met none not concluded. For Safari the user's own bar, only reported: Return is never pressed
-  and nothing read is printed but the tool's own spellings and lengths), and
+  and nothing read is printed but the tool's own spellings and lengths; for Firefox a profile of its own, read by
+  copying, Return never pressed), and
   a mode: `marks`, `passive`, `abc`, or `plain` and `switched` (the application on the list of
   those typed in without marks for the whole run, or listed and unlisted in mid-word; both ask the
   log whether the input method was called). `--capitals` with `marks` in `web` and `document`

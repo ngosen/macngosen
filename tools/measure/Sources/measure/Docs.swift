@@ -35,7 +35,7 @@ private func fetchOnce(_ address: String) -> String? {
 }
 
 /// The whole clipboard, to put back after a table went through it.
-private func clipboard() -> [[NSPasteboard.PasteboardType: Data]] {
+func clipboard() -> [[NSPasteboard.PasteboardType: Data]] {
     (NSPasteboard.general.pasteboardItems ?? []).map { item in
         var kept: [NSPasteboard.PasteboardType: Data] = [:]
         for type in item.types { kept[type] = item.data(forType: type) }
@@ -43,7 +43,7 @@ private func clipboard() -> [[NSPasteboard.PasteboardType: Data]] {
     }
 }
 
-private func restore(_ kept: [[NSPasteboard.PasteboardType: Data]]) {
+func restore(_ kept: [[NSPasteboard.PasteboardType: Data]]) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.writeObjects(
         kept.map { types in
@@ -194,6 +194,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     var status: Int32 = 0
     var opened = false
     let tidy = Tidy(bundle: bundle)
+    var profile: URL?
     let target = Target(owner: .bundle(bundle), mark: "Google") {
         guard let front = focusedApplication() else { throw Failure("the application with focus cannot be told") }
         let title = focusedTitle(of: front.pid)
@@ -207,7 +208,13 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         original = start
         try select(marks || Plain.active ? inputMethod : "com.apple.keylayout.ABC")
         Plain.begin(bundle)
-        try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", page])
+        if bundle.hasPrefix("org.mozilla.") {
+            let made = try firefoxProfile()
+            profile = made
+            try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--profile", made.path, "--new-instance", page])
+        } else {
+            try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", page])
+        }
         opened = true
         var ready = false
         for _ in 0..<60 where !ready {
@@ -220,7 +227,8 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
             let title = front.map { $0.bundle == bundle ? focusedTitle(of: $0.pid) : "another application: \($0.bundle)" } ?? "unknown"
             throw Failure("the document window did not come to the front; in front: [\(title)]")
         }
-        sleep(10)
+        // Keys typed before the page is ready are lost. A new Firefox profile has nothing cached.
+        sleep(profile == nil ? 10 : 25)
         // To the end of the document, on a line of its own.
         try target.key(down, command: true)
         try target.key(enter)
@@ -240,8 +248,19 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         }
         sleep(6)
         guard let got = fetch(export) else { throw Failure("the document cannot be read back after typing") }
-        guard got.hasPrefix(start) else { throw Failure("the text that was there before has changed") }
-        let added = got.dropFirst(start.count).split(separator: "\n", omittingEmptySubsequences: false)
+        // In Firefox the caret stays at the top of the document, before its text.
+        let old = start.drop { $0 == "\u{FEFF}" }
+        let typed: Substring
+        if got.hasPrefix(start) {
+            typed = got.dropFirst(start.count)
+        } else if got.hasSuffix(old) {
+            typed = got.dropLast(old.count).drop { $0 == "\u{FEFF}" }
+        } else {
+            // Lengths and places only: the text may be the user's.
+            let kept = start.split(separator: "\n").filter { got.contains($0) }.count
+            throw Failure("the text that was there before has changed: \(start.count) characters, now \(got.count); lines kept \(kept)")
+        }
+        let added = typed.split(separator: "\n", omittingEmptySubsequences: false)
         let rows = added.map { $0.replacingOccurrences(of: "\t", with: "") }.filter { !$0.isEmpty }
         let want = Plain.mode == "switched" ? ["moi"] : marks ? docsMarks : docsPlain
         for (number, row) in rows.enumerated() {
@@ -263,7 +282,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     }
     // Take the typing back. Undo ends where this session began.
     if opened, let original {
-        var clean = false
+        var clean = fetch(export) == original
         for _ in 0..<30 where !clean {
             guard (try? target.check()) != nil else { break }
             for _ in 0..<15 { try? target.key(6, command: true) }
@@ -278,6 +297,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     if opened, (try? target.check()) != nil { try? press(13, command: true) }
     usleep(300_000)
     tidy.finish()
+    if let profile { try? FileManager.default.removeItem(at: profile) }
     status = max(status, Plain.end())
     if let previous = source(before) { TISSelectInputSource(previous) }
     return status

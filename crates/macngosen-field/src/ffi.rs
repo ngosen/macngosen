@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 30;
+pub const ABI_VERSION: u32 = 31;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -283,6 +283,20 @@ pub unsafe extern "C" fn mnf_settle(field: *mut Field, serial: u64, read_back: *
     guard(|| {
         let back = unsafe { text(read_back, len) };
         field.settle(serial, back.as_deref(), (has_caret != 0).then_some(caret)) as i32
+    })
+}
+
+/// A look at a late edit before [`mnf_settle`]: 1 when it shows or was settled already, 0 when
+/// it does not show yet (nothing changes).
+///
+/// # Safety
+/// As [`mnf_written`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_peek(field: *mut Field, serial: u64, read_back: *const u16, len: usize, has_caret: u8, caret: u64) -> i32 {
+    let Some(field) = (unsafe { field.as_mut() }) else { return ERROR };
+    guard(|| {
+        let back = unsafe { text(read_back, len) };
+        field.peek(serial, back.as_deref(), (has_caret != 0).then_some(caret)) as i32
     })
 }
 

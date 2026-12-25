@@ -309,6 +309,7 @@ private func runSafariBar(marks: Bool) -> Int32 {
 
 func runOmnibox(bundle: String, marks: Bool) -> Int32 {
     if bundle == "com.apple.Safari" { return runSafariBar(marks: marks) }
+    if bundle.hasPrefix("org.mozilla.") { return runFirefoxBar(bundle: bundle, marks: marks) }
     if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
     guard let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
         print("STOP: \(bundle) is not installed")
@@ -549,5 +550,72 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
     for note in notes { print(note) }
     print("omnibox: \(proxy.refused) requests refused by the proxy, none left the machine")
     if status == 0 { status = wrong > 0 ? 1 : open > 0 ? 3 : 0 }
+    return status
+}
+
+/// What the bar holds, copied: Firefox does not show its bar to Accessibility. nil when
+/// nothing was copied.
+private func copiedBar(_ target: Target) throws -> String? {
+    let board = NSPasteboard.general
+    board.clearContents()
+    let empty = board.changeCount
+    try target.key(0, command: true)
+    try target.key(8, command: true)
+    for _ in 0..<20 where board.changeCount == empty { usleep(50_000) }
+    return board.changeCount == empty ? nil : board.string(forType: .string)
+}
+
+/// Firefox's address bar in a profile of the run's own. Enter is never pressed: it would search the web.
+private func runFirefoxBar(bundle: String, marks: Bool) -> Int32 {
+    if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
+    guard NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else {
+        print("STOP: the browser is running; quit it first")
+        return 3
+    }
+    let before = currentSource()
+    let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
+    let server = PageServer(mark: mark)
+    let tidy = Tidy(bundle: bundle)
+    let target = Target(owner: .bundle(bundle), mark: mark)
+    var profile: URL?
+    var status: Int32 = 0
+    let kept = clipboard()
+    defer { restore(kept) }
+    do {
+        try server.start()
+        try select(marks ? inputMethod : "com.apple.keylayout.ABC")
+        let made = try firefoxProfile()
+        profile = made
+        try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--profile", made.path, "--new-instance", server.url])
+        var ready = false
+        for _ in 0..<60 where !ready {
+            usleep(250_000)
+            ready = (try? target.check()) != nil
+        }
+        guard ready else { throw Failure("the page did not open in front") }
+        sleep(2)
+        // The third starts like the page's own address, which the bar completes.
+        for (keys, want) in [("tieengs vieetj", "tiếng việt"), ("xin chaof banj ", "xin chào bạn "), ("127", "127"), ("issue ", "issue ")] {
+            try target.key(37, command: true)
+            usleep(300_000)
+            try target.key(backspace)
+            usleep(300_000)
+            try target.line(keys)
+            usleep(500_000)
+            let got = try copiedBar(target)
+            let wanted = marks ? want : keys
+            // A completion stands after what was typed.
+            let good = got == wanted || (keys == "127" && got?.hasPrefix(wanted) == true)
+            print("bar \(keys.count) keys: \(good ? "ok" : "WRONG") [\(got ?? "unreadable")]" + (good ? "" : " want [\(wanted)]"))
+            if !good { status = 1 }
+        }
+    } catch {
+        print("STOP: \(error)")
+        status = 3
+    }
+    server.stop()
+    tidy.finish()
+    if let profile { try? FileManager.default.removeItem(at: profile) }
+    if let previous = source(before) { TISSelectInputSource(previous) }
     return status
 }

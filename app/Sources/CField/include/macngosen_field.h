@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 30
+#define MNF_ABI_VERSION 31
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -85,6 +85,8 @@ int32_t mnf_written(MnfField *field, const uint16_t *read_back, size_t len, uint
 // 1 shown or settled already, 0 not shown (banned).
 // Names the edit just made, for mnf_settle.
 uint64_t mnf_edit_serial(const MnfField *field);
+// A look before mnf_settle: 1 shown or settled already, 0 not yet (nothing changes).
+int32_t mnf_peek(MnfField *field, uint64_t serial, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
 int32_t mnf_settle(MnfField *field, uint64_t serial, const uint16_t *read_back, size_t len, uint8_t has_caret, uint64_t caret);
 
 // Terminals that give an input method nothing to read: the word is the one

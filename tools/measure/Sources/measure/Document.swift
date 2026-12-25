@@ -68,13 +68,36 @@ private func switchedCase(_ bundle: String) -> DocumentCase {
         }, marks: "việt", abc: "vieejt")
 }
 
+/// Opens the note in Obsidian with a profile and a vault made for this run:
+/// the notes and settings of the user are neither read nor written.
+private func openVault(_ folder: URL, note: String) throws {
+    let profile = folder.appendingPathComponent("profile")
+    let vault = folder.appendingPathComponent("vault")
+    try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+    func write(_ value: Any, _ file: URL) throws { try JSONSerialization.data(withJSONObject: value).write(to: file) }
+    try write(
+        ["vaults": ["0123456789abcdef": ["path": vault.path, "ts": 1, "open": true] as [String: Any]], "updateDisabled": true] as [String: Any],
+        profile.appendingPathComponent("obsidian.json"))
+    let leaf: [String: Any] = [
+        "id": "leaf", "type": "leaf",
+        "state": ["type": "markdown", "state": ["file": note, "mode": "source", "source": false] as [String: Any]] as [String: Any],
+    ]
+    let tabs: [String: Any] = ["id": "tabs", "type": "tabs", "children": [leaf]]
+    try write(
+        ["main": ["id": "main", "type": "split", "children": [tabs], "direction": "vertical"] as [String: Any], "active": "leaf"] as [String: Any],
+        vault.appendingPathComponent(".obsidian/workspace.json"))
+    try run("/usr/bin/open", ["-n", "-b", "md.obsidian", "--args", "--user-data-dir=\(profile.path)"])
+}
+
 func runDocument(bundle: String, marks: Bool) -> Int32 {
     if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }
     let before = currentSource()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
     let mark = "mn" + UUID().uuidString.prefix(8).lowercased()
     let word = bundle == "com.microsoft.Word"
-    let file = folder.appendingPathComponent(mark + (word ? ".docx" : ".txt"))
+    let vault = bundle == "md.obsidian"
+    let file = folder.appendingPathComponent(vault ? "vault/\(mark).md" : mark + (word ? ".docx" : ".txt"))
     let target = Target(owner: .bundle(bundle), mark: mark)
     var status: Int32 = 0
     let tidy = Tidy(bundle: bundle)
@@ -86,6 +109,7 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
             try "".write(to: empty, atomically: true, encoding: .utf8)
             try run("/usr/bin/textutil", ["-convert", "docx", "-output", file.path, empty.path])
         } else {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try "".write(to: file, atomically: true, encoding: .utf8)
         }
         try select(marks || Plain.active ? inputMethod : "com.apple.keylayout.ABC")
@@ -93,7 +117,15 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         Plain.begin(bundle)
         Method.begin()
         allSwitched.forEach { $0.begin() }
-        try run("/usr/bin/open", ["-b", bundle, file.path])
+        if vault {
+            // A second copy would share the bundle identifier with the user's own window.
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else {
+                throw Failure("Obsidian is running; quit it first")
+            }
+            try openVault(folder, note: file.lastPathComponent)
+        } else {
+            try run("/usr/bin/open", ["-b", bundle, file.path])
+        }
         opened = true
         var ready = false
         for _ in 0..<200 where !ready {

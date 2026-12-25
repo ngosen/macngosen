@@ -570,12 +570,43 @@ fn text(lines: &[String]) -> String {
     lines.iter().map(|l| format!("{l}\n")).collect()
 }
 
+/// Applications that show another computer: the keys belong to the input method over there, and
+/// a word given its marks here would be typed twice over. The names follow XKey's
+/// (github.com/xmannv/xkey, MIT); none was measured.
+const REMOTE: [&str; 19] = [
+    "com.apple.remotedesktop",
+    "com.carriez.rustdesk",
+    "com.citrix.receiver.nomas",
+    "com.edovia.screens5",
+    "com.microsoft.rdc.macos",
+    "com.moonlight-stream.moonlight",
+    "com.nomachine.nxplayer",
+    "com.oray.sunloginc",
+    "com.p5sys.jump.mac.viewer",
+    "com.parallels.desktop.console",
+    "com.parsecgaming.parsec",
+    "com.philandro.anydesk",
+    "com.realvnc.vncviewer",
+    "com.splashtop.personal",
+    "com.teamviewer.teamviewer",
+    "com.vmware.fusion",
+    "com.vmware.horizon",
+    "com.youqu.todesk",
+    "com.zuler.deskin",
+];
+
+/// Whether `bundle` is typed in without marks as long as it has no rule. Any rule of its own,
+/// also one that says nothing, is the user's word and wins.
+fn off_unless_ruled(bundle: &str) -> bool {
+    REMOTE.iter().any(|name| name.eq_ignore_ascii_case(bundle))
+}
+
 /// The settings for the application `bundle` (its bundle identifier, any case): `stored` as
 /// [`meaning`] reads it, `rules` the rules of single apps, a line each as Ngó Sen on Windows keeps
 /// them, with the bundle identifier where Windows has the program's file name.
 pub fn for_app(stored: &str, rules: &str, bundle: &str) -> ForApp {
     let Some(rule) = app_rule(&lines(rules), bundle) else {
-        return ForApp { off: false, stored: stored.to_owned() };
+        return ForApp { off: off_unless_ruled(bundle), stored: stored.to_owned() };
     };
     let mut all = stored.to_owned();
     // An input method that is not offered here follows the setting for all apps.
@@ -598,7 +629,7 @@ pub fn rule_charset(rules: &str, bundle: &str, name: &str, charset: &str, keep_e
         return text(&all);
     };
     rule.charset = wingosen_typing::output_charset(charset).filter(|_| !charset.is_empty());
-    if rule.is_empty() && !keep_empty {
+    if rule.is_empty() && !keep_empty && !off_unless_ruled(bundle) {
         return text(&without_app_rule(&all, &rule.exe));
     }
     text(&with_app_rule(&all, &rule))
@@ -618,7 +649,7 @@ pub fn rule_set(rules: &str, bundle: &str, name: &str, off: Option<bool>, method
     if let Some(method) = method {
         rule.method = METHODS.iter().copied().find(|m| *m == method);
     }
-    if rule.is_empty() && !keep_empty {
+    if rule.is_empty() && !keep_empty && !off_unless_ruled(bundle) {
         return text(&without_app_rule(&all, &rule.exe));
     }
     text(&with_app_rule(&all, &rule))
@@ -1316,5 +1347,20 @@ mod tests {
         assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
         assert_eq!(kinds().lines().next(), Some("InputMethod\ttext"));
         assert!(kinds().contains("ModernStyle\tnumber\n"));
+    }
+
+    #[test]
+    fn another_computers_screen_is_off_until_the_user_says_otherwise() {
+        for bundle in ["com.philandro.anydesk", "com.microsoft.rdc.macos", "com.TeamViewer.TeamViewer"] {
+            assert!(for_app("", "", bundle).off, "{bundle}");
+            let on = rule_set("", bundle, "Remote", Some(false), None, false);
+            assert!(!for_app("", &on, bundle).off, "{bundle}");
+            let off = rule_set(&on, bundle, "Remote", Some(true), None, false);
+            assert!(for_app("", &off, bundle).off, "{bundle}");
+            assert!(for_app("", &rule_removed(&on, bundle), bundle).off, "{bundle}");
+        }
+        for bundle in ["com.apple.TextEdit", "com.philandro.anydesk.other", ""] {
+            assert!(!for_app("", "", bundle).off, "{bundle}");
+        }
     }
 }

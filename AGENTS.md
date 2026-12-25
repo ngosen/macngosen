@@ -81,7 +81,9 @@ neither with typed text. The stored settings go to Rust as lines of name and val
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;
-"off in this application" in the menu writes one too, and still clears an entry of `PlainApps`. The engine keeps one set of settings for the
+"off in this application" in the menu writes one too, and still clears an entry of `PlainApps`.
+Applications that show another computer (`REMOTE` in `crates/macngosen-settings`) are off while they have
+no rule; any rule of theirs wins. The engine keeps one set of settings for the
 process; which names are valid is decided in Rust, the stored choice is compared at every key (so
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
@@ -163,7 +165,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `tools/measure/.build/release/measure` with `terminal <bundle id>` (for VS Code: a new terminal
   in the window that is open, typed into only while its box has the focus, ended afterwards), `field` (a fixture window with
   an ordinary, a password and a read-only field), `web <bundle id>` (a page served to a browser
-  on this machine) or `document <bundle id>` (a file of its own opened in a real application) or
+  on this machine) or `document <bundle id>` (a file of its own opened in a real application; `md.obsidian` gets a profile and a vault of its own) or
   `search` (the Apps panel's search field, or the same panel opened as Spotlight with `--spotlight`;
   never presses Return) or `sheet <bundle id> <address>`
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV

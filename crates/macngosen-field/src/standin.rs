@@ -65,9 +65,26 @@ impl StandIn {
     }
 }
 
+/// Whether every word in this application is composed as marked text.
+///
+/// A Chromium browser puts its suggestion after the caret of the address bar
+/// as selected text, and nothing is edited next to a selection. Which box
+/// has the caret is known only through Accessibility; without that
+/// permission the whole browser is composed, which stops the suggestion.
+pub fn composes_everywhere(chromium: bool, accessibility: bool) -> bool {
+    chromium && !accessibility
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_browser_is_composed_only_without_the_permission() {
+        assert!(composes_everywhere(true, false));
+        assert!(!composes_everywhere(true, true));
+        assert!(!composes_everywhere(false, false));
+    }
 
     const DOCS: (Option<u64>, u64, usize) = (Some(1), 0, 1);
 

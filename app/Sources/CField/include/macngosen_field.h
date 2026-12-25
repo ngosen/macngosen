@@ -229,6 +229,8 @@ void mnf_standin_free(MnfStandIn *standin);
 // Before a key: 0 edit in place, 1 compose as marked text, 2 compose over
 // the one character before the caret.
 uint8_t mnf_standin_look(MnfStandIn *standin, uint8_t has_caret, uint64_t caret, uint64_t selected, size_t before_chars);
+// 1 when every word in the application is composed as marked text.
+uint8_t mnf_composes_everywhere(uint8_t chromium, uint8_t accessibility);
 // After a key typed as it is; starts_word for a letter after a non-letter.
 void mnf_standin_typed(MnfStandIn *standin, uint8_t starts_word);
 void mnf_standin_broke(MnfStandIn *standin);

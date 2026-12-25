@@ -315,6 +315,8 @@ func usage() -> Never {
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
                  --allow-other-tools run although another typing tool is running
+                 --composed with omnibox: the browser is composed as marked text (no Accessibility
+                            permission for the input method), so no word meets a suggestion
                  --capitals          with marks in web and document: the capital that
                                      starts a sentence is on and its cases are typed
                  --pairs             the same for two spaces and two hyphens

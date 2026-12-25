@@ -110,7 +110,16 @@ of a page, the word stays as typed. Backspace, a pause, a caret that is not wher
 it, and a word whose first key was not followed end it. A suggestion still selected when the word
 ends leaves the word without marks. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
-the browser's underline, and a finished word is not reopened. VS Code takes the Chrome rule with two measured differences: its answer about text after
+the browser's underline, and a finished word is not reopened. A Chromium browser is composed
+the same way everywhere while the input method has no Accessibility permission (the maintainer's
+choice, 25/12/2026): the address bar cannot be told from a page then, and a composed word meets no
+suggestion. A word is composed from its start or from one letter typed as it is; every other key is
+the usual route's, which also ends a password ban. Enter ends the word as a space does. The key
+that ends a composed word is typed by the usual route too, so two spaces and two hyphens work as
+elsewhere, and abbreviations are the engine's. The capital that starts a sentence, chat abbreviations,
+fixing mistyped words and guessing marks do not work on that route yet (3, 6 and 9 of 15 in Chrome), and a word the page throws away in mid-word is typed
+again with the next one. `omnibox … --composed` judges it; the missing permission is stood in for
+by the fault `no-accessibility`. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
 key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
 edits bans the session. VS Code's terminal answers like its editor but takes an edit as added

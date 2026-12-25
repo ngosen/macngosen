@@ -199,10 +199,19 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
   only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
   installer's record, and leaves the user's settings. The installer was run on the maintainer's Mac only
-  (25/12/2026). Its script registers the input source from the user's session at once and again
-  10 and 40 seconds later: a registration made while the installer runs was lost within a minute
-  at two installs, for a reason not found. Switching the source on by program does nothing on
-  macOS 27.3, so the user adds it. Nothing has been signed with a
+  (25/12/2026). Programs of macOS that were
+  running before an install keep what they knew (found 25/12/2026, each step confirmed on that
+  Mac without a logout): the Keyboard pane and the input menu each read a per-user cache of input
+  sources (`com.apple.IntlDataCache.le*` under the user's cache folder, one per program), and the
+  launcher does not start the new input method, so a source chosen types as it is. The installer's
+  script therefore registers the source, removes those caches and starts the input method. A program that was already running keeps
+  its list in memory until it starts again: the Apps panel ("Siri AI") crashed in Apple's code
+  each time the keyboard was switched to the new source, until its next start. So the
+  instructions tell the user to log out after installing. That
+  script has not been run from a package yet. Unregistering another copy of the same bundle
+  identifier with `lsregister -u` drops the installed one from the list: do not on a Mac that has
+  the release installed. Switching the source on by program does nothing on macOS 27.3, so the
+  user adds it. Nothing has been signed with a
   Developer ID or notarized: this Mac has a development certificate only.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
 - `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the

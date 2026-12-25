@@ -41,9 +41,20 @@ user=$(/usr/bin/stat -f%Su /dev/console)
 [ -n "$user" ] && [ "$user" != root ] || exit 0
 uid=$(/usr/bin/id -u "$user") || exit 0
 app="/Library/Input Methods/NgoSen.app"
-register() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" /usr/bin/open -n -g "$app" --args --register; }
-register || true
-( /bin/sleep 10; register; /bin/sleep 30; register ) </dev/null >/dev/null 2>&1 &
+as_user() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" "$@"; }
+as_user /usr/bin/open -n -g "$app" --args --register || true
+/bin/sleep 2
+# macOS keeps a list of input sources per program, written before this install: the Keyboard
+# pane then does not offer the new one and the input menu shows it greyed. Without the files
+# each program scans the folders again. They are caches; nothing else is kept in them.
+cache=$(as_user /usr/bin/getconf DARWIN_USER_CACHE_DIR)
+case "$cache" in
+  /private/var/folders/*|/var/folders/*)
+    as_user /usr/bin/find "$cache" -maxdepth 2 -name 'com.apple.IntlDataCache.le*' -delete 2>/dev/null || true ;;
+esac
+# The launcher of macOS does not start an input method installed after it started itself; a
+# source chosen then types as it is. Started here, it serves until the next login starts it.
+as_user /usr/bin/open -g "$app" || true
 exit 0
 SCRIPT
 chmod 755 "$work/scripts/postinstall"

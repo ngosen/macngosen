@@ -210,10 +210,10 @@ fn checks(facts: &str) -> Vec<Check> {
         report: format!("word table in the bundle: {}", if table { "yes" } else { "NO" }),
     });
     let (kind, detail) = match fact("accessibility") {
-        "1" => ("ok", "Đã cấp: Ngó Sen gõ được dấu trong Warp và VS Code."),
+        "1" => ("ok", "Đã cấp: Ngó Sen gõ được dấu trong Warp, và không gạch chân chữ đang gõ trong VS Code và trình duyệt họ Chrome."),
         "0" => (
             "note",
-            "Chưa cấp: trong Warp và VS Code (cả ô soạn thảo) chữ ra không dấu. Nếu dùng hai ứng dụng đó, cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong Cài đặt hệ thống.",
+            "Chưa cấp: trong Warp chữ ra không dấu; trong VS Code và trình duyệt họ Chrome vẫn có dấu, chữ đang gõ có gạch chân. Muốn khác thì cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong Cài đặt hệ thống.",
         ),
         _ => ("note", "Chưa biết: gõ thử một chữ bằng Ngó Sen rồi bấm Kiểm tra lại."),
     };

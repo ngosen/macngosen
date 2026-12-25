@@ -63,6 +63,15 @@ func release() {
     heldUp = nil
 }
 
+/// Presses or releases a modifier key itself: a shortcut typed by hand announces it first.
+func modifier(_ code: CGKeyCode, _ flag: CGEventFlags, down: Bool) {
+    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
+    event.type = .flagsChanged
+    event.flags = down ? flag : []
+    event.post(tap: .cghidEventTap)
+    usleep(20_000)
+}
+
 func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
@@ -71,6 +80,8 @@ func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws
     let flags: CGEventFlags = shift ? .maskShift : command ? .maskCommand : []
     down.flags = flags
     up.flags = flags
+    if command { modifier(55, .maskCommand, down: true) }
+    defer { if command { modifier(55, .maskCommand, down: false) } }
     down.post(tap: .cghidEventTap)
     usleep(8_000)
     if overlap && !command {

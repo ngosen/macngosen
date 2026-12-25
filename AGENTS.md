@@ -130,8 +130,13 @@ edits bans the session. VS Code's terminal answers like its editor but takes an 
 text, so which box has the focus is asked through Accessibility (the element's class names, on a
 thread of its own, from the moment VS Code is in front): the editor is edited; in the terminal the
 old end of the word is removed with pressed Backspace keys, one more than in Warp because that
-terminal lets the key that caused the edit through; any other box types as it is, and so does all
-of VS Code without the permission. Switching Accessibility on can put VS Code in its screen-reader
+terminal lets the key that caused the edit through; any other box types as it is. Without
+the permission the boxes cannot be told apart, and all of VS Code is composed as marked text
+(measured 25/12/2026, editor and terminal): nothing is edited in place there, so chat
+abbreviations, fixes, capitals, two spaces and two hyphens do not work, and nothing is composed
+while a terminal of VS Code hides input, since marked text would show a password; a prompt drawn
+by the program itself is not recognised. A shortcut pressed while a word is marked text is lost
+in VS Code, so on every composed route the word is committed as Command or Control goes down. Switching Accessibility on can put VS Code in its screen-reader
 mode, where the terminal mirrors the row on screen into its input box and pressed keys get pieces
 of that row typed into the line: a terminal box with text after its caret is that mirror and types
 as it is. VS Code's setting `"editor.accessibilitySupport": "off"` keeps the ordinary mode. A word

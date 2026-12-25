@@ -79,6 +79,45 @@ private let docsSteps = [
             try target.line("s")
             try target.key(enter)
         }),
+    // Backspace into finished words, then more words on the line.
+    DocsStep(
+        name: "words after a backspace",
+        run: { target in
+            try target.line("xin banj ")
+            try target.key(backspace)
+            try target.key(backspace)
+            try target.line("n vieetj nam cos")
+            try target.key(enter)
+        }),
+    DocsStep(name: "the line after", run: typeLine("tieengs ddaay")),
+    DocsStep(
+        name: "a pause, then a word erased",
+        run: { target in
+            try target.line("xin banj ")
+            sleep(2)
+            for _ in 0..<4 { try target.key(backspace) }
+            try target.line("chaof banj vieetj")
+            try target.key(enter)
+        }),
+    DocsStep(
+        name: "most of a line erased",
+        run: { target in
+            try target.line("mootj hai ba ")
+            for _ in 0..<10 { try target.key(backspace) }
+            sleep(2)
+            try target.line("ootj vieetj nam")
+            try target.key(enter)
+        }),
+    DocsStep(
+        name: "arrows",
+        run: { target in
+            try target.line("xin ")
+            try target.key(123)
+            try target.key(124)
+            try target.key(backspace)
+            try target.line(" banj vieetj")
+            try target.key(enter)
+        }),
     // Keys typed with another keyboard are not seen by the input method:
     // what it remembers of the first letter must not be used after them.
     DocsStep(
@@ -137,10 +176,10 @@ private let docsSteps = [
 
 // The body lines, then the table's cells in the order the export gives
 // them. The plain list is what the plain keyboard was measured to leave.
-private let docsPlain = ["ok", "tieengs vieetj cos daaus", "issue as", "toans", "moi", "c1", "c2", "c3", "ddaay", "cos", "daaus", "tieengs"]
+private let docsPlain = ["ok", "tieengs vieetj cos daaus", "issue as", "toans", "xin bann vieetj nam cos", "tieengs ddaay", "xin chaof banj vieetj", "mooootj vieetj nam", "xin banj vieetj", "moi", "c1", "c2", "c3", "ddaay", "cos", "daaus", "tieengs"]
 // Known limit: a word that is the document's already is not reopened by
 // Backspace, so the fourth line keeps its plain spelling.
-private let docsMarks = ["ok", "tiếng việt có dấu", "issue á", "toans", "moi", "c1", "c2", "c3", "đây", "có", "dấu", "tiếng"]
+private let docsMarks = ["ok", "tiếng việt có dấu", "issue á", "toans", "xin bạn việt nam có", "tiếng đây", "xin chào bạn việt", "một việt nam", "xin bạn việt", "moi", "c1", "c2", "c3", "đây", "có", "dấu", "tiếng"]
 
 func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
     if let stop = preflight(allowOtherTools: CommandLine.arguments.contains("--allow-other-tools")) { return stop }

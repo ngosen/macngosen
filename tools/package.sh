@@ -63,5 +63,18 @@ rm -rf "$work/dmg" "$dmg"
 mkdir -p "$work/dmg"
 cp "$pkg" "$work/dmg/Cài Ngó Sen.pkg"
 cp tools/release/DOC-TRUOC.txt "$work/dmg/Đọc trước.txt"
-hdiutil create -quiet -volname "Ngó Sen $version" -srcfolder "$work/dmg" -format UDZO -fs HFS+ "$dmg"
+icon=$app/Contents/Resources/AppIcon.icns
+swift tools/set-icon.swift "$icon" "$work/dmg/Cài Ngó Sen.pkg"
+# A volume takes its icon only once mounted, so the image is made writable first. The downloaded
+# file itself cannot carry one: its icon would be an attribute, which a download loses.
+hdiutil create -quiet -volname "Ngó Sen $version" -srcfolder "$work/dmg" -format UDRW -fs HFS+ "$work/rw.dmg"
+volume=$PWD/$work/volume
+mkdir -p "$volume"
+hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$volume" "$work/rw.dmg"
+trap 'hdiutil detach -quiet "$volume" || true' EXIT
+cp "$icon" "$volume/.VolumeIcon.icns"
+xcrun SetFile -a C "$volume"
+hdiutil detach -quiet "$volume"
+trap - EXIT
+hdiutil convert -quiet "$work/rw.dmg" -format UDZO -o "$dmg"
 echo "made: $dmg"

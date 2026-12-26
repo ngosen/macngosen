@@ -215,7 +215,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   executable names the builder's home folder (the build remaps those paths). `RELEASE=1 VERSION=x.y.z
   tools/check.sh` runs the bundle checks on it. `VERSION=x.y.z tools/package.sh` makes
   `build/NgoSen-x.y.z.pkg`, which installs the bundle into `/Library/Input Methods`, and
-  `build/NgoSen-x.y.z.dmg`, the download: that installer and `tools/release/DOC-TRUOC.txt`. The
+  `build/NgoSen-x.y.z.dmg`, the download: that installer and `tools/release/DOC-TRUOC.txt`. Both carry
+  the application icon. The menu bar icon, `app/Resources/MenuIcon.tiff`, is drawn by
+  `tools/make-icon.swift` from the shape of the logo. The
   first releases are not notarized (the maintainer's choice, 24/12/2026), so the text tells how to
   allow the installer in System Settings. It signs with
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`

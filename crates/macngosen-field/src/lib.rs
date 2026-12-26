@@ -85,6 +85,8 @@ pub enum Key {
 pub struct Edit {
     /// UTF-16 units to replace, counted back from the caret.
     pub delete_utf16: usize,
+    /// UTF-16 units to replace after the caret as well: a selected suggestion.
+    pub delete_after_utf16: usize,
     pub insert: String,
     /// UTF-16 units to read back before the new caret for [`Field::written`].
     pub read_back_utf16: usize,
@@ -322,7 +324,7 @@ impl Field {
         if !self.word.can_take_back() || reading.terminal {
             return None;
         }
-        let (text, caret) = self.may_edit(reading).ok()?;
+        let (text, caret) = self.may_edit(reading, false).ok()?;
         // Where the answer is still the one from before the word end, that edit's own result
         // stands in for it. Any other text that does not end as the word end left it brings
         // nothing back.
@@ -360,7 +362,7 @@ impl Field {
             late: false,
             line_end: None,
         });
-        Some(Edit { delete_utf16, insert, read_back_utf16: expect.encode_utf16().count(), pass_key: through })
+        Some(Edit { delete_utf16, delete_after_utf16: 0, insert, read_back_utf16: expect.encode_utf16().count(), pass_key: through })
     }
 
     /// The application erased a character (Backspace). The next read shows
@@ -476,7 +478,7 @@ impl Field {
         }
         let (lead, written) = wingosen_typing::symbol_candidates(run)
             .find_map(|k| wingosen_typing::symbol_text(k).map(|t| (run.len() - k.len(), t)))?;
-        let (text, caret) = self.may_edit(reading).ok()?;
+        let (text, caret) = self.may_edit(reading, false).ok()?;
         // The letters show as Vietnamese typing made them (`â1` for `aa1`); begun inside a
         // word, only the plain keys tell the run from it.
         let starts_word = self.symbols.starts_word();
@@ -489,7 +491,7 @@ impl Field {
         let insert = format!("{written}{space}");
         let delete_utf16 = from.encode_utf16().count();
         let expect = format!("{}{insert}", &text[..text.len() - from.len()]);
-        let edit = Edit { delete_utf16, insert: insert.clone(), read_back_utf16: expect.encode_utf16().count(), pass_key: key == Key::Enter };
+        let edit = Edit { delete_utf16, delete_after_utf16: 0, insert: insert.clone(), read_back_utf16: expect.encode_utf16().count(), pass_key: key == Key::Enter };
         self.word.reset();
         self.edits += 1;
         self.pending = Some(Pending {
@@ -568,7 +570,7 @@ impl Field {
         match self.typed_key(Key::Char(letter), reading) {
             Outcome::Pass if self.pending.is_none() => {
                 let expect = format!("{text}{letter}");
-                let edit = Edit { delete_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
+                let edit = Edit { delete_utf16: 0, delete_after_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
                 self.edits += 1;
                 self.pending = Some(Pending {
                     serial: self.edits,
@@ -591,9 +593,9 @@ impl Field {
         if self.pending.is_some() || self.settings_seen != settings::changes() {
             return None;
         }
-        let (text, caret) = self.may_edit(reading).ok()?;
+        let (text, caret) = self.may_edit(reading, false).ok()?;
         let expect = format!("{text}{letter}");
-        let edit = Edit { delete_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
+        let edit = Edit { delete_utf16: 0, delete_after_utf16: 0, insert: letter.to_string(), read_back_utf16: expect.encode_utf16().count(), pass_key: false };
         self.word.reset();
         self.edits += 1;
         self.pending = Some(Pending {
@@ -627,7 +629,7 @@ impl Field {
         if self.pending.is_some() || self.settings_seen != settings::changes() {
             return None;
         }
-        let (text, caret) = self.may_edit(reading).ok()?;
+        let (text, caret) = self.may_edit(reading, false).ok()?;
         if Some(caret) != self.quick_caret || !text.ends_with(quick.from) {
             return None;
         }
@@ -635,6 +637,7 @@ impl Field {
         let expect = format!("{}{}", &text[..text.len() - quick.from.len()], quick.to);
         let edit = Edit {
             delete_utf16,
+            delete_after_utf16: 0,
             insert: quick.to.to_owned(),
             read_back_utf16: expect.encode_utf16().count(),
             pass_key: false,
@@ -886,7 +889,13 @@ impl Field {
                 self.confirm(pending);
             }
         }
-        let (text, caret) = match self.may_edit(reading) {
+        // Until the space the suggestion may still be wanted: Enter opens what it offers. A space
+        // gives it up, and the word gets the marks its keys were owed.
+        let over = match reading.selection {
+            Some((_, selected)) if key == Key::Char(' ') && reading.address_bar && caught.is_some() => selected,
+            _ => 0,
+        };
+        let (text, caret) = match self.may_edit(reading, over > 0) {
             Ok(read) => read,
             Err(refusal) => return self.refuse(refusal),
         };
@@ -976,6 +985,7 @@ impl Field {
         let grown = insert.encode_utf16().count() as u64;
         let edit = Edit {
             delete_utf16,
+            delete_after_utf16: over as usize,
             insert: insert.to_owned(),
             read_back_utf16: expect.encode_utf16().count(),
             pass_key: line_end.is_some(),
@@ -1088,8 +1098,9 @@ impl Field {
     }
 
     /// The decision table: the text before the caret and the caret position
-    /// when every question has a clear answer that allows an edit.
-    fn may_edit<'a>(&mut self, r: &Reading<'a>) -> Result<(&'a str, u64), Refusal> {
+    /// when every question has a clear answer that allows an edit. `over`:
+    /// the edit replaces the selected text as well.
+    fn may_edit<'a>(&mut self, r: &Reading<'a>, over: bool) -> Result<(&'a str, u64), Refusal> {
         // Asked first: a password field usually holds Secure Input itself,
         // and must stay banned after "show password" lets go of it.
         if r.password == Answer::Yes {
@@ -1138,10 +1149,10 @@ impl Field {
             None if r.browser => None,
             None => return Err(Refusal::TextAfterUnreadable),
         };
-        if selected > 0 {
+        if selected > 0 && !over {
             return Err(Refusal::Selection);
         }
-        if after.is_some_and(joins_word) {
+        if !over && after.is_some_and(joins_word) {
             return Err(Refusal::InsideWord);
         }
         if (text.encode_utf16().count() as u64) > caret {

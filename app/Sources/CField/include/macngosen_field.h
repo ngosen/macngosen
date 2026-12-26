@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 33
+#define MNF_ABI_VERSION 34
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -244,9 +244,6 @@ uint8_t mnf_composed_can_take_back(const MnfConsole *console);
 int32_t mnf_composed_take_back(MnfConsole *console, const uint16_t *before, size_t before_len, size_t *del, MnfText *out);
 // A letter or digit that goes into a composed word: the capital to compose in its place, or 0.
 uint32_t mnf_composed_letter(MnfField *field, uint32_t key);
-// 1 when a caret this many points below the top edge of its window is in a Chromium browser's
-// page; negative: not known.
-uint8_t mnf_place_on_page(double top);
 // 1 when every word in the application is composed as marked text.
 uint8_t mnf_composes_everywhere(uint8_t chromium, uint8_t accessibility);
 // After a key typed as it is; starts_word for a letter after a non-letter.

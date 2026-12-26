@@ -213,7 +213,7 @@ fn checks(facts: &str) -> Vec<Check> {
         "1" => ("ok", "Đã cấp: Ngó Sen gõ được dấu trong Warp, và không gạch chân chữ đang gõ trong VS Code và trình duyệt họ Chrome."),
         "0" => (
             "note",
-            "Chưa cấp: vẫn gõ được tiếng Việt, nhưng chữ đang gõ có gạch chân trong Google Docs, VS Code, thanh địa chỉ của Chrome và Edge, các trình duyệt họ Chrome khác, Warp và một số terminal khác. Muốn hết gạch chân thì cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong Cài đặt hệ thống.",
+            "Chưa cấp: vẫn gõ được tiếng Việt, nhưng chữ đang gõ có gạch chân trong Google Docs, VS Code, một số trình duyệt họ Chrome (như Vivaldi, Arc), Warp và một số terminal khác. Muốn hết gạch chân thì cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong Cài đặt hệ thống.",
         ),
         _ => ("note", "Chưa biết: gõ thử một chữ bằng Ngó Sen rồi bấm Kiểm tra lại."),
     };

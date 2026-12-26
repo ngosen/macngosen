@@ -302,25 +302,8 @@ final class InputController: IMKInputController {
         #if FAULTS
             if chromium, faulted("no-accessibility") { everywhere = true }
         #endif
-        if everywhere, Self.barNamesNothing.contains(bundle) {
-            // A word being composed is finished the way it was begun.
-            if composing.isEmpty {
-                // Read in Chromium's source and measured: its pages name the attributes they take
-                // in marked text, this one among them, and the browser's own boxes, the address
-                // bar first, do not. Needs no permission.
-                let named = (client.validAttributesForMarkedText() ?? []).compactMap { $0 as? String }
-                let page = named.contains("NSTextInputReplacementRangeAttributeName")
-                if page != onPage {
-                    // Another box: nothing remembered describes it.
-                    onPage = page
-                    plainLetters = 0
-                    mnf_console_forget(console)
-                    mnf_moved(field)
-                }
-                if shapes { log.notice("box: attributes \(named.count, privacy: .public) page \(page, privacy: .public)") }
-            }
-            everywhere = !onPage
-        }
+        // Nothing has to be composed where the address bar is known without the permission.
+        if Self.barNamesNothing.contains(bundle) { everywhere = false }
         if Self.browserFamilies.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
             // A shortcut, Tab, Escape or a function key may move the focus.
@@ -703,8 +686,11 @@ final class InputController: IMKInputController {
         "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
         "com.operasoftware.Opera", "net.imput.helium",
     ]
-    /// The last word began in a page.
-    private var onPage = false
+    /// Read in Chromium's source and measured: a page names the attributes it takes in marked text,
+    /// this one among them, and the browser's own boxes do not. Needs no permission.
+    private static func isPage(_ client: IMKTextInput) -> Bool {
+        (client.validAttributesForMarkedText() ?? []).contains { $0 as? String == "NSTextInputReplacementRangeAttributeName" }
+    }
 
     /// Measured in VS Code.
     private static let code: Set<String> = [
@@ -1083,7 +1069,8 @@ final class InputController: IMKInputController {
             }
         let front = NSWorkspace.shared.frontmostApplication
         let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()
-        let bar = browser && AddressBar.known(for: front?.processIdentifier ?? 0)
+        let named = browser && Self.barNamesNothing.contains(client.bundleIdentifier() ?? "")
+        let bar = browser && (named ? !Self.isPage(client) : AddressBar.known(for: front?.processIdentifier ?? 0))
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
                 secure_input: IsSecureEventInputEnabled() && !blind ? 1 : 0,
@@ -1107,7 +1094,7 @@ final class InputController: IMKInputController {
             return mnf_key(field, kind, value, &reading, &edit)
         }
         // A key that met a selection: a suggestion, if this is the address bar.
-        if browser, hasCaret, selection.length > 0, let pid = front?.processIdentifier { AddressBar.ask(pid) }
+        if browser, !named, hasCaret, selection.length > 0, let pid = front?.processIdentifier { AddressBar.ask(pid) }
         if shapes, browser { log.notice("bar: \(bar ? 1 : 0, privacy: .public)") }
         noteRefusal(in: client)
         if shapes {

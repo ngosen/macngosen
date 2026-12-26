@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 32;
+pub const ABI_VERSION: u32 = 33;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -1174,6 +1174,13 @@ pub unsafe extern "C" fn mnf_composed_letter(field: *mut Field, key: u32) -> u32
     let Some(field) = (unsafe { field.as_mut() }) else { return 0 };
     let Some(ch) = char::from_u32(key) else { return 0 };
     catch_unwind(AssertUnwindSafe(|| field.composed_letter(ch))).ok().flatten().map_or(0, |c| c as u32)
+}
+
+/// 1 when a caret `top` points below the top edge of its window is in a Chromium browser's page;
+/// negative: the place is not known.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_place_on_page(top: f64) -> u8 {
+    crate::bar::on_page(top) as u8
 }
 
 /// 1 when every word in the application is composed as marked text.

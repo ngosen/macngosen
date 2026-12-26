@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 34;
+pub const ABI_VERSION: u32 = 35;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -62,6 +62,7 @@ pub struct MnfReading {
 #[repr(C)]
 pub struct MnfEdit {
     pub delete_utf16: usize,
+    pub delete_after_utf16: usize,
     /// Owned by this library: give it back with [`mnf_edit_free`].
     pub insert: *mut u16,
     pub insert_len: usize,
@@ -223,11 +224,11 @@ pub unsafe extern "C" fn mnf_key(
         };
         match outcome {
             Outcome::Pass => PASS,
-            Outcome::Replace(Edit { delete_utf16, insert, read_back_utf16, pass_key }) => {
+            Outcome::Replace(Edit { delete_utf16, delete_after_utf16, insert, read_back_utf16, pass_key }) => {
                 let units = insert.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
                 let insert_len = units.len();
                 let insert = Box::into_raw(units) as *mut u16;
-                unsafe { out.write(MnfEdit { delete_utf16, insert, insert_len, read_back_utf16, pass_key: pass_key as u8 }) };
+                unsafe { out.write(MnfEdit { delete_utf16, delete_after_utf16, insert, insert_len, read_back_utf16, pass_key: pass_key as u8 }) };
                 REPLACE
             }
         }

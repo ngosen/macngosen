@@ -1120,7 +1120,7 @@ final class InputController: IMKInputController {
             mnf_moved(field)
             return false
         }
-        client.insertText(insert, replacementRange: NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16))
+        client.insertText(insert, replacementRange: NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16 + edit.delete_after_utf16))
 
         // insertText returns nothing: reading back is the only way to know.
         let now = client.selectedRange()

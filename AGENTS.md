@@ -111,12 +111,13 @@ while the edit is unreported (measured in Chrome: one key, and the line typed ne
 In the address bar a suggestion is selected text after the caret, and nothing is edited next to a
 selection: the key goes through, and the keys of the word are remembered. Once the suggestion is
 gone the word is worked out again from those keys and written once (at the next letter, at the
-space or at Enter). Only in the address bar, which is asked for through Accessibility (a text
+space or at Enter). Only in the address bar, where no page can change the text between two keys:
+it is known by the kind of box (`barNamesNothing`), elsewhere through Accessibility (a text
 field under the window's toolbar; roles only; asked when a key has met a selection, never by a
-prompt): no page can change that text between two keys. Without the permission, and in a field
-of a page, the word stays as typed. Backspace, a pause, a caret that is not where the keys left
-it, and a word whose first key was not followed end it. A suggestion still selected when the word
-ends leaves the word without marks. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
+prompt). In a field of a page the word stays as typed. Backspace, a pause, a caret that is not where the keys left
+it, and a word whose first key was not followed end it. A space typed while the suggestion
+is still selected replaces the word and the suggestion in one edit (`delete_after_utf16`); no other
+key does, because until then the suggestion may be wanted (`goo` and Enter opens google.com). A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
 stays at 1 whatever is typed). With the Accessibility permission it is typed with pressed keys
 (`KeyLine`): the key that causes an edit is taken, Backspaces and F20 are posted, and when F20 comes
 back the new text goes in together with the keys that arrived meanwhile. Nothing put on a posted

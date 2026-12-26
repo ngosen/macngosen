@@ -122,6 +122,9 @@ impl Fake {
                 self.old_answer = None;
             }
             Outcome::Replace(edit) => {
+                // Left behind, the suggestion would become text.
+                assert_eq!(edit.delete_after_utf16 as u64, self.selected);
+                self.selected = 0;
                 if self.keeps_old_answer && self.old_answer.is_none() {
                     self.old_answer = Some(self.text.clone());
                 }
@@ -1110,6 +1113,44 @@ fn bar_a_word_typed_through_a_suggestion_catches_up() {
 }
 
 #[test]
+fn bar_a_space_on_a_suggestion_ends_the_word_with_its_marks() {
+    let ended = |keys: &str| {
+        let (mut field, mut fake) = bar();
+        fake.keys(&mut field, &keys[..1]);
+        fake.selected = 9;
+        fake.keys(&mut field, &keys[1..]);
+        assert!(!field.banned());
+        fake.text
+    };
+    assert_eq!(ended("as "), "á ");
+    assert_eq!(ended("tieengs "), "tiếng ");
+    assert_eq!(ended("issue "), "issue ");
+    assert_eq!(ended("ass "), "as ");
+}
+
+#[test]
+fn bar_only_a_space_gives_up_the_suggestion() {
+    // Enter opens the address offered for "goo"; a dot goes on typing one.
+    for key in [Key::Enter, Key::Char('.'), Key::Char('g')] {
+        let (mut field, mut fake) = bar();
+        fake.keys(&mut field, "g");
+        fake.selected = 9;
+        fake.keys(&mut field, "oo");
+        assert_eq!(fake.key(&mut field, key), Outcome::Pass);
+    }
+}
+
+#[test]
+fn a_space_on_a_selection_in_a_page_edits_nothing() {
+    let (mut field, mut fake) = bar();
+    fake.address_bar = false;
+    fake.keys(&mut field, "a");
+    fake.selected = 9;
+    fake.keys(&mut field, "s ");
+    assert_eq!(fake.text, "as ");
+}
+
+#[test]
 fn bar_a_word_edited_twice_catches_up() {
     assert_eq!(through_a_suggestion("d", "d", "ieenj"), "điện");
     assert_eq!(through_a_suggestion("d", "dos", " "), "đó ");
@@ -1172,16 +1213,15 @@ fn bar_a_suggestion_that_comes_back_does_not_cost_the_word() {
 }
 
 #[test]
-fn bar_nothing_is_edited_while_the_suggestion_is_selected() {
+fn bar_no_letter_edits_while_the_suggestion_is_selected() {
     let (mut field, mut fake) = bar();
     fake.keys(&mut field, "a");
     fake.selected = 9;
     assert_eq!(fake.key(&mut field, Key::Char('s')), Outcome::Pass);
-    assert_eq!(fake.key(&mut field, Key::Char(' ')), Outcome::Pass);
-    assert_eq!(fake.text, "as ");
-    fake.selected = 0;
+    assert_eq!(fake.text, "as");
+    assert!(matches!(fake.key(&mut field, Key::Char(' ')), Outcome::Replace(_)));
     fake.keys(&mut field, "banj ");
-    assert_eq!(fake.text, "as bạn ");
+    assert_eq!(fake.text, "á bạn ");
 }
 
 #[test]

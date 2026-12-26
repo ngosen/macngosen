@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 34
+#define MNF_ABI_VERSION 35
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -60,6 +60,8 @@ typedef struct {
 
 typedef struct {
     size_t delete_utf16;
+    // Selected text after the caret that the edit replaces as well.
+    size_t delete_after_utf16;
     uint16_t *insert;
     size_t insert_len;
     size_t read_back_utf16;

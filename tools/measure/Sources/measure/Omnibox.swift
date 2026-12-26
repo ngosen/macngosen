@@ -463,7 +463,7 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
         try observe("history", "sentence", raw: "tieengs vieetj", want: "tiếng việt", suggested: true) { try target.line("tieengs vieetj") }
         try observe("history", "word edited twice", raw: "ddieenj", want: "điện", suggested: true) { try target.line("ddieenj") }
         // Not edited while the suggestion is selected, and the word ends there.
-        try observe("history", "suggestion still there at the space", raw: "as ", want: "as ", composed: "á ", suggested: true) { try target.line("as ") }
+        try observe("history", "suggestion still there at the space", raw: "as ", want: "á ", composed: "á ", suggested: true) { try target.line("as ") }
         try observe("history", "backspace on a suggestion", raw: "tie", want: "tie", composed: "ti", suggested: true) {
             try target.line("tie")
             usleep(400_000)

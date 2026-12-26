@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 31;
+pub const ABI_VERSION: u32 = 32;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -453,6 +453,24 @@ pub unsafe extern "C" fn mnf_address_bar(roles: *const std::ffi::c_char) -> u8 {
         return 0;
     }
     unsafe { std::ffi::CStr::from_ptr(roles) }.to_str().map_or(0, |roles| u8::from(crate::bar::is_address_bar(roles)))
+}
+
+/// 1 when a browser window titled `title`, with the focus on an element with
+/// `roles` (as for `mnf_address_bar`, empty when none has it), takes keys
+/// into a Google Docs document; 0 otherwise and on bad input.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_docs_page(title: *const std::ffi::c_char, roles: *const std::ffi::c_char) -> u8 {
+    if title.is_null() || roles.is_null() {
+        return 0;
+    }
+    let (title, roles) = unsafe { (std::ffi::CStr::from_ptr(title), std::ffi::CStr::from_ptr(roles)) };
+    match (title.to_str(), roles.to_str()) {
+        (Ok(title), Ok(roles)) => u8::from(crate::docs::is_document(title, roles)),
+        _ => 0,
+    }
 }
 
 /// 1 when the user's list of applications to type in without marks

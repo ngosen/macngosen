@@ -107,7 +107,9 @@ password ban ends in an empty field. Chrome and Edge describe the text a step be
 renew their answers only when a key goes through. There a word is edited only when it was typed
 from its start in this session and the answer ends with exactly that word; the first key after a
 pause of more than a second never edits. Enter and a key that may move the caret count as such a
-pause. Backspace into text that was not typed here, and an answer that does not end with the word
+pause. A word given back as its keys at the word end (`vieet `) takes its mark after Backspace (`Reopen` in
+`macngosen-field`), when the keys then make a Vietnamese word; not in a composed word and not with VNI digits.
+Backspace into text that was not typed here, and an answer that does not end with the word
 remembered, are followed the same way: the key goes through and the next answer tells whether it
 started a word (an address bar emptied and typed into). Enter puts an English word back only when
 the answer is fresh and ends with exactly the word typed; the first key after that is not edited

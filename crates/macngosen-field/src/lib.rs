@@ -12,6 +12,7 @@ pub mod standin;
 pub mod ffi;
 pub mod memory;
 pub mod plain;
+mod reopen;
 pub mod settings;
 pub mod tty;
 
@@ -150,6 +151,7 @@ impl Pending {
 /// One input session: the word being typed and whether rewriting is banned.
 pub struct Field {
     word: Word,
+    reopen: reopen::Reopen,
     /// A password field was seen. Lifts in a terminal when the prompt ends.
     password_ban: bool,
     /// An edit could not be confirmed. Lifts only with a new session.
@@ -216,6 +218,7 @@ impl Field {
     pub fn new() -> Self {
         Self {
             word: Word::new(),
+            reopen: reopen::Reopen::default(),
             settings_seen: settings::changes(),
             password_ban: false,
             edit_ban: false,
@@ -275,6 +278,7 @@ impl Field {
         self.password_ban = false;
         self.edit_ban = false;
         self.pending = None;
+        self.reopen.forget();
         self.word.reset();
         self.typed.clear();
         self.unknown_word = false;
@@ -293,6 +297,7 @@ impl Field {
         self.quick_caret = None;
         self.pending = None;
         self.word.moved();
+        self.reopen.forget();
         self.typed.clear();
         self.unknown_word = true;
         self.may_be_old = true;
@@ -307,6 +312,7 @@ impl Field {
     pub fn password_seen(&mut self) {
         self.pending = None;
         self.password_ban = true;
+        self.reopen.forget();
         self.word.reset();
         self.drop_keys();
     }
@@ -372,11 +378,16 @@ impl Field {
         self.symbols.key(RunKey::Back, false);
         self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
+        self.reopen.erased();
         // One character on screen can be several keys.
         self.drop_keys();
         if self.typed.pop().is_none() {
             match self.ended.take() {
-                Some(word) => self.typed = word,
+                Some(word) => {
+                    self.typed = word;
+                    // The Backspace renews the answer: it no longer stands on an earlier edit.
+                    self.unverified = false;
+                }
                 // Erased into text this session did not type. The key
                 // after it may start a word, as after a pause: the next
                 // answer tells.
@@ -821,6 +832,7 @@ impl Field {
                 self.next_caret = Some(at - edit.delete_utf16 as u64 + edit.insert.encode_utf16().count() as u64);
                 if self.typed.is_empty() {
                     self.new_keys("");
+                    self.ended = self.reopen.given_back().map(str::to_owned);
                 }
             }
             // The key is typed as it is: an earlier edit has yet to show, or
@@ -931,14 +943,27 @@ impl Field {
                 (new, Some(before.to_owned()))
             }
             Key::Char(ch) if is_word_char(ch) || self.word.composes_with(ch) => {
-                self.word.sync_text(text);
-                if !self.word.would_change(ch) {
-                    return Outcome::Pass;
+                if let Some(keys) = self.reopen.key(ch, before) {
+                    // The text before the word is taken in first, as for a word begun here.
+                    self.word.reset();
+                    self.word.sync_text(lead);
+                    let Some(new) = reopen::retype(&mut self.word, &keys) else {
+                        self.word.reset();
+                        return Outcome::Pass;
+                    };
+                    (new, None)
+                } else {
+                    self.word.sync_text(text);
+                    if !self.word.would_change(ch) {
+                        return Outcome::Pass;
+                    }
+                    self.reopen.forget();
+                    (self.word.type_key(ch, before).to_owned(), None)
                 }
-                (self.word.type_key(ch, before).to_owned(), None)
             }
             Key::Char(ch) if self.word.is_word_end(ch) => {
                 if before.is_empty() {
+                    self.reopen.forget();
                     return Outcome::Pass;
                 }
                 // A chat abbreviation is written out only where Backspace can bring it back
@@ -946,9 +971,12 @@ impl Field {
                 self.word.set_gives_back(!reading.terminal && !reading.address_bar);
                 self.word.sync_text(text);
                 if !self.word.end_changes(ch) {
+                    self.reopen.ended_as_typed(before);
                     return Outcome::Pass;
                 }
-                (self.word.type_key(ch, before).to_owned(), None)
+                let new = self.word.type_key(ch, before).to_owned();
+                self.reopen.ended(before, &new);
+                (new, None)
             }
             Key::Char(_) => {
                 self.word.reset();
@@ -1087,6 +1115,7 @@ impl Field {
 
     fn refuse(&mut self, refusal: Refusal) -> Outcome {
         self.refusal = Some(refusal);
+        self.reopen.forget();
         self.word.reset();
         Outcome::Pass
     }
@@ -1094,6 +1123,7 @@ impl Field {
     fn ban(&mut self) {
         self.drop_keys();
         self.edit_ban = true;
+        self.reopen.forget();
         self.word.reset();
     }
 

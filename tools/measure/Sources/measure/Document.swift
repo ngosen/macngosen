@@ -21,6 +21,13 @@ let documentCases = [
             try $0.key(backspace)
             try $0.line("eejt")
         }, marks: "việt", abc: "vieeejt"),
+    DocumentCase(
+        name: "mark after the space",
+        steps: {
+            try $0.line("vieet ")
+            try $0.key(backspace)
+            try $0.line("j ")
+        }, marks: "việt ", abc: "vieetj "),
     DocumentCase(name: "english", steps: { try $0.line("issue ") }, marks: "issue ", abc: "issue "),
     // Words that take several edits in a row.
     DocumentCase(

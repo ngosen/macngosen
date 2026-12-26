@@ -67,7 +67,7 @@ func runSearch(marks: Bool) -> Int32 {
         usleep(800_000)
         // The field completes what is typed, and the first Backspace takes
         // the completion away, not a letter: that case says nothing here.
-        for test in documentCases where test.name != "backspace" {
+        for test in documentCases where test.name != "backspace" && test.name != "mark after the space" {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             try panel.key(0, command: true)
             try panel.key(backspace)

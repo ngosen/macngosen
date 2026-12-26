@@ -18,13 +18,13 @@
 
 **Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-> **Tình trạng:** bản dựng sẵn 0.1.1 **chưa dùng được**: trên máy thử, cài xong "Ngó Sen" không hiện trong danh sách bộ gõ của macOS, và lỗi ở trình cài chưa sửa xong. Hiện chỉ có cách build từ mã nguồn bên dưới là chạy được. Bản dựng sẵn cũng chưa được Apple công chứng, vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có.
+> **Tình trạng:** 0.1.11 là bản phát hành thử, chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có. Trình cài mới chỉ được dùng trên máy của người duy trì (macOS 27.3, Apple silicon), vốn đã có các bản cũ; chưa thử trên máy chưa từng có Ngó Sen và chưa chạy trên máy Mac Intel.
 
 ### Điểm khác biệt
 
 Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. Nhờ vậy:
 
-- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), VS Code và phần lớn terminal khác dùng chữ có gạch chân của macOS.
+- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs, Vivaldi, VS Code, Warp, Alacritty và Rio dùng chữ có gạch chân của macOS. Arc được xử lý theo cách này nhưng chưa được đo.
 - **Hợp với từng loại ứng dụng:** ô nhập thông thường, trình duyệt, Google Docs, trình soạn mã và terminal có cách sửa chữ riêng; bảng phía dưới ghi rõ từng nhóm.
 - **Chung quyết định gõ giữa ba hệ điều hành:** phần quyết định viết bằng Rust và dùng chung với các bản Linux, Windows; lớp macOS viết bằng Swift; cửa sổ cài đặt dùng SwiftUI và mang giao diện macOS.
 - **Không chạm vào mật khẩu:** khi ứng dụng giữ Secure Input, Ngó Sen chuyển phím qua nguyên trạng. Nhật ký chỉ ghi sự kiện, không bao giờ ghi chữ đã gõ.
@@ -70,16 +70,18 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 ### Tải bản dựng sẵn
 
-> Các bước này chưa cho ra kết quả trên máy thử (xem Tình trạng ở đầu trang). Giữ lại để ai muốn thử và báo lỗi.
+> Các tệp 0.1.0 và 0.1.1 đã được gỡ vì cài xong Ngó Sen không hiện trong danh sách bộ gõ của macOS. Bản 0.1.11 đã sửa trình cài; hãy đăng xuất rồi đăng nhập lại sau khi cài.
 
-1. Tải `NgoSen-0.1.1.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
-2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**. Khi macOS báo không thể mở, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh dòng có tên trình cài đặt, rồi chạy lại. Trình cài đặt hỏi mật khẩu quản trị viên và cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng trên máy.
-3. Đăng xuất rồi đăng nhập lại, sau đó vào **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese** và thêm **Ngó Sen**.
-4. Chọn **Ngó Sen** từ biểu tượng bàn phím trên thanh menu.
+1. Tải `NgoSen-0.1.11.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
+2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**.
+3. Khi macOS từ chối, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh tên trình cài đặt. Chạy trình cài đặt lần nữa rồi nhập mật khẩu quản trị viên.
+4. Đăng xuất rồi đăng nhập lại.
+5. Vào **System Settings > Keyboard > Input Sources > Edit > + > Vietnamese** và thêm **Ngó Sen**.
+6. Chọn **Ngó Sen** từ biểu tượng bàn phím trên thanh menu.
 
 Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên **Ngó Sen Dev**. Có thể cài cả hai cùng lúc.
 
-Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility nếu muốn gõ không gạch chân ở mọi nơi; không cấp vẫn gõ được tiếng Việt.
+Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Sau mỗi lần cập nhật, nếu dùng quyền Accessibility, hãy xóa Ngó Sen khỏi danh sách Accessibility rồi thêm lại. Không có quyền này vẫn gõ được tiếng Việt; ở một số nơi, từ đang gõ có gạch chân.
 
 Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
 
@@ -132,17 +134,17 @@ Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Acce
 Repository đã tạo được trình cài đặt thật. Ví dụ:
 
 ```sh
-RELEASE=1 VERSION=0.1.1 tools/build.sh
-VERSION=0.1.1 tools/package.sh
+RELEASE=1 VERSION=0.1.11 tools/build.sh
+VERSION=0.1.11 tools/package.sh
 ```
 
-Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
+Hai lệnh này tạo `build/NgoSen-0.1.11.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
 
 <a id="thiet-lap-sau-khi-cai"></a>
 
 ## 🔐 Thiết lập sau khi cài
 
-**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), Warp, Alacritty và Rio; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Không cần cấp quyền nào để gõ tiếng Việt trong các ứng dụng đã thử.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, Vivaldi, Warp, Alacritty và Rio. Arc được xử lý theo cách này nhưng chưa được đo. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 
@@ -201,19 +203,22 @@ Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
 | **Ứng dụng Mac thông thường** *(TextEdit, Spotlight và ô tìm kiếm Apps)* | Viết lại từ ngay tại chỗ rồi đọc lại kết quả. |
 | **Safari** | Viết lại ngay tại chỗ. |
 | **Firefox** | Viết lại ngay tại chỗ, cả trong thanh địa chỉ. Google Docs xem dòng riêng bên dưới. Zen, LibreWolf, Waterfox, Floorp, Tor Browser và Mullvad Browser dùng cùng quy tắc. |
-| **Chrome, Edge và các trình duyệt Chromium khác** | Chrome và Edge đã được đo: viết lại tại chỗ, chỉ với từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Thanh địa chỉ vẫn gõ được dấu; gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt tại đó. Các trình duyệt Chromium khác dùng quy tắc của Chrome. |
+| **Chrome, Edge, Brave và Opera** | Gõ trực tiếp trong thanh địa chỉ và trên trang, không gạch chân và không cần quyền Accessibility. Chỉ sửa từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Trong thanh địa chỉ, gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt. |
+| **Vivaldi và Arc** | Thiếu quyền Accessibility: chữ đang gõ có gạch chân. Có quyền: gõ trực tiếp. Arc chưa được đo. |
 | **Google Docs** *(trong trình duyệt họ Chrome và Firefox)* | Có quyền Accessibility: gõ thẳng, không gạch chân. Thiếu quyền: gạch chân chữ đang gõ; trong Firefox, chữ đầu tiên sau khi mở tài liệu có thể chưa có dấu. |
-| **VS Code** | Trình soạn thảo xử lý như Chrome. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
-| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2, Ghostty, kitty, WezTerm, Hyper, Tabby và cmux xóa ký tự rồi viết lại, không cần quyền nào; Warp, Alacritty, Rio và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, các terminal này gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
+| **VS Code** | Thiếu quyền Accessibility: trình soạn thảo và terminal gạch chân chữ đang gõ. Có quyền: gõ trực tiếp; cửa sổ mới gạch chân khoảng hai giây rồi chuyển sang gõ trực tiếp. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
+| **Terminal** | Ghostty, kitty, WezTerm, Hyper, Tabby, cmux, iTerm2 và Terminal của Apple gõ trực tiếp, không gạch chân và không cần quyền Accessibility. Warp, Alacritty, Rio và terminal của VS Code gạch chân chữ đang gõ khi thiếu quyền, và gõ trực tiếp khi có quyền. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
+| **Ứng dụng điều khiển máy từ xa** | Để nguyên các phím cho máy bên kia xử lý. |
 | **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
 | **Các trình duyệt WebKit khác** | Dùng quy tắc của Safari. |
 
-Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệt WebKit khác, trình duyệt Chromium khác, trình duyệt họ Firefox khác, biến thể VS Code và Cursor — chưa được tự đo trên máy này.
+Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệt WebKit khác, trình duyệt họ Firefox khác, biến thể VS Code và Cursor — chưa được tự đo trên máy này.
 
 **Giới hạn đã biết:**
 
 - Trên Chrome và Edge, nếu một trang xóa sạch ô nhập giữa lúc đang gõ một từ, từ đó được giữ nguyên không dấu.
-- Trong iTerm2, Ngó Sen không nhận ra lời hỏi mật khẩu do chính một chương trình vẽ hoặc do máy từ xa gửi tới.
+- Trong terminal, Ngó Sen không nhận ra mật khẩu do máy từ xa hỏi hoặc do một chương trình tự vẽ. Hãy chuyển sang bàn phím ABC khi nhập những mật khẩu này. Mật khẩu được hỏi trên máy Mac này, như `sudo`, vẫn được nhận ra.
+- Khi phím đến cực nhanh, cách nhau 20 ms, trong lúc VS Code đang bận, dấu có thể lệch một chữ.
 
 <a id="go-cai-dat"></a>
 
@@ -252,4 +257,4 @@ Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng
 
 ## English
 
-Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt 0.1.1 installer does not work yet (the input source is not offered after the install), so build from source for now. For testers: `NgoSen-0.1.1.dmg` from [Releases](https://github.com/ngosen/macngosen/releases). It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt `NgoSen-0.1.11.dmg` from [Releases](https://github.com/ngosen/macngosen/releases) is a pre-release, so far installed only on the maintainer's Mac. After installing, log out and back in, then add **Ngó Sen** under Vietnamese input sources. It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

@@ -8,7 +8,14 @@ enum Settings {
     private static let methodKey = "InputMethod"
     // The names of the table shared with Linux and Windows.
     private static let toneKey = "ModernStyle"
-    private static let plainKey = "PlainApps"
+    static let plainKey = "PlainApps"
+    static let vietnameseKey = "Vietnamese"
+    static let switchKey = "SwitchKey"
+
+    /// Whether Vietnamese is typed; if not, keys go through as they are.
+    static var vietnamese: Bool { Stored.meaning(vietnameseKey) == "1" }
+
+    static func toggleVietnamese() { Stored.write(vietnameseKey, vietnamese ? "0" : "1") }
 
     /// The input method in use, as Rust answered.
     private(set) static var method = 0
@@ -197,7 +204,7 @@ enum Stored {
         return String(cString: raw)
     }
     /// What is the Mac's own and no part of a backup.
-    private static let own: Set<String> = ["AskedAccessibility", "PlainApps", accessibilityKey]
+    private static let own: Set<String> = ["AskedAccessibility", "PlainApps", accessibilityKey, Settings.vietnameseKey, Settings.switchKey]
 
     /// Whether the input method may control other applications, as it last saw: the settings
     /// window is another program and cannot ask for it.

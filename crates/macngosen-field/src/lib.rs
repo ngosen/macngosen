@@ -15,6 +15,7 @@ pub mod plain;
 mod reopen;
 mod screen;
 pub mod settings;
+mod switch;
 pub mod tty;
 
 use wingosen_typing::{RunKey, SymbolRun, CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};

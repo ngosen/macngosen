@@ -12,12 +12,13 @@ CÀI
    thêm "Ngó Sen".
 5. Chọn Ngó Sen ở biểu tượng bàn phím trên thanh menu.
 
-GÕ TRONG WARP, HYPER, TABBY, CMUX
-Các ứng dụng này cần quyền Trợ năng (Accessibility) cho Ngó Sen, cấp trong
+GÕ KHÔNG GẠCH CHÂN
+Cài xong là gõ được tiếng Việt, không cần cấp quyền nào. Trong trình duyệt họ Chrome,
+Google Docs, VS Code, Warp và một số terminal khác, chữ đang gõ có gạch chân.
+Muốn hết gạch chân, cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong
 Cài đặt hệ thống > Quyền riêng tư & Bảo mật; tên mục tuỳ bản macOS.
+Cài bản mới thì phải xoá Ngó Sen khỏi danh sách đó rồi thêm lại.
 Trang "Kiểm tra máy" trong cửa sổ Cài đặt của Ngó Sen cho biết đã cấp chưa.
-Không cấp thì ở đó chữ ra không dấu. VS Code và trình duyệt họ Chrome
-vẫn gõ được dấu, chữ đang gõ có gạch chân; cấp quyền thì hết gạch chân.
 
 GỠ
 Xoá "Ngó Sen" khỏi Nguồn đầu vào, rồi xoá thư mục

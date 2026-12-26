@@ -24,7 +24,7 @@
 
 Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. Nhờ vậy:
 
-- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs và các trình duyệt họ Chrome dùng chữ có gạch chân của macOS.
+- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs, các trình duyệt họ Chrome, VS Code và phần lớn terminal khác dùng chữ có gạch chân của macOS.
 - **Hợp với từng loại ứng dụng:** ô nhập thông thường, trình duyệt, Google Docs, trình soạn mã và terminal có cách sửa chữ riêng; bảng phía dưới ghi rõ từng nhóm.
 - **Chung quyết định gõ giữa ba hệ điều hành:** phần quyết định viết bằng Rust và dùng chung với các bản Linux, Windows; lớp macOS viết bằng Swift; cửa sổ cài đặt dùng SwiftUI và mang giao diện macOS.
 - **Không chạm vào mật khẩu:** khi ứng dụng giữ Secure Input, Ngó Sen chuyển phím qua nguyên trạng. Nhật ký chỉ ghi sự kiện, không bao giờ ghi chữ đã gõ.
@@ -79,7 +79,7 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên **Ngó Sen Dev**. Có thể cài cả hai cùng lúc.
 
-Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility; quyền này chỉ bắt buộc với Warp, Hyper, Tabby, cmux và Google Docs trong Firefox.
+Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Vì tệp không được ký bởi nhà phát triển đã đăng ký, sau mỗi lần cập nhật bạn cần cấp lại quyền Accessibility nếu muốn gõ không gạch chân ở mọi nơi; không cấp vẫn gõ được tiếng Việt.
 
 Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
 
@@ -125,7 +125,7 @@ tools/build.sh
 tools/install.sh
 ```
 
-Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Quyền đó chỉ bắt buộc với Warp, Hyper, Tabby, cmux và Google Docs trong Firefox.
+Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Accessibility sau mỗi lần build lại. Không có quyền đó vẫn gõ được tiếng Việt, một số nơi có gạch chân.
 
 > **Tránh xung đột:** OpenKey, EVKey, GoTiengViet và các công cụ gõ khác chạy cùng lúc có thể tranh nhau xử lý phím. Hãy thoát chúng khi dùng Ngó Sen.
 
@@ -142,7 +142,7 @@ Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó 
 
 ## 🔐 Thiết lập sau khi cài
 
-**Hầu hết ứng dụng không cần thêm quyền nào.** Accessibility chỉ bắt buộc để gõ có dấu trong Warp, Hyper, Tabby, cmux và Google Docs trong Firefox. Cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Nếu không cấp, những nơi này gõ chữ không dấu; trong VS Code và trình duyệt họ Chrome, chữ đang gõ có gạch chân; các nơi khác không đổi. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, trình duyệt họ Chrome, Google Docs trong Firefox, Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper và Tabby; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 
@@ -200,15 +200,15 @@ Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
 | :--- | :--- |
 | **Ứng dụng Mac thông thường** *(TextEdit, Spotlight và ô tìm kiếm Apps)* | Viết lại từ ngay tại chỗ rồi đọc lại kết quả. |
 | **Safari** | Viết lại ngay tại chỗ. |
-| **Firefox** | Viết lại ngay tại chỗ, cả trong thanh địa chỉ. Google Docs mở trong Firefox cần quyền Accessibility mới gõ được dấu. Zen, LibreWolf, Waterfox, Floorp, Tor Browser và Mullvad Browser dùng cùng quy tắc. |
+| **Firefox** | Viết lại ngay tại chỗ, cả trong thanh địa chỉ. Google Docs xem dòng riêng bên dưới. Zen, LibreWolf, Waterfox, Floorp, Tor Browser và Mullvad Browser dùng cùng quy tắc. |
 | **Chrome, Edge và các trình duyệt Chromium khác** | Chrome và Edge đã được đo: viết lại tại chỗ, chỉ với từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Thanh địa chỉ vẫn gõ được dấu; gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt tại đó. Các trình duyệt Chromium khác dùng quy tắc của Chrome. |
-| **Google Docs** *(trong trình duyệt họ Chrome và Firefox)* | Có quyền Accessibility: gõ thẳng, không gạch chân. Thiếu quyền: trình duyệt họ Chrome gạch chân chữ đang gõ, Firefox không ra dấu. |
+| **Google Docs** *(trong trình duyệt họ Chrome và Firefox)* | Có quyền Accessibility: gõ thẳng, không gạch chân. Thiếu quyền: gạch chân chữ đang gõ; trong Firefox, chữ đầu tiên sau khi mở tài liệu có thể chưa có dấu. |
 | **VS Code** | Trình soạn thảo xử lý như Chrome. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
-| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 xóa ký tự rồi viết lại; Warp, Hyper, Tabby, cmux và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, VS Code gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. Alacritty, Ghostty, kitty, WezTerm và Rio dùng quy tắc của Warp. |
+| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 và cmux xóa ký tự rồi viết lại; Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper, Tabby và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, các terminal này gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
 | **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
 | **Các trình duyệt WebKit khác** | Dùng quy tắc của Safari. |
 
-Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệt WebKit khác, trình duyệt Chromium khác, trình duyệt họ Firefox khác, biến thể VS Code, Cursor, Alacritty, Ghostty, kitty, WezTerm và Rio — chưa được tự đo trên máy này.
+Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệt WebKit khác, trình duyệt Chromium khác, trình duyệt họ Firefox khác, biến thể VS Code và Cursor — chưa được tự đo trên máy này.
 
 **Giới hạn đã biết:**
 

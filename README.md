@@ -24,7 +24,7 @@
 
 Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. Nhờ vậy:
 
-- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs, thanh địa chỉ của Chrome, Edge, Brave, Opera và Helium, các trình duyệt họ Chrome khác, VS Code và phần lớn terminal khác dùng chữ có gạch chân của macOS.
+- **Sửa chữ ngay tại chỗ:** ở nơi ứng dụng cho phép, từ trước con trỏ được viết lại trực tiếp, không có gạch chân. Khi chưa có quyền Accessibility, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), VS Code và phần lớn terminal khác dùng chữ có gạch chân của macOS.
 - **Hợp với từng loại ứng dụng:** ô nhập thông thường, trình duyệt, Google Docs, trình soạn mã và terminal có cách sửa chữ riêng; bảng phía dưới ghi rõ từng nhóm.
 - **Chung quyết định gõ giữa ba hệ điều hành:** phần quyết định viết bằng Rust và dùng chung với các bản Linux, Windows; lớp macOS viết bằng Swift; cửa sổ cài đặt dùng SwiftUI và mang giao diện macOS.
 - **Không chạm vào mật khẩu:** khi ứng dụng giữ Secure Input, Ngó Sen chuyển phím qua nguyên trạng. Nhật ký chỉ ghi sự kiện, không bao giờ ghi chữ đã gõ.
@@ -142,7 +142,7 @@ Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó 
 
 ## 🔐 Thiết lập sau khi cài
 
-**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, thanh địa chỉ của Chrome, Edge, Brave, Opera và Helium, các trình duyệt họ Chrome khác, Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper và Tabby; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper và Tabby; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 

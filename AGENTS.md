@@ -129,10 +129,11 @@ stand-in is composed as marked text, with
 the browser's underline, and a finished word is not reopened. A Chromium browser is composed
 the same way everywhere while the input method has no Accessibility permission (the maintainer's
 choice, 25/12/2026): the address bar cannot be told from a page then, and a composed word meets no
-suggestion. Where the bar was measured to
-be a box of the browser's own (`barNamesNothing`: Chrome, Edge, Brave, Opera, Helium, 26/12/2026) a page is typed by the
-usual route: it names `NSTextInputReplacementRange` among the attributes it takes in marked text and the bar does not.
-Vivaldi draws its bar as a page and answers the same in both, so it stays composed; so does a browser not measured. A word is composed from its start or from one letter typed as it is; every other key is
+suggestion. Not where the bar was
+measured to be a box of the browser's own (`barNamesNothing`: Chrome, Edge, Brave, Opera, Helium, 26/12/2026): a page names
+`NSTextInputReplacementRange` among the attributes it takes in marked text and the bar does not, so bar and page are both
+typed by the usual route, with or without the permission. Vivaldi draws its bar as a page and answers the same in both, so
+it stays composed; so does a browser not measured. A word is composed from its start or from one letter typed as it is; every other key is
 the usual route's, which also ends a password ban. Enter ends the word as a space does. The key
 that ends a composed word is typed by the usual route too, so two spaces and two hyphens work as
 elsewhere, and abbreviations are the engine's. The capital that starts a sentence is composed as

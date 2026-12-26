@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 36
+#define MNF_ABI_VERSION 37
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -222,6 +222,11 @@ const char *mnf_setting_meaning(const char *name, const char *stored);
 // holds this many characters and has its caret there (negative: not said):
 // 0 other, 1 editor, 2 terminal, 3 terminal mirroring the screen.
 uint8_t mnf_box_kind(const char *classes, uint32_t held, int64_t caret);
+
+// The kind to type by, from the one told now and the one of the last key
+// (negative: not known). Between two letters of a word (mid_word) an answer
+// that names neither an editor nor a terminal does not change it.
+int8_t mnf_box_settled(int8_t told, int8_t before, uint8_t mid_word);
 // 1 when these roles (the focused element's, then its ancestors', nearest
 // first, white-space separated) are those of a browser's address bar.
 uint8_t mnf_address_bar(const char *roles);

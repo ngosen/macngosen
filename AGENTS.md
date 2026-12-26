@@ -97,7 +97,8 @@ machine types 3 ms apart, not at 15 ms (all measured 25-26/12/2026). A terminal 
 Vietnamese, underlined where it cannot be direct. So these terminals are composed as marked text then, never while
 a shell of theirs hides input or cannot be found. Alacritty and Rio drop the Enter that ends a composed
 word unless the marked text is cleared after the commit. In VS Code a word is also composed while it is not known which box
-has the focus. The one password signal is the application in front holding Secure
+has the focus, and ends the way it began: the suggestion list takes the focus in mid-word. VS Code is asked to describe its
+content once, not at every question; asking again restarts its two-second wait (measured 26/12/2026). The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself

@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 36;
+pub const ABI_VERSION: u32 = 37;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -454,6 +454,21 @@ pub unsafe extern "C" fn mnf_box_kind(classes: *const std::ffi::c_char, held: u3
         return 0;
     }
     unsafe { std::ffi::CStr::from_ptr(classes) }.to_str().map_or(0, |classes| crate::electron::kind(classes, held, u32::try_from(caret).ok()) as u8)
+}
+
+/// The kind to type by: `told` now and `before` at the last key are as [`mnf_box_kind`] answers,
+/// negative when not known; `mid_word` not 0 between two letters of a word. Negative: not known.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_box_settled(told: i8, before: i8, mid_word: u8) -> i8 {
+    use crate::electron::Kind;
+    let kind = |value| match value {
+        0 => Some(Kind::Other),
+        1 => Some(Kind::Editor),
+        2 => Some(Kind::Terminal),
+        3 => Some(Kind::MirroredTerminal),
+        _ => None,
+    };
+    crate::electron::settled(kind(told), kind(before), mid_word != 0).map_or(-1, |kind| kind as i8)
 }
 
 /// 1 when `roles` (the role of the focused element, then its ancestors'

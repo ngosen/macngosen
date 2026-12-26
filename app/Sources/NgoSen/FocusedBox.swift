@@ -12,6 +12,10 @@ import CField
 /// last answer.
 enum FocusedBox {
     private static var described: pid_t = 0
+    private static var describedAt = Date.distantPast
+    /// Measured: VS Code starts describing its content about two seconds after the switch, and a
+    /// repeated switch starts that wait again.
+    private static let describing: TimeInterval = 10
     private static var watched: pid_t = 0
     private static var answer: UInt8?
     private static var timer: Timer?
@@ -111,19 +115,19 @@ enum FocusedBox {
     private static func question(_ pid: pid_t) -> (Int32, UInt8?, UInt32, Int) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
-        if described != pid {
+        if described != pid || Date().timeIntervalSince(describedAt) > describing {
             // Electron describes its content only after this switch.
             AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             described = pid
+            describedAt = Date()
         }
         var focused: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
         guard error == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
-            // Ask for the switch again next time: the application may have
-            // been restarted, or not be ready yet.
-            described = 0
             return (error.rawValue, nil, 0, -1)
         }
+        // It answers: the switch is not needed again until it stops.
+        describedAt = Date()
         var classes: CFTypeRef?
         AXUIElementCopyAttributeValue(focused as! AXUIElement, "AXDOMClassList" as CFString, &classes)
         let joined = ((classes as? [String]) ?? []).joined(separator: " ")

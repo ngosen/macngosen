@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 38;
+pub const ABI_VERSION: u32 = 39;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -982,6 +982,15 @@ pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_
         _ => wingosen_typing::TapKey::Other,
     };
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
+}
+
+/// The modifiers held now (1 or 0 each; `other`: Control or Command), with how many key presses,
+/// clicks and scrolls there have been. 1 when this completes a tap of Option and Shift together.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_switch_tap(option: u8, shift: u8, other: u8, inputs: u64, now_ms: u64) -> u8 {
+    static TAP: std::sync::Mutex<Option<crate::switch::SwitchTap>> = std::sync::Mutex::new(None);
+    let mut tap = TAP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    u8::from(tap.get_or_insert_default().changed(option == 1, shift == 1, other == 1, inputs, now_ms))
 }
 
 /// The machine check as JSON for the window (`macngosen_settings::checks_json`), from the facts

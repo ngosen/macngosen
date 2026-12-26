@@ -42,6 +42,9 @@ pub const OFFERED: [&str; 24] = [
     "ConvertHotkey",
 ];
 
+/// Settings of macOS alone, not in the shared table: each with its values, the default first.
+const OWN: [(&str, &[&str]); 2] = [("Vietnamese", &["1", "0"]), ("SwitchKey", &["option+z", "option+shift", "off"])];
+
 /// The input methods offered, as the Windows window offers them: the table still lists the ones
 /// it no longer does.
 pub const METHODS: [&str; 3] = ["Telex", "VNI", "Telex + VNI"];
@@ -54,6 +57,10 @@ const ROW_PAGES: [usize; 4] = [0, 1, 2, pages::CONVERT];
 /// a setting that is not offered. macOS has no installs from before the table, so nothing is read
 /// as an older default.
 pub fn meaning(name: &str, stored: Option<&str>) -> Option<&'static str> {
+    if let Some((_, values)) = OWN.iter().find(|(own, _)| *own == name) {
+        let stored = stored.map(str::trim);
+        return values.iter().find(|v| Some(**v) == stored).or(values.first()).copied();
+    }
     if !OFFERED.contains(&name) {
         return None;
     }
@@ -187,6 +194,14 @@ fn checks(facts: &str) -> Vec<Check> {
         },
         report: format!("input source listed: {}", if listed { "yes" } else { "NO" }),
     });
+    if fact("vietnamese") == "0" {
+        all.push(Check {
+            kind: "note",
+            title: "Đang gõ tiếng Anh",
+            detail: "Chữ ra đúng như phím bấm. Muốn gõ tiếng Việt thì bật lại ở trang Gõ chữ, hoặc bấm chữ E trên thanh menu.".into(),
+            report: "typing: English".into(),
+        });
+    }
     let others = fact("others");
     all.push(Check {
         kind: if others.is_empty() { "ok" } else { "fix" },
@@ -263,7 +278,7 @@ pub fn machine_info(facts: &str, stored: &str) -> String {
     }
     out += &format!("abbreviations: {}, own words: {}, app rules: {}\n", fact("macros"), fact("words"), fact("rules"));
     out += "settings:\n";
-    for name in OFFERED {
+    for name in OFFERED.into_iter().chain(OWN.map(|(name, _)| name)) {
         if let Some(value) = meaning(name, find(stored, name).map(str::trim)) {
             out += &format!("  {name} = {value}{}\n", if find(stored, name).is_some() { "" } else { " (default)" });
         }
@@ -752,6 +767,36 @@ struct Section {
     items: Vec<Item>,
 }
 
+/// The rows that switch between Vietnamese and English, first on the first page.
+fn switch_section(stored: &str) -> Section {
+    let row = |name: &'static str, label, help: &str, choices: &[&str]| {
+        let values = OWN.iter().find(|(own, _)| *own == name).map(|(_, values)| values.to_vec()).unwrap_or_default();
+        Item::Row(Row {
+            name,
+            label,
+            help: help.into(),
+            example: String::new(),
+            toggle: choices.is_empty(),
+            enabled: true,
+            value: meaning(name, find(stored, name)).unwrap_or(""),
+            values,
+            choices: choices.iter().map(|c| c.to_string()).collect(),
+        })
+    };
+    let help = match meaning("SwitchKey", find(stored, "SwitchKey")) {
+        Some("option+z") => "Ngó Sen giữ phím này cho mình: Option+Z không còn gõ ra Ω, và VS Code không nhận được để bật tắt tự xuống dòng.",
+        Some("option+shift") => "Bấm Option và Shift cùng lúc rồi thả ra, không kèm phím nào khác.",
+        _ => "Vẫn đổi được bằng cách bấm chữ V hoặc E trên thanh menu.",
+    };
+    Section {
+        title: "",
+        items: vec![
+            row("Vietnamese", "Gõ tiếng Việt", "Tắt thì chữ ra đúng như phím bấm, ở mọi ứng dụng. Thanh menu hiện V khi gõ tiếng Việt, E khi gõ tiếng Anh.", &[]),
+            row("SwitchKey", "Phím chuyển Anh/Việt", help, &["Option+Z", "Option+Shift", "Không dùng"]),
+        ],
+    }
+}
+
 /// The rows of page `page` that macOS acts on, under the headings they stand under.
 fn sections(stored: &str, page: usize) -> Vec<Section> {
     let mut state = state(stored);
@@ -825,6 +870,9 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
         }
     }
     all.retain(|s| s.items.iter().any(|i| !matches!(i, Item::Note(_))));
+    if page == ROW_PAGES[0] {
+        all.insert(0, switch_section(stored));
+    }
     all
 }
 
@@ -883,6 +931,7 @@ pub fn kinds() -> String {
         .chain(&["CapitalizeMacros"])
         .filter_map(|name| keys::spec(name))
         .map(|s| format!("{}\t{}\n", s.name, if s.dword { "number" } else { "text" }))
+        .chain(["Vietnamese\tnumber\n".to_string(), "SwitchKey\ttext\n".to_string()])
         .collect()
 }
 
@@ -1278,7 +1327,7 @@ mod tests {
             assert_eq!(all.iter().filter(|n| **n == name).count(), 1, "{name}");
             assert!(keys::spec(name).is_some(), "{name} is not in the table");
         }
-        assert_eq!(all.len(), OFFERED.len(), "a row for a setting not offered: {all:?}");
+        assert_eq!(all.len(), OFFERED.len() + OWN.len(), "a row for a setting not offered: {all:?}");
     }
 
     #[test]
@@ -1312,9 +1361,35 @@ mod tests {
     }
 
     #[test]
+    fn vietnamese_is_typed_until_the_user_switches() {
+        for stored in [None, Some(""), Some("yes")] {
+            assert_eq!(meaning("Vietnamese", stored), Some("1"));
+            assert_eq!(meaning("SwitchKey", stored), Some("option+z"));
+        }
+        assert_eq!(meaning("Vietnamese", Some("0")), Some("0"));
+        assert_eq!(meaning("SwitchKey", Some("off")), Some("off"));
+        assert!(kinds().contains("Vietnamese\tnumber\n") && kinds().contains("SwitchKey\ttext\n"));
+    }
+
+    #[test]
+    fn the_switch_has_its_rows_and_never_control() {
+        assert!(row("", 0, "Vietnamese").toggle);
+        let key = row("SwitchKey\toption+shift\n", 0, "SwitchKey");
+        assert_eq!((key.value, key.values.len()), ("option+shift", key.choices.len()));
+        assert!(key.help.contains("cùng lúc"));
+        assert!(!key.choices.iter().any(|c| c.contains("Control")));
+    }
+
+    #[test]
+    fn the_check_says_when_english_is_on() {
+        assert!(checks_json("listed\t1\ntable\t1\nvietnamese\t0\n").contains("Đang gõ tiếng Anh"));
+        assert!(!checks_json("listed\t1\ntable\t1\nvietnamese\t1\n").contains("Đang gõ tiếng Anh"));
+    }
+
+    #[test]
     fn rows_stand_under_the_headings_of_the_windows_page() {
         let titles = |page| sections("", page).into_iter().map(|s| s.title).collect::<Vec<_>>();
-        assert_eq!(titles(0), ["", "Gõ thử"]);
+        assert_eq!(titles(0), ["", "", "Gõ thử"]);
         assert_eq!(titles(1), ["Gõ tắt", "Bớt phím"]);
         assert_eq!(titles(2), ["Sửa chữ", "Bảng mã và cách bỏ dấu", "Khác"]);
     }
@@ -1341,7 +1416,7 @@ mod tests {
     #[test]
     fn the_pages_are_json_the_window_can_read() {
         let json = pages_json("");
-        assert!(json.starts_with("[{\"title\":\"Gõ chữ\",\"sections\":[{\"title\":\"\",\"items\":[{\"kind\":\"choice\",\"name\":\"InputMethod\""), "{json}");
+        assert!(json.starts_with("[{\"title\":\"Gõ chữ\",\"sections\":[{\"title\":\"\",\"items\":[{\"kind\":\"toggle\",\"name\":\"Vietnamese\""), "{json}");
         assert!(json.contains("{\"kind\":\"try\",\"label\":\"Gõ thử\""), "{json}");
         assert!(json.contains("\"title\":\"Gõ nhanh\"") && json.contains("\"title\":\"Nâng cao\""), "{json}");
         assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");

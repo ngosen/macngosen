@@ -56,6 +56,7 @@ final class InputController: IMKInputController {
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
+        LanguageSwitch.shared.sourceChanged()
         watchForPassword()
     }
 
@@ -149,7 +150,17 @@ final class InputController: IMKInputController {
             if key == 0, !now.contains(flag) { continue }
             mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms)
         }
+        // With Option or Command held first, a tap of Control or Shift is not that key alone.
+        if !now.subtracting(heldModifiers).isEmpty, !now.isDisjoint(with: [.option, .command]) { mnf_modifier(field, 0, 1, ms) }
         heldModifiers = now
+        // Clicks and shortcuts the application took are not seen here, only counted by the system.
+        let inputs = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            .reduce(UInt64(0)) { $0 + UInt64(CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)) }
+        let tapped = mnf_switch_tap(
+            now.contains(.option) ? 1 : 0, now.contains(.shift) ? 1 : 0, now.isDisjoint(with: [.control, .command]) ? 0 : 1, inputs, ms)
+        if tapped == 1, Stored.meaning(Settings.switchKey) == "option+shift", !Settings.isOff(in: client()?.bundleIdentifier() ?? "") {
+            LanguageSwitch.shared.toggle()
+        }
     }
 
     /// Control+F9 as chosen: the selection converted in place. Read and written through the
@@ -211,7 +222,8 @@ final class InputController: IMKInputController {
             if shapes { log.notice("own key") }
             return false
         }
-        let lineKey = LineKey(event, typed: typedKey(event))
+        var lineKey = LineKey(event, typed: typedKey(event))
+        lineKey.english = !Settings.vietnamese
         if !Self.line.idle {
             let answer = Self.line.meet(lineKey) { step($0) }
             if shapes { log.notice("line: \(Self.name(answer), privacy: .public) held \(Self.line.waiting, privacy: .public) idle \(Self.line.idle, privacy: .public)") }
@@ -226,7 +238,7 @@ final class InputController: IMKInputController {
         }
         let bundle = client.bundleIdentifier() ?? ""
         Settings.refresh(for: bundle)
-        let listed = isPlain(bundle)
+        let listed = isPlain(bundle) || !Settings.vietnamese
         if listed != plain {
             // Keys typed while the application was listed were not followed.
             plain = listed
@@ -439,6 +451,10 @@ final class InputController: IMKInputController {
         let bundle = client()?.bundleIdentifier() ?? ""
         Settings.refresh(for: bundle)
         let menu = NSMenu()
+        let vietnamese = NSMenuItem(title: "Gõ tiếng Việt", action: #selector(toggleVietnamese(_:)), keyEquivalent: "")
+        vietnamese.state = Settings.vietnamese ? .on : .off
+        menu.addItem(vietnamese)
+        menu.addItem(.separator())
         for (index, name) in Settings.methods.enumerated() {
             let item = NSMenuItem(title: name, action: #selector(chooseMethod(_:)), keyEquivalent: "")
             item.tag = index
@@ -477,6 +493,10 @@ final class InputController: IMKInputController {
         log.notice("settings: modern tone \(Settings.modernTone ? 1 : 0, privacy: .public)")
     }
 
+    @objc private func toggleVietnamese(_ sender: Any?) {
+        LanguageSwitch.shared.toggle()
+    }
+
     @objc private func openSettings(_ sender: Any?) {
         SettingsWindow.open()
     }
@@ -485,6 +505,7 @@ final class InputController: IMKInputController {
         guard let bundle = client()?.bundleIdentifier() else { return }
         Settings.toggleOff(in: bundle)
         log.notice("settings: off here \(Settings.isOff(in: bundle) ? 1 : 0, privacy: .public)")
+        LanguageSwitch.shared.update()
     }
 
     override func commitComposition(_ sender: Any!) {
@@ -929,6 +950,12 @@ final class InputController: IMKInputController {
         let flags: UInt
         /// What it types, for the engine.
         let char: UInt32?
+        /// Pressed after the switch to English, perhaps while keys before it still wait.
+        var english = false
+
+        static func == (one: LineKey, other: LineKey) -> Bool {
+            one.code == other.code && one.flags == other.flags && one.char == other.char
+        }
 
         init(code: UInt16, flags: UInt = 0) {
             self.code = code
@@ -980,6 +1007,12 @@ final class InputController: IMKInputController {
         }
     }
 
+    /// The word in progress ends as it is shown. Keys that wait were pressed before the switch
+    /// and keep their memory; the key after them finds the state changed by itself.
+    static func languageChanged() {
+        if line.idle { KeyboardSwitches.interrupt() }
+    }
+
     /// What a key that waited does to the text.
     private func step(_ key: LineKey) -> KeyLine<LineKey>.Step {
         if key == .erase {
@@ -990,7 +1023,9 @@ final class InputController: IMKInputController {
             mnf_console_forget(console)
             return .send
         }
-        if let edit = edit(char) { return .replace(erase: edit.erase, text: edit.text) }
+        if key.english {
+            mnf_console_forget(console)
+        } else if let edit = edit(char) { return .replace(erase: edit.erase, text: edit.text) }
         return .add(Unicode.Scalar(char).map { String(Character($0)) } ?? "")
     }
 
@@ -1340,9 +1375,14 @@ enum KeyboardSwitches {
                 Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
             }
             if !(id ?? "").hasPrefix(Bundle.main.bundleIdentifier ?? "\u{0}") {
-                count += 1
-                left?()
+                interrupt()
             }
         }
+    }
+
+    /// Whatever is remembered of the text no longer holds, in every session.
+    static func interrupt() {
+        count += 1
+        left?()
     }
 }

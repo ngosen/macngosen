@@ -258,6 +258,7 @@ final class SettingsStore: NSObject, ObservableObject {
         return [
             "listed\t\(listed ? 1 : 0)", "others\t\(others)",
             "table\t\(Stored.shipped("diacritics.timsen") == nil ? 0 : 1)",
+            "vietnamese\t\(Settings.vietnamese ? 1 : 0)",
             "accessibility\t\(granted.map { $0 ? "1" : "0" } ?? "")",
             "secure\t\(IsSecureEventInputEnabled() ? 1 : 0)",
             "version\t\(version)", "macos\t\(ProcessInfo.processInfo.operatingSystemVersionString)",

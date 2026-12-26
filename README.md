@@ -52,6 +52,7 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 ## ✨ Tính năng nổi bật
 
 - **Kiểu gõ:** Telex, VNI hoặc Telex + VNI; đặt dấu thanh kiểu cũ (`hòa`) hoặc kiểu mới (`hoà`).
+- **Chuyển Anh/Việt:** bấm `Option+Z`, hoặc bấm chữ **V**/**E** trên thanh menu. Có thể đổi sang `Option+Shift` hoặc tắt phím này trong cài đặt.
 - **Giữ đúng từ không phải tiếng Việt:** một từ như `issue` được trả lại đúng như đã gõ.
 - **Sửa chữ gõ sai và đoán dấu** *(đều tắt sẵn):* `xem phmi` → `xem phim`, `toi di hoc` → `toi đi học`. Bấm `Backspace` ngay sau khi Ngó Sen đổi chữ để lấy lại dạng đã gõ. Ngó Sen có thể học từ có dấu bạn gõ, chỉ lưu trên máy này; bạn có thể tắt việc học, quên một từ hoặc quên hết.
 - **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey; dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`.
@@ -158,9 +159,9 @@ Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hì
 
 Khi Ngó Sen là bàn phím đang dùng, mở biểu tượng bàn phím trên thanh menu, tìm phần mang tên bộ gõ rồi chọn **Cài đặt…**. Mọi thay đổi được lưu ngay và có thể hoàn tác.
 
-Ngay trong menu nhập liệu có các lựa chọn **Telex**, **VNI**, **Telex + VNI**, cách đặt dấu thanh và **Tắt trong \<tên ứng dụng\>**.
+Ngay trong menu nhập liệu có các lựa chọn **Gõ tiếng Việt**, **Telex**, **VNI**, **Telex + VNI**, cách đặt dấu thanh và **Tắt trong \<tên ứng dụng\>**.
 
-- **Gõ chữ:** chọn kiểu gõ, bật Sửa chữ gõ sai và việc học từ.
+- **Gõ chữ:** bật tắt gõ tiếng Việt, chọn phím chuyển Anh/Việt, chọn kiểu gõ, bật Sửa chữ gõ sai và việc học từ.
 - **Gõ nhanh:** quản lý bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat và viết hoa đầu câu.
 - **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng. Ứng dụng điều khiển máy từ xa và máy ảo (AnyDesk, TeamViewer, Parallels…) tắt sẵn, vì máy bên kia có bộ gõ riêng; bạn có thể bật lại.
 - **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.

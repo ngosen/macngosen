@@ -269,17 +269,12 @@ final class InputController: IMKInputController {
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
-            let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
+            let told = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
+            let settled = mnf_box_settled(told.map { Int8($0) } ?? -1, box.map { Int8($0) } ?? -1, midWord ? 1 : 0)
+            let kind = settled < 0 ? nil : UInt8(settled)
             if shapes {
-                // Looking for a sign, without the permission, that tells the terminal from the editor.
-                var line = NSRect.zero
-                let at = client.selectedRange()
-                let told = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &line)
                 log.notice(
-                    "client: kind \(kind.map(Int.init) ?? -1, privacy: .public) caret \(at.location == NSNotFound ? -1 : at.location, privacy: .public)+\(at.length, privacy: .public) line \(line.width, privacy: .public)x\(line.height, privacy: .public) told \(told?.count ?? -1, privacy: .public) length \(client.length(), privacy: .public) attributes \((client.validAttributesForMarkedText() ?? []).count, privacy: .public)"
-                )
-                log.notice(
-                    "box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public) held \(FocusedBox.held, privacy: .public) caret \(FocusedBox.caret, privacy: .public)"
+                    "box: kind \(settled, privacy: .public) told \(told.map { Int($0) } ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public) held \(FocusedBox.held, privacy: .public) caret \(FocusedBox.caret, privacy: .public)"
                 )
             }
             // A shortcut, Escape or a function key may move the focus to
@@ -287,6 +282,15 @@ final class InputController: IMKInputController {
             let plain = event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty && event.keyCode != 53
             if !plain { FocusedBox.forget() }
             FocusedBox.askSoon()
+            if !plain {
+                midWord = false
+            } else if case .char(let scalar)? = typedKey(event) {
+                midWord = scalar.properties.isAlphabetic
+            } else if event.keyCode != backspace {
+                midWord = false
+            }
+            // A word begun as marked text ends as marked text, whatever becomes known meanwhile.
+            if !composing.isEmpty, plain { return typeInStandIn(event, client: client, always: true) ?? false }
             if kind != box {
                 // Another box: nothing remembered describes it.
                 commitComposing(in: client)
@@ -338,7 +342,9 @@ final class InputController: IMKInputController {
             }
             if docs { return typePressed(event) }
         }
-        if Self.lagging.contains(bundle) || Self.gecko.contains(bundle),
+        // Not in an editor known by its class: measured, VS Code gives the caret as 1 for a few keys
+        // after a file was opened, which looks like a stand-in, and the file's first letter was replaced.
+        if !Self.boxes.contains(bundle), Self.lagging.contains(bundle) || Self.gecko.contains(bundle),
             let handled = typeInStandIn(event, client: client, everywhere: everywhere)
         {
             return handled
@@ -803,6 +809,8 @@ final class InputController: IMKInputController {
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
+    /// The last key in such a box was a letter: the next one goes on with its word.
+    private var midWord = false
     private var switches = KeyboardSwitches.count
 
     // Applications that are terminals, whichever way they are typed into.

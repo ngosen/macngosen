@@ -40,6 +40,17 @@ pub fn kind(classes: &str, held: u32, caret: Option<u32>) -> Kind {
     found
 }
 
+/// The kind to type by, from what was `told` now and the kind the key before went by.
+///
+/// Measured: while VS Code shows its suggestions the focused element is a row of that list, and the
+/// box typed into is told as another one in the middle of a word.
+pub fn settled(told: Option<Kind>, before: Option<Kind>, mid_word: bool) -> Option<Kind> {
+    match (told, before) {
+        (None | Some(Kind::Other), Some(Kind::Editor | Kind::Terminal)) if mid_word => before,
+        _ => told,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +88,23 @@ mod tests {
     #[test]
     fn a_box_that_claims_both_is_a_terminal() {
         assert_eq!(kind("native-edit-context xterm-helper-textarea", 0, Some(0)), Kind::Terminal);
+    }
+
+    #[test]
+    fn a_list_that_opens_in_mid_word_does_not_change_the_box() {
+        for before in [Kind::Editor, Kind::Terminal] {
+            assert_eq!(settled(Some(Kind::Other), Some(before), true), Some(before));
+            assert_eq!(settled(None, Some(before), true), Some(before));
+            // Between words the answer counts.
+            assert_eq!(settled(Some(Kind::Other), Some(before), false), Some(Kind::Other));
+            assert_eq!(settled(None, Some(before), false), None);
+        }
+    }
+
+    #[test]
+    fn a_box_that_says_what_it_is_is_believed_at_once() {
+        assert_eq!(settled(Some(Kind::Terminal), Some(Kind::Editor), true), Some(Kind::Terminal));
+        assert_eq!(settled(Some(Kind::MirroredTerminal), Some(Kind::Terminal), true), Some(Kind::MirroredTerminal));
+        assert_eq!(settled(None, Some(Kind::Other), true), None);
     }
 }

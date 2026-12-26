@@ -302,6 +302,26 @@ final class InputController: IMKInputController {
         #if FAULTS
             if chromium, faulted("no-accessibility") { everywhere = true }
         #endif
+        if everywhere, Self.barOnTop.contains(bundle) {
+            // A word being composed is finished the way it was begun.
+            if composing.isEmpty {
+                let began = Date()
+                let front = NSWorkspace.shared.frontmostApplication
+                let top = front?.bundleIdentifier == bundle ? CaretPlace.below(topOf: client, in: front?.processIdentifier ?? 0) : nil
+                let page = mnf_place_on_page(top ?? -1) != 0
+                if page != onPage {
+                    // Another box: nothing remembered describes it.
+                    onPage = page
+                    plainLetters = 0
+                    mnf_console_forget(console)
+                    mnf_moved(field)
+                }
+                if shapes {
+                    log.notice("place: top \(top ?? -1, privacy: .public) page \(self.onPage, privacy: .public) took \(Date().timeIntervalSince(began) * 1000, privacy: .public) ms")
+                }
+            }
+            everywhere = !onPage
+        }
         if Self.browserFamilies.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
             // A shortcut, Tab, Escape or a function key may move the focus.
@@ -675,6 +695,16 @@ final class InputController: IMKInputController {
     ]
 
     static let browserFamilies = chromium.union(gecko)
+
+    /// Chromium browsers whose address bar is always at the top of the window. Measured in Chrome
+    /// and Edge. Not here: Arc and others that open it over the page, and Vivaldi, which can have
+    /// it at the bottom.
+    private static let barOnTop: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium", "com.microsoft.edgemac",
+        "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+    ]
+    /// The last word began in a page, by the caret's place.
+    private var onPage = false
 
     /// Measured in VS Code.
     private static let code: Set<String> = [

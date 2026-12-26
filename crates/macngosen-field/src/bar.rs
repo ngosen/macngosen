@@ -26,9 +26,27 @@ pub fn is_address_bar(roles: &str) -> bool {
     toolbar && window
 }
 
+/// Where the pages of a Chromium browser begin at the earliest, in points below the top edge of
+/// the window: tabs and toolbar are above.
+const PAGE_TOP: f64 = 84.0;
+
+/// Whether a caret `top` points below the top edge of its window is in a page and not in the
+/// address bar. A place that is not known (negative) is not.
+pub fn on_page(top: f64) -> bool {
+    top >= PAGE_TOP
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_address_bar;
+    use super::{is_address_bar, on_page};
+
+    #[test]
+    fn a_caret_in_the_toolbar_or_nowhere_is_not_on_a_page() {
+        assert!(!on_page(52.0));
+        assert!(!on_page(-1.0));
+        assert!(!on_page(f64::NAN));
+        assert!(on_page(120.0));
+    }
 
     #[test]
     fn a_text_field_in_the_toolbar_is_the_address_bar() {

@@ -339,6 +339,7 @@ func usage() -> Never {
                  --allow-other-tools run although another typing tool is running
                  --composed with omnibox: the browser is composed as marked text (no Accessibility
                             permission for the input method), so no word meets a suggestion
+                 --own-profile       with web: a Chromium browser starts with a profile of the run's own
                  --capitals          with marks in web and document: the capital that
                                      starts a sentence is on and its cases are typed
                  --pairs             the same for two spaces and two hyphens

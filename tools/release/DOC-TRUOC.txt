@@ -14,8 +14,8 @@ CÀI
 
 GÕ KHÔNG GẠCH CHÂN
 Cài xong là gõ được tiếng Việt, không cần cấp quyền nào. Trong Google Docs, VS Code,
-thanh địa chỉ của Chrome và Edge, các trình duyệt họ Chrome khác, Warp và một số
-terminal khác, chữ đang gõ có gạch chân.
+thanh địa chỉ của Chrome, Edge, Brave, Opera và Helium, các trình duyệt họ Chrome
+khác, Warp và một số terminal khác, chữ đang gõ có gạch chân.
 Muốn hết gạch chân, cấp quyền Trợ năng (Accessibility) cho Ngó Sen trong
 Cài đặt hệ thống > Quyền riêng tư & Bảo mật; tên mục tuỳ bản macOS.
 Cài bản mới thì phải xoá Ngó Sen khỏi danh sách đó rồi thêm lại.

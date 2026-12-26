@@ -302,13 +302,14 @@ final class InputController: IMKInputController {
         #if FAULTS
             if chromium, faulted("no-accessibility") { everywhere = true }
         #endif
-        if everywhere, Self.barOnTop.contains(bundle) {
+        if everywhere, Self.barNamesNothing.contains(bundle) {
             // A word being composed is finished the way it was begun.
             if composing.isEmpty {
-                let began = Date()
-                let front = NSWorkspace.shared.frontmostApplication
-                let top = front?.bundleIdentifier == bundle ? CaretPlace.below(topOf: client, in: front?.processIdentifier ?? 0) : nil
-                let page = mnf_place_on_page(top ?? -1) != 0
+                // Read in Chromium's source and measured: its pages name the attributes they take
+                // in marked text, this one among them, and the browser's own boxes, the address
+                // bar first, do not. Needs no permission.
+                let named = (client.validAttributesForMarkedText() ?? []).compactMap { $0 as? String }
+                let page = named.contains("NSTextInputReplacementRangeAttributeName")
                 if page != onPage {
                     // Another box: nothing remembered describes it.
                     onPage = page
@@ -316,9 +317,7 @@ final class InputController: IMKInputController {
                     mnf_console_forget(console)
                     mnf_moved(field)
                 }
-                if shapes {
-                    log.notice("place: top \(top ?? -1, privacy: .public) page \(self.onPage, privacy: .public) took \(Date().timeIntervalSince(began) * 1000, privacy: .public) ms")
-                }
+                if shapes { log.notice("box: attributes \(named.count, privacy: .public) page \(page, privacy: .public)") }
             }
             everywhere = !onPage
         }
@@ -696,14 +695,15 @@ final class InputController: IMKInputController {
 
     static let browserFamilies = chromium.union(gecko)
 
-    /// Chromium browsers whose address bar is always at the top of the window. Measured in Chrome
-    /// and Edge. Not here: Arc and others that open it over the page, and Vivaldi, which can have
-    /// it at the bottom.
-    private static let barOnTop: Set<String> = [
-        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium", "com.microsoft.edgemac",
-        "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+    /// Measured: the address bar does not name what a page names. Not Vivaldi, which draws its bar
+    /// as a page, nor a browser with a bar of its own that was not measured.
+    private static let barNamesNothing: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium",
+        "com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+        "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
+        "com.operasoftware.Opera", "net.imput.helium",
     ]
-    /// The last word began in a page, by the caret's place.
+    /// The last word began in a page.
     private var onPage = false
 
     /// Measured in VS Code.

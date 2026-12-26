@@ -337,6 +337,16 @@ func runWeb(bundle: String, mode: String) -> Int32 {
             let made = try firefoxProfile()
             profile = made
             try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--profile", made.path, "--new-instance", server.url])
+        } else if CommandLine.arguments.contains("--own-profile") {
+            let made = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: made, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            profile = made
+            try run(
+                "/usr/bin/open",
+                [
+                    "-n", "-b", bundle, "--args", "--user-data-dir=\(made.path)", "--no-first-run", "--no-default-browser-check",
+                    "--use-mock-keychain", "--new-window", server.url,
+                ])
         } else {
             try run("/usr/bin/open", ["-n", "-b", bundle, "--args", "--new-window", server.url])
         }

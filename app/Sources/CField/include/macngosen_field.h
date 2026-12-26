@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 37
+#define MNF_ABI_VERSION 38
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -112,6 +112,8 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+// The line up to the caret as the terminal shows it after the last key; null when unreadable.
+void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 // What kept the last key from rewriting its word: 0 nothing, 1 hidden input, 2 the
 // terminals could not be asked.
 uint8_t mnf_console_kept(const MnfConsole *console);

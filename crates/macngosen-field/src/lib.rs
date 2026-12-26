@@ -13,6 +13,7 @@ pub mod ffi;
 pub mod memory;
 pub mod plain;
 mod reopen;
+mod screen;
 pub mod settings;
 pub mod tty;
 

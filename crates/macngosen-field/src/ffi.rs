@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 37;
+pub const ABI_VERSION: u32 = 38;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -390,6 +390,21 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
             }
         }
     })
+}
+
+/// The line up to the caret as the terminal shows it after the last key, `len` UTF-16 units;
+/// null when it could not be read.
+///
+/// # Safety
+/// As [`mnf_console_free`]. `line` is null or points to `len` readable units.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_screen(console: *mut Console, line: *const u16, len: usize) {
+    let Some(console) = (unsafe { console.as_mut() }) else { return };
+    let line = (!line.is_null()).then(|| String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(line, len) }));
+    guard(|| {
+        console.screen(line.as_deref());
+        0
+    });
 }
 
 /// What kept the last key from rewriting its word in a terminal: 0 nothing, 1 hidden input, 2 its

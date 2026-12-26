@@ -163,6 +163,25 @@ final class InputController: IMKInputController {
         }
     }
 
+    /// iTerm2 sends a key on to the shell although it was taken, unless text came of it (measured,
+    /// and read in its source). An invisible character held as marked text for that moment counts
+    /// as text and never reaches the shell.
+    private func hideKey(from client: IMKTextInput) {
+        let bundle = client.bundleIdentifier() ?? ""
+        guard Self.consoles.contains(bundle) || Self.erasing.contains(bundle) || Self.leaking.contains(bundle) else { return }
+        let nowhere = NSRange(location: NSNotFound, length: 0)
+        client.setMarkedText("\u{200B}", selectionRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+        // Once this key has been answered, and long before a hand presses the next.
+        DispatchQueue.main.async { client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: nowhere) }
+    }
+
+    /// Z with Option alone, when that is the key chosen. Caps Lock does not matter.
+    private func isSwitchKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        return mnf_switch_key(
+            Stored.lines(), flags.contains(.option) ? 1 : 0, flags.isDisjoint(with: [.shift, .control, .command]) ? 0 : 1) == 1
+    }
+
     /// Control+F9 as chosen: the selection converted in place. Read and written through the
     /// client, so nothing passes through the clipboard. True when the key is the chosen one,
     /// also when nothing was replaced: it is then not the application's.
@@ -221,6 +240,13 @@ final class InputController: IMKInputController {
         if isOwn(event) {
             if shapes { log.notice("own key") }
             return false
+        }
+        // Before the line: keys that wait there keep the language they were typed in.
+        if event.keyCode == 6, isSwitchKey(event), !Settings.isOff(in: client.bundleIdentifier() ?? "") {
+            // Held down it does not flicker between the two.
+            if !event.isARepeat { LanguageSwitch.shared.toggle() }
+            hideKey(from: client)
+            return true
         }
         var lineKey = LineKey(event, typed: typedKey(event))
         lineKey.english = !Settings.vietnamese

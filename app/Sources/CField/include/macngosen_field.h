@@ -77,8 +77,10 @@ void mnf_moved(MnfField *field);
    the lock key alone keeps the word as it is shown. */
 void mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
 void mnf_erased(MnfField *field);
-/* The modifiers held now (other: Control or Command) and how many key presses, clicks and scrolls
+/* mnf_switch_key: whether Z with these modifiers switches the language, `stored` as for the pages.
+   mnf_switch_tap: the modifiers held now (other: Control or Command) and how many key presses, clicks and scrolls
    there have been. 1 when this completes a tap of Option and Shift together. */
+uint8_t mnf_switch_key(const char *stored, uint8_t option, uint8_t other);
 uint8_t mnf_switch_tap(uint8_t option, uint8_t shift, uint8_t other, uint64_t inputs, uint64_t now_ms);
 void mnf_password_seen(MnfField *field);
 // The row of the decision table that refused the last key, 0 for none.

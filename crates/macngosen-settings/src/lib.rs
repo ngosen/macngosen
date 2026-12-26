@@ -152,6 +152,11 @@ pub fn is_convert_key(stored: &str, shift: bool, option: bool, command: bool) ->
     }
 }
 
+/// Whether Z with these modifiers switches between Vietnamese and English; `other`: any but Option.
+pub fn is_switch_key(stored: &str, option: bool, other: bool) -> bool {
+    option && !other && meaning("SwitchKey", find(stored, "SwitchKey")) == Some("option+z")
+}
+
 /// The selection converted by the stored Convert settings, or `None` when there is nothing to
 /// put in its place: no text, text that is not in the source charset, or text left as it was.
 pub fn convert_selection(stored: &str, text: &str) -> Option<String> {
@@ -1369,6 +1374,15 @@ mod tests {
         assert_eq!(meaning("Vietnamese", Some("0")), Some("0"));
         assert_eq!(meaning("SwitchKey", Some("off")), Some("off"));
         assert!(kinds().contains("Vietnamese\tnumber\n") && kinds().contains("SwitchKey\ttext\n"));
+    }
+
+    #[test]
+    fn option_z_switches_only_alone_and_when_chosen() {
+        assert!(is_switch_key("", true, false));
+        assert!(!is_switch_key("", false, false));
+        assert!(!is_switch_key("", true, true));
+        assert!(!is_switch_key("SwitchKey\toption+shift\n", true, false));
+        assert!(!is_switch_key("SwitchKey\toff\n", true, false));
     }
 
     #[test]

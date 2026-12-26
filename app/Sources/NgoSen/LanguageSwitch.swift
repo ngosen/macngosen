@@ -6,31 +6,21 @@ import os
 /// Vietnamese or English, one state for all applications: the key that switches, and the V or E
 /// on the menu bar.
 ///
-/// The key is a hot key of the system and not one caught among typed keys, so it also works where
-/// the application takes its shortcuts first or no text field has the focus. It is held only while
-/// this input method is selected and the application in front is not switched off: a remote
-/// desktop's keys belong to the other computer.
+/// The key is caught among the keys typed, so it needs a text field. Measured on macOS 27.3: a hot
+/// key of the system is taken from the application but never handed to an input method's process.
 final class LanguageSwitch: NSObject {
     static let shared = LanguageSwitch()
     private let log = Logger(subsystem: "io.github.ngosen.inputmethod", category: "switch")
 
     private var icon: NSStatusItem?
-    private var hotKey: EventHotKeyRef?
     private var selected = false
     /// The state last acted on.
     private var vietnamese = Settings.vietnamese
 
-    private static let watched = [Settings.vietnameseKey, Settings.switchKey, Settings.plainKey, Stored.rulesKey]
+    private static let watched = [Settings.vietnameseKey, Settings.plainKey, Stored.rulesKey]
 
     func start() {
         for name in Self.watched { Stored.defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
-        var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(
-            GetApplicationEventTarget(),
-            { _, _, _ in
-                LanguageSwitch.shared.toggle()
-                return noErr
-            }, 1, &pressed, nil, nil)
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(sourceChanged),
             name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
@@ -70,27 +60,14 @@ final class LanguageSwitch: NSObject {
         return Settings.isOff(in: bundle)
     }
 
-    /// Brings the open word, the key and the icon in line with what is stored and selected.
+    /// Brings the open word and the icon in line with what is stored and selected.
     func update() {
         if vietnamese != Settings.vietnamese {
             vietnamese.toggle()
             log.notice("typing: \(self.vietnamese ? "Vietnamese" : "English", privacy: .public)")
             InputController.languageChanged()
         }
-        let off = frontIsOff
-        hold(selected && !off && Stored.meaning(Settings.switchKey) == "option+z")
-        show(off: off)
-    }
-
-    private func hold(_ wanted: Bool) {
-        if wanted, hotKey == nil {
-            let id = EventHotKeyID(signature: 0x4E47_5345, id: 1)
-            let status = RegisterEventHotKey(UInt32(kVK_ANSI_Z), UInt32(optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
-            if status != noErr { log.error("switch key refused: \(status, privacy: .public)") }
-        } else if !wanted, let key = hotKey {
-            UnregisterEventHotKey(key)
-            hotKey = nil
-        }
+        show(off: frontIsOff)
     }
 
     private func show(off: Bool) {
@@ -109,9 +86,9 @@ final class LanguageSwitch: NSObject {
         item.button?.image = vietnamese ? Self.v : Self.e
         // Neither language is typed by this input method there.
         item.button?.appearsDisabled = off
-        let state = vietnamese ? "Đang gõ tiếng Việt" : "Đang gõ tiếng Anh"
-        item.button?.toolTip = off ? "Ngó Sen đang tắt trong ứng dụng này" : "\(state). Bấm để đổi."
-        item.button?.setAccessibilityLabel("Ngó Sen: \(off ? "tắt trong ứng dụng này" : state.lowercased())")
+        let state = vietnamese ? "đang gõ tiếng Việt" : "đang gõ tiếng Anh"
+        item.button?.toolTip = off ? "Ngó Sen đang tắt trong ứng dụng này" : "Ngó Sen \(state). Bấm để đổi."
+        item.button?.setAccessibilityLabel("Ngó Sen: \(off ? "tắt trong ứng dụng này" : state)")
     }
 
     private static let v = letter("V", filled: true)

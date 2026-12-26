@@ -984,6 +984,17 @@ pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
 }
 
+/// 1 when Z with these modifiers (1 or 0 each; `other`: any but Option) is the key that switches
+/// between Vietnamese and English.
+///
+/// # Safety
+/// `stored` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_switch_key(stored: *const std::ffi::c_char, option: u8, other: u8) -> u8 {
+    let stored = unsafe { c_text(stored) }.unwrap_or("");
+    u8::from(catch_unwind(|| macngosen_settings::is_switch_key(stored, option == 1, other == 1)).unwrap_or(false))
+}
+
 /// The modifiers held now (1 or 0 each; `other`: Control or Command), with how many key presses,
 /// clicks and scrolls there have been. 1 when this completes a tap of Option and Shift together.
 #[unsafe(no_mangle)]

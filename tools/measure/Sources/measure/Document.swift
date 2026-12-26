@@ -150,9 +150,9 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
                 Plain.on(bundle)
                 try $0.language("vieejt ~")
                 Plain.off()
-                try $0.line("vieejt")
+                try $0.line(" vieejt")
             // VS Code wraps lines with it.
-            }, marks: bundle == "com.microsoft.VSCode" ? "vieejt việt" : "vieejt Ωviệt", abc: "vieejt Ωvieejt")
+            }, marks: bundle == "com.microsoft.VSCode" ? "vieejt  việt" : "vieejt Ω việt", abc: "vieejt Ω vieejt")
         let extra = Language.on && !languageTap ? [offCase] : []
         for test in Plain.mode == "switched" ? [switchedCase(bundle)] : optionCases.map({ $0 + extra }) ?? (Method.vni ? vniCases : documentCases) {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }

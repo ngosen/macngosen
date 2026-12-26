@@ -288,6 +288,16 @@ func ask(_ program: String, into file: String) -> (Target) throws -> Void {
     }
 }
 
+/// The mark forgotten before the Space, typed after Backspace.
+let reopened = Case(
+    name: "reopened",
+    steps: {
+        try $0.line("echo vieet ")
+        try $0.key(backspace)
+        try $0.line("j > reopened")
+        try $0.key(enter)
+    }, marks: "việt", passive: "vieetj")
+
 let cases = [
     Case(name: "1", steps: { try $0.line("echo xin chaof banj > 1"); try $0.key(enter) }, marks: "xin chào bạn", passive: "xin chaof banj"),
     Case(
@@ -318,6 +328,7 @@ let cases = [
     Case(name: "6", steps: { try $0.line("echo vieejt > 6"); try $0.key(enter) }, marks: "việt", passive: "vieejt"),
     Case(name: "7", steps: ask("p2", into: "7"), marks: "banj as", passive: "banj as", known: true),
     Case(name: "8", steps: ask("p3", into: "8"), marks: "banj as", passive: "banj as", known: true),
+    reopened,
 ]
 
 // MARK: Run

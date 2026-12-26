@@ -200,6 +200,13 @@ func ordinaryCases(_ field: String) -> [WebCase] {
                 try target.key(backspace)
                 try target.line("eejt")
             }, marks: "việt", abc: "vieeejt"),
+        WebCase(
+            name: "\(field) mark after the space", field: field, before: [],
+            steps: { target, _ in
+                try target.line("vieet ")
+                try target.key(backspace)
+                try target.line("j ")
+            }, marks: "việt ", abc: "vieetj "),
         WebCase(name: "\(field) english", field: field, before: [], steps: { target, _ in try target.line("issue ") }, marks: "issue ", abc: "issue "),
         // The caret moved into the text: the letter goes in where it
         // stands and nothing around it changes.

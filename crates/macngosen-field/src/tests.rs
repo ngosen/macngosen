@@ -1427,3 +1427,49 @@ fn an_edit_at_enter_that_left_the_old_word_is_lost() {
     assert!(!field.settle(field.edit_serial(), Some("isue\n"), Some(5)));
     assert!(field.banned());
 }
+
+fn typed_with_backspace(mut fake: Fake, keys: &str) -> String {
+    let mut field = Field::new();
+    for c in keys.chars() {
+        if c == '<' {
+            fake.text.pop();
+            fake.old_answer = None;
+            field.erased();
+        } else {
+            fake.key(&mut field, Key::Char(c));
+        }
+    }
+    assert!(!field.banned(), "{keys}");
+    fake.text
+}
+
+#[test]
+fn word_given_back_as_keys_takes_its_mark_after_backspace() {
+    for lags in [false, true] {
+        for (keys, shown) in [
+            ("vieet <j", "việt"),
+            ("xin vieet <j nam", "xin việt nam"),
+            ("vieet <<tj", "việt"),
+            ("issue <s", "issues"),
+        ] {
+            let mut fake = Fake::new("");
+            fake.lagging = lags;
+            if lags && keys.contains("<<") {
+                // Two Backspaces there leave the word unknown, as for any other word.
+                continue;
+            }
+            assert_eq!(typed_with_backspace(fake, keys), shown, "{keys} lags {lags}");
+        }
+    }
+}
+
+#[test]
+fn reopened_word_is_left_alone_after_the_caret_moved() {
+    let (mut field, mut fake) = (Field::new(), Fake::new(""));
+    fake.keys(&mut field, "vieet ");
+    fake.text.pop();
+    field.erased();
+    field.moved();
+    fake.keys(&mut field, "j");
+    assert_eq!(fake.text, "vieetj");
+}

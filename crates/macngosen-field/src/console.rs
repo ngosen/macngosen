@@ -4,6 +4,7 @@
 //! wingosen does for consoles.
 
 use crate::Answer;
+use crate::reopen::{Reopen, retype};
 use wingosen_typing::{ConsoleErase, ConsoleTail, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -18,6 +19,7 @@ pub enum Sent {
 pub struct Console {
     tail: ConsoleTail,
     word: Word,
+    reopen: Reopen,
     /// The settings changes this terminal has taken up.
     settings_seen: u64,
     /// The keys of an abbreviation with a digit or a symbol, which the word ends at.
@@ -38,6 +40,7 @@ impl Console {
     pub fn forget(&mut self) {
         self.tail.reset();
         self.word.reset();
+        self.reopen.forget();
         self.symbols.forget();
         self.shown.clear();
     }
@@ -51,6 +54,7 @@ impl Console {
     /// Backspace, typed by the terminal.
     pub fn erased(&mut self) {
         self.tail.back();
+        self.reopen.erased();
         self.symbols.key(RunKey::Back, false);
         self.shown.pop();
     }
@@ -124,6 +128,7 @@ impl Console {
             if let Some((erase, text)) = found {
                 self.tail.reset();
                 self.word.reset();
+                self.reopen.forget();
                 self.shown.clear();
                 let answer = hidden();
                 if answer != Answer::No {
@@ -158,6 +163,7 @@ impl Console {
             // A word begun by the old rules is not followed any further.
             self.settings_seen = crate::settings::changes();
             self.word.reload();
+            self.reopen.forget();
             self.tail.reset();
         }
         let before = self.tail.word().to_owned();
@@ -166,12 +172,17 @@ impl Console {
         } else {
             self.word.sync(&before);
         }
-        let changes = if is_word_char(ch) || self.word.composes_with(ch) {
-            self.word.would_change(ch)
+        let letter = is_word_char(ch) || self.word.composes_with(ch);
+        let again = if letter { self.reopen.key(ch, &before) } else { None };
+        let changes = if letter {
+            again.is_some() || self.word.would_change(ch)
         } else {
             !before.is_empty() && self.word.is_word_end(ch) && self.word.end_changes(ch)
         };
         if !changes {
+            if !letter {
+                self.reopen.ended_as_typed(&before);
+            }
             self.tail.push(ch);
             return Sent::Pass;
         }
@@ -181,11 +192,26 @@ impl Console {
             self.forget();
             return Sent::Pass;
         }
-        let new = self.word.type_key(ch, &before).to_owned();
+        let new = match again {
+            Some(keys) => {
+                self.word.reset();
+                let Some(new) = retype(&mut self.word, &keys) else {
+                    self.forget();
+                    return Sent::Pass;
+                };
+                new
+            }
+            None => self.word.type_key(ch, &before).to_owned(),
+        };
         if self.word.take_reach() > 0 {
             // A key moved back across a space: not offered here.
             self.forget();
             return Sent::Pass;
+        }
+        if letter {
+            self.reopen.forget();
+        } else {
+            self.reopen.ended(&before, &new);
         }
         self.tail.replace_word(&new);
         Sent::Text(console_rewrite(&before, &new, ConsoleErase::Del))
@@ -304,5 +330,61 @@ mod tests {
         console.forget();
         line.0 = "about".to_owned();
         assert_eq!(console.key('s', || Answer::No), Sent::Pass);
+    }
+
+    /// Types `keys`, `<` being Backspace.
+    fn typed_with_backspace(keys: &str) -> String {
+        let (mut console, mut line) = (Console::new(), Line::default());
+        for c in keys.chars() {
+            if c == '<' {
+                console.erased();
+                line.0.pop();
+                continue;
+            }
+            match console.key(c, || Answer::No) {
+                Sent::Pass => line.take(c.encode_utf8(&mut [0; 4])),
+                Sent::Text(text) => line.take(&text),
+            }
+        }
+        line.0
+    }
+
+    #[test]
+    fn word_given_back_as_keys_takes_its_mark_after_backspace() {
+        for (keys, shown) in [
+            ("vieet <j", "việt"),
+            ("moot <j", "một"),
+            ("vieet, <j", "vieet,j"),
+            ("vieet,<j", "việt"),
+            ("vieet < <j", "việt"),
+            ("vieet <<tj", "việt"),
+            ("vieet <<<etj hai", "việt hai"),
+            ("vieet <j ", "việt "),
+        ] {
+            assert_eq!(typed_with_backspace(keys), shown, "{keys}");
+        }
+    }
+
+    #[test]
+    fn english_word_reopened_stays_english() {
+        for (keys, shown) in [("issue <s", "issues"), ("issue <s ", "issues "), ("googl <e ", "google "), ("vieet <x ", "vieetx ")] {
+            assert_eq!(typed_with_backspace(keys), shown, "{keys}");
+        }
+    }
+
+    #[test]
+    fn reopened_word_is_left_alone_when_input_is_hidden_or_forgotten() {
+        for forget in [false, true] {
+            let mut console = Console::new();
+            for c in "vieet ".chars() {
+                console.key(c, || Answer::No);
+            }
+            console.erased();
+            if forget {
+                console.forget();
+            }
+            assert_eq!(console.key('j', || Answer::Yes), Sent::Pass);
+            assert_eq!(console.key('j', || Answer::No), Sent::Pass);
+        }
     }
 }

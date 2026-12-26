@@ -24,6 +24,8 @@ pub struct Console {
     symbols: SymbolRun,
     /// What the line shows for those keys: the same, unless typing changed a letter.
     shown: String,
+    /// The answer that kept the last key from rewriting its word.
+    kept: Option<Answer>,
 }
 
 impl Console {
@@ -38,6 +40,12 @@ impl Console {
         self.word.reset();
         self.symbols.forget();
         self.shown.clear();
+    }
+
+    /// Why the last key left its word alone although it would have changed it: hidden input, or
+    /// terminals that could not be asked. For the log.
+    pub fn kept(&self) -> Option<Answer> {
+        self.kept
     }
 
     /// Backspace, typed by the terminal.
@@ -106,6 +114,7 @@ impl Console {
         // Asked at most once for a key.
         let mut hides = Some(hides_input);
         let mut hidden = move || hides.take().map_or(Answer::Unknown, |ask| ask());
+        self.kept = None;
         let run = self.symbols.key(if ch == ' ' { RunKey::Space } else { RunKey::Typed(ch) }, false);
         if let Some(run) = run {
             // Only keys the line shows as typed: nothing can be read here to tell otherwise.
@@ -116,7 +125,9 @@ impl Console {
                 self.tail.reset();
                 self.word.reset();
                 self.shown.clear();
-                if hidden() != Answer::No {
+                let answer = hidden();
+                if answer != Answer::No {
+                    self.kept = Some(answer);
                     return Sent::Pass;
                 }
                 return Sent::Text(format!("{}{text} ", "\u{7f}".repeat(erase)));
@@ -164,7 +175,9 @@ impl Console {
             self.tail.push(ch);
             return Sent::Pass;
         }
-        if hides_input() != Answer::No {
+        let answer = hides_input();
+        if answer != Answer::No {
+            self.kept = Some(answer);
             self.forget();
             return Sent::Pass;
         }
@@ -235,6 +248,19 @@ mod tests {
     fn hidden_input_is_never_rewritten() {
         for hides in [Answer::Yes, Answer::Unknown] {
             assert_eq!(typed_with("banj as dd", hides), "banj as dd");
+        }
+    }
+
+    #[test]
+    fn what_kept_a_word_plain_is_told_until_the_next_key() {
+        for hides in [Answer::Yes, Answer::Unknown] {
+            let mut console = Console::new();
+            console.key('a', || hides);
+            assert_eq!(console.kept(), None);
+            console.key('s', || hides);
+            assert_eq!(console.kept(), Some(hides));
+            console.key('a', || hides);
+            assert_eq!(console.kept(), None);
         }
     }
 

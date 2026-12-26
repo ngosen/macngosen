@@ -7,7 +7,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 35;
+pub const ABI_VERSION: u32 = 36;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -390,6 +390,20 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
             }
         }
     })
+}
+
+/// What kept the last key from rewriting its word in a terminal: 0 nothing, 1 hidden input, 2 its
+/// terminals could not be asked.
+///
+/// # Safety
+/// `console` is null or came from [`mnf_console_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_kept(console: *const Console) -> u8 {
+    match unsafe { console.as_ref() }.and_then(Console::kept) {
+        None | Some(Answer::No) => 0,
+        Some(Answer::Yes) => 1,
+        Some(Answer::Unknown) => 2,
+    }
 }
 
 /// `mnf_console_key` for a word composed as marked text: the erase

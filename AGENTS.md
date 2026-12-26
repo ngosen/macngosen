@@ -88,13 +88,16 @@ process; which names are valid is decided in Rust, the stored choice is compared
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
 applications the old end of the word is removed with Backspace keys pressed for the user and the new
-end typed as key events; WezTerm goes the same way. Hyper, Tabby, Ghostty, kitty, Alacritty and Rio
-do too with one more Backspace, as they let the key that caused the edit through; cmux takes erase characters as iTerm2 does
-and needs no permission (all measured 25-26/12/2026). The maintainer's rule (26/12/2026): without the permission every application still types
+end typed as key events. Alacritty and Rio
+do too with one more Backspace, as they let the key that caused the edit through. Ghostty, kitty, WezTerm, Hyper, Tabby and
+cmux take erase characters as iTerm2 does and need no permission; Ghostty and kitty drop text that starts with a
+control character, so the key itself goes first and is erased too (`dropsLeadingErase`). Hyper and Tabby lose letters when a
+machine types 3 ms apart, not at 15 ms (all measured 25-26/12/2026). A terminal says in the log what kept marks out of it
+(`terminal: …`). The maintainer's rule (26/12/2026): without the permission every application still types
 Vietnamese, underlined where it cannot be direct. So these terminals are composed as marked text then, never while
-a shell of theirs hides input or cannot be found. Ghostty, kitty, Alacritty and Rio drop the Enter that ends a composed
-word: the first two take it as text with the word, the others let it through once the marked text is cleared
-after the commit. The one password signal is the application in front holding Secure
+a shell of theirs hides input or cannot be found. Alacritty and Rio drop the Enter that ends a composed
+word unless the marked text is cleared after the commit. In VS Code a word is also composed while it is not known which box
+has the focus. The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself

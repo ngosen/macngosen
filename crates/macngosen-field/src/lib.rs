@@ -149,6 +149,16 @@ impl Pending {
     }
 }
 
+/// The word of a lagging application as it was before Backspace, which takes away a suggestion
+/// first and a letter only when there is none.
+struct Erased {
+    typed: String,
+    keys: String,
+    owed: bool,
+    caret: u64,
+    times: usize,
+}
+
 /// One input session: the word being typed and whether rewriting is banned.
 pub struct Field {
     word: Word,
@@ -188,6 +198,8 @@ pub struct Field {
     owed: bool,
     /// Where the caret is at the next key if nothing but the keys moved it.
     next_caret: Option<u64>,
+    /// What Backspace may have left untouched, until the next answer tells.
+    erased: Option<Erased>,
     /// The word was worked out from its keys once, in an address bar: the
     /// keys go on deciding it to its end.
     in_bar: bool,
@@ -235,6 +247,7 @@ impl Field {
             keys: Some(String::new()),
             owed: false,
             next_caret: None,
+            erased: None,
             in_bar: false,
             quick: QuickPunct::default(),
             capital: Capitalizer::default(),
@@ -280,6 +293,7 @@ impl Field {
         self.edit_ban = false;
         self.pending = None;
         self.reopen.forget();
+        self.erased = None;
         self.word.reset();
         self.typed.clear();
         self.unknown_word = false;
@@ -299,6 +313,7 @@ impl Field {
         self.pending = None;
         self.word.moved();
         self.reopen.forget();
+        self.erased = None;
         self.typed.clear();
         self.unknown_word = true;
         self.may_be_old = true;
@@ -314,6 +329,7 @@ impl Field {
         self.pending = None;
         self.password_ban = true;
         self.reopen.forget();
+        self.erased = None;
         self.word.reset();
         self.drop_keys();
     }
@@ -380,6 +396,13 @@ impl Field {
         self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
         self.reopen.erased();
+        self.erased = match (self.erased.take(), self.keys.as_ref(), self.next_caret) {
+            (Some(erased), ..) => Some(Erased { times: erased.times + 1, ..erased }),
+            (None, Some(keys), Some(caret)) if !self.typed.is_empty() => {
+                Some(Erased { typed: self.typed.clone(), keys: keys.clone(), owed: self.owed, caret, times: 1 })
+            }
+            _ => None,
+        };
         // One character on screen can be several keys.
         self.drop_keys();
         if self.typed.pop().is_none() {
@@ -678,9 +701,39 @@ impl Field {
         Some(Outcome::Replace(edit))
     }
 
+    /// In an address bar the first Backspace took the suggestion, not a letter, when the answer
+    /// shows one letter more than was counted, with the caret behind it.
+    fn keep_after_suggestion(&mut self, erased: Erased, reading: &Reading) {
+        let gone = erased.times - 1;
+        let left = erased.typed.chars().count().saturating_sub(gone);
+        let typed: String = erased.typed.chars().take(left).collect();
+        let caret = erased.typed[typed.len()..].encode_utf16().count() as u64;
+        let caret = erased.caret.checked_sub(caret);
+        if !reading.address_bar
+            || reading.idle
+            || typed.is_empty()
+            || reading.before.and_then(trailing_word) != Some(typed.as_str())
+            || reading.selection.map(|s| s.0) != caret
+        {
+            return;
+        }
+        self.typed = typed;
+        self.unknown_word = false;
+        self.may_be_old = false;
+        self.ended = None;
+        self.next_caret = caret;
+        if gone == 0 {
+            self.keys = Some(erased.keys);
+            self.owed = erased.owed;
+        }
+    }
+
     fn typed_key(&mut self, key: Key, reading: &Reading) -> Outcome {
         if !reading.lagging {
             return self.decide(key, reading);
+        }
+        if let Some(erased) = self.erased.take() {
+            self.keep_after_suggestion(erased, reading);
         }
         let Key::Char(ch) = key else {
             // A word is put back at the end of a line only when the answer
@@ -1125,6 +1178,7 @@ impl Field {
         self.drop_keys();
         self.edit_ban = true;
         self.reopen.forget();
+        self.erased = None;
         self.word.reset();
     }
 

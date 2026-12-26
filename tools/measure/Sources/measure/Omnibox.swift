@@ -469,8 +469,8 @@ func runOmnibox(bundle: String, marks: Bool) -> Int32 {
             usleep(400_000)
             try target.key(backspace)
         }
-        // Backspace took the suggestion, not a letter: the word goes on without marks.
-        try observe("history", "typed on after backspace on a suggestion", raw: "tieengs", want: "tieengs", composed: "tiéng", suggested: true) {
+        // Backspace took the suggestion, not a letter.
+        try observe("history", "typed on after backspace on a suggestion", raw: "tieengs", want: "tiếng", composed: "tiéng", suggested: true) {
             try target.line("tie")
             usleep(400_000)
             try target.key(backspace)

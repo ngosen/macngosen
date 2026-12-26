@@ -239,6 +239,7 @@ final class InputController: IMKInputController {
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
+            defer { readLine() }
             return typeInConsole(event, client: client)
         }
         if Self.erasing.contains(bundle) {
@@ -870,6 +871,27 @@ final class InputController: IMKInputController {
         client.insertText(
             (led ? "\(scalar)\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
         return true
+    }
+
+    /// Counts the reads asked for: only the latest one is of use.
+    private var lineReads = 0
+
+    /// With the Accessibility permission the terminal shows whether what is typed appears: read
+    /// soon after the key, and again for a program or a remote machine that answers late.
+    private func readLine() {
+        guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        lineReads += 1
+        let read = lineReads
+        for delay in [10, 60, 300] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
+                guard let self, lineReads == read else { return }
+                TerminalLine.read(pid) { [weak self] line in
+                    guard let self, lineReads == read else { return }
+                    guard let line else { return mnf_console_screen(console, nil, 0) }
+                    mnf_console_screen(console, line, line.count)
+                }
+            }
+        }
     }
 
     /// Measured: the mark on a pressed key does not survive the way back to

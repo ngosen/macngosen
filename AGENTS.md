@@ -102,7 +102,10 @@ content once, not at every question; asking again restarts its two-second wait (
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
-or asked by a remote machine is not recognised: the password is rewritten there. In Safari no answer about the character after the caret is read as the end of the text, and a
+or asked by a remote machine is recognised only with the Accessibility permission: the line up to the caret is read soon after each
+key (`TerminalLine`, `Screen` in `macngosen-field`; judged, never kept nor logged). A line that ends in a colon, masks aside, takes
+no marks; a line that grew by exactly the letters typed takes them until Enter, whatever another tab hides. Otherwise the
+terminals are asked as before. In Safari no answer about the character after the caret is read as the end of the text, and a
 password ban ends in an empty field. Chrome and Edge describe the text a step behind the page, and
 renew their answers only when a key goes through. There a word is edited only when it was typed
 from its start in this session and the answer ends with exactly that word; the first key after a
@@ -120,7 +123,7 @@ gone the word is worked out again from those keys and written once (at the next 
 space or at Enter). Only in the address bar, where no page can change the text between two keys:
 it is known by the kind of box (`barNamesNothing`), elsewhere through Accessibility (a text
 field under the window's toolbar; roles only; asked when a key has met a selection, never by a
-prompt). In a field of a page the word stays as typed. Backspace, a pause, a caret that is not where the keys left
+prompt). In a field of a page the word stays as typed. The first Backspace on a suggestion takes the suggestion and no letter: the next answer tells, and the word goes on. Any other Backspace, a pause, a caret that is not where the keys left
 it, and a word whose first key was not followed end it. A space typed while the suggestion
 is still selected replaces the word and the suggestion in one edit (`delete_after_utf16`); no other
 key does, because until then the suggestion may be wanted (`goo` and Enter opens google.com). A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret

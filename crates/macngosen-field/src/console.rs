@@ -5,6 +5,7 @@
 
 use crate::Answer;
 use crate::reopen::{Reopen, retype};
+use crate::screen::Screen;
 use wingosen_typing::{ConsoleErase, ConsoleTail, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -20,6 +21,7 @@ pub struct Console {
     tail: ConsoleTail,
     word: Word,
     reopen: Reopen,
+    screen: Screen,
     /// The settings changes this terminal has taken up.
     settings_seen: u64,
     /// The keys of an abbreviation with a digit or a symbol, which the word ends at.
@@ -41,6 +43,7 @@ impl Console {
         self.tail.reset();
         self.word.reset();
         self.reopen.forget();
+        self.screen.forget();
         self.symbols.forget();
         self.shown.clear();
     }
@@ -49,6 +52,15 @@ impl Console {
     /// terminals that could not be asked. For the log.
     pub fn kept(&self) -> Option<Answer> {
         self.kept
+    }
+
+    /// The line up to the caret as the terminal shows it after the last key; `None` when it
+    /// could not be read.
+    pub fn screen(&mut self, line: Option<&str>) {
+        match line {
+            Some(line) => self.screen.read(line, self.tail.word()),
+            None => self.screen.forget(),
+        }
     }
 
     /// Backspace, typed by the terminal.
@@ -117,7 +129,8 @@ impl Console {
     fn typed(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         // Asked at most once for a key.
         let mut hides = Some(hides_input);
-        let mut hidden = move || hides.take().map_or(Answer::Unknown, |ask| ask());
+        let screen = self.screen.hides();
+        let mut hidden = move || screen.unwrap_or_else(|| hides.take().map_or(Answer::Unknown, |ask| ask()));
         self.kept = None;
         let run = self.symbols.key(if ch == ' ' { RunKey::Space } else { RunKey::Typed(ch) }, false);
         if let Some(run) = run {
@@ -386,5 +399,33 @@ mod tests {
             assert_eq!(console.key('j', || Answer::Yes), Sent::Pass);
             assert_eq!(console.key('j', || Answer::No), Sent::Pass);
         }
+    }
+
+    #[test]
+    fn screen_decides_before_the_terminals_do() {
+        let typed = |start: &str, shows: bool, hides: Answer| {
+            let mut console = Console::new();
+            console.screen(Some(start));
+            console.key('a', || hides);
+            console.screen(Some(&if shows { format!("{start}a") } else { start.to_owned() }));
+            console.key('s', || hides)
+        };
+        // Another tab waits for a password; this one shows what is typed.
+        assert_eq!(typed("$ ", true, Answer::Yes), Sent::Text("\u{7f}á".to_owned()));
+        // A remote machine asks: no terminal here hides anything.
+        assert_eq!(typed("me@host's password: ", false, Answer::No), Sent::Pass);
+        assert_eq!(typed("$ ", false, Answer::Yes), Sent::Pass);
+        assert_eq!(typed("$ ", false, Answer::No), Sent::Text("\u{7f}á".to_owned()));
+    }
+
+    #[test]
+    fn enter_ends_what_the_screen_said() {
+        let mut console = Console::new();
+        console.screen(Some("$ "));
+        console.key('a', || Answer::No);
+        console.screen(Some("$ a"));
+        console.forget();
+        console.key('a', || Answer::Yes);
+        assert_eq!(console.key('s', || Answer::Yes), Sent::Pass);
     }
 }

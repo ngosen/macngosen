@@ -1473,3 +1473,49 @@ fn reopened_word_is_left_alone_after_the_caret_moved() {
     fake.keys(&mut field, "j");
     assert_eq!(fake.text, "vieetj");
 }
+
+/// Types `first` into an empty bar, then `offered` with a suggestion selected. The first of
+/// `backspaces` takes the suggestion away, the others a letter each; `rest` follows.
+fn past_a_suggestion(first: &str, offered: &str, backspaces: usize, rest: &str) -> String {
+    let (mut field, mut fake) = bar();
+    fake.keys(&mut field, first);
+    fake.selected = 9;
+    fake.keys(&mut field, offered);
+    fake.selected = 0;
+    for n in 0..backspaces {
+        if n > 0 {
+            fake.text.pop();
+        }
+        field.erased();
+    }
+    fake.keys(&mut field, rest);
+    assert!(!field.banned());
+    fake.text
+}
+
+#[test]
+fn bar_backspace_on_a_suggestion_keeps_the_word() {
+    assert_eq!(past_a_suggestion("t", "ie", 1, "engs "), "tiếng ");
+    assert_eq!(past_a_suggestion("b", "an", 1, "j"), "bạn");
+    assert_eq!(past_a_suggestion("t", "ieengs", 1, " "), "tiếng ");
+    assert_eq!(past_a_suggestion("i", "ss", 1, "ue "), "issue ");
+    assert_eq!(past_a_suggestion("a", "", 1, "s "), "á ");
+}
+
+#[test]
+fn bar_backspaces_after_the_suggestion_shorten_the_word() {
+    assert_eq!(past_a_suggestion("b", "am", 2, "nj "), "bạn ");
+    assert_eq!(past_a_suggestion("b", "am", 3, "awngf "), "bằng ");
+}
+
+#[test]
+fn backspace_on_a_selection_in_a_page_keeps_the_word_plain() {
+    let (mut field, mut fake) = lagging("");
+    fake.keys(&mut field, "t");
+    fake.selected = 9;
+    fake.keys(&mut field, "ie");
+    fake.selected = 0;
+    field.erased();
+    fake.keys(&mut field, "engs");
+    assert_eq!(fake.text, "tieengs");
+}

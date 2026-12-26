@@ -88,8 +88,13 @@ process; which names are valid is decided in Rust, the stored choice is compared
 `defaults write` works too), and a change forgets the word being typed in every field. iTerm2 gives nothing usable to read: there the word is the one remembered from the keys typed,
 and a rewrite is erase characters followed by the new tail. Warp takes no rewriting as text: with the permission to control other
 applications the old end of the word is removed with Backspace keys pressed for the user and the new
-end typed as key events; without the permission Warp types without marks. Hyper, Tabby and cmux
-go the same way with one more Backspace, as they let the key that caused the edit through (measured 25/12/2026). The one password signal is the application in front holding Secure
+end typed as key events; WezTerm goes the same way. Hyper, Tabby, Ghostty, kitty, Alacritty and Rio
+do too with one more Backspace, as they let the key that caused the edit through; cmux takes erase characters as iTerm2 does
+and needs no permission (all measured 25-26/12/2026). The maintainer's rule (26/12/2026): without the permission every application still types
+Vietnamese, underlined where it cannot be direct. So these terminals are composed as marked text then, never while
+a shell of theirs hides input or cannot be found. Ghostty, kitty, Alacritty and Rio drop the Enter that ends a composed
+word: the first two take it as text with the word, the others let it through once the marked text is cleared
+after the commit. The one password signal is the application in front holding Secure
 Input. It is remembered per application until the application is left, because "show password"
 activates a new session. In a terminal the password ban ends with the prompt, and a terminal
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
@@ -156,10 +161,10 @@ marked text is committed then. The user's list `PlainApps` (bundle identifiers, 
 for a beginning) names applications to type in without marks; the rule is in Rust and is applied
 before any route is chosen. Firefox is edited in place like Safari but shows an edit some
 milliseconds late: a late edit is looked for at 5, 20 and 60 ms and judged at 200, since a page may
-empty its field in between. Google Docs in Firefox is typed with pressed keys as in Chrome, and without marks when the
-permission is missing: composed, a letter was lost in a table. Applications on the same engine as a measured one take its rule without having been measured
-themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, VS Code's variants
-and Cursor VS Code's, and Alacritty, Ghostty, kitty, WezTerm and Rio Warp's pressed keys (the names
+empty its field in between. Google Docs in Firefox is typed with pressed keys as in Chrome, and composed when the
+permission is missing (four runs lost no letter; the first word of a document stays plain). Applications on the same engine as a measured one take its rule without having been measured
+themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, and VS Code's variants
+and Cursor VS Code's (the names
 follow XKey's lists). On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at

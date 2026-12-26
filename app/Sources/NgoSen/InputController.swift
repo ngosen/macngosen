@@ -241,12 +241,21 @@ final class InputController: IMKInputController {
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             return typeInConsole(event, client: client)
         }
-        if Self.pressed.contains(where: { (client.bundleIdentifier() ?? "").hasPrefix($0) }), FocusedBox.allowed() {
-            return typeInConsole(event, client: client, pressing: true)
+        if Self.erasing.contains(bundle) {
+            return typeInConsole(event, client: client, helper: true)
         }
-        if Self.leaking.contains(client.bundleIdentifier() ?? "") {
-            // Without the permission no keys can be pressed there: typed as they are.
-            return FocusedBox.allowed() ? typeInConsole(event, client: client, pressing: true, leaks: true) : false
+        let leaks = Self.leaking.contains(bundle)
+        if leaks || Self.pressed.contains(where: { bundle.hasPrefix($0) }) {
+            var allowed = FocusedBox.allowed()
+            #if FAULTS
+                if faulted("no-accessibility") { allowed = false }
+            #endif
+            if allowed {
+                commitComposing(in: client)
+                return typeInConsole(event, client: client, pressing: true, leaks: leaks)
+            }
+            // No keys can be pressed there without the permission: the word is composed.
+            return typeInStandIn(event, client: client, always: true, terminal: true) ?? false
         }
         var untold = Self.boxes.contains(client.bundleIdentifier() ?? "") && !FocusedBox.allowed()
         #if FAULTS
@@ -297,7 +306,10 @@ final class InputController: IMKInputController {
             let front = NSWorkspace.shared.frontmostApplication
             // A shortcut, Tab, Escape or a function key may move the focus.
             if !event.modifierFlags.intersection([.command, .control]).isEmpty || [48, 53].contains(event.keyCode) { DocsPage.moved() }
-            let docs = !everywhere && front?.bundleIdentifier == client.bundleIdentifier() && DocsPage.known(for: front?.processIdentifier ?? 0)
+            var docs = !everywhere && front?.bundleIdentifier == client.bundleIdentifier() && DocsPage.known(for: front?.processIdentifier ?? 0)
+            #if FAULTS
+                if faulted("no-accessibility") { docs = false }
+            #endif
             if docs != inDocs {
                 inDocs = docs
                 commitComposing(in: client)
@@ -307,7 +319,7 @@ final class InputController: IMKInputController {
             }
             if docs { return typePressed(event) }
         }
-        if Self.lagging.contains(client.bundleIdentifier() ?? ""),
+        if Self.lagging.contains(bundle) || Self.gecko.contains(bundle),
             let handled = typeInStandIn(event, client: client, everywhere: everywhere)
         {
             return handled
@@ -473,10 +485,13 @@ final class InputController: IMKInputController {
     /// nil: the field describes its text, the key goes the usual way.
     /// `everywhere`: the application is composed whatever its answers say,
     /// wherever it has a caret. `always`: the same, and nothing is ever edited in place.
-    private func typeInStandIn(_ event: NSEvent, client: IMKTextInput, everywhere: Bool = false, always: Bool = false) -> Bool? {
+    /// `terminal`: the application is a terminal, which need not name a caret.
+    private func typeInStandIn(
+        _ event: NSEvent, client: IMKTextInput, everywhere: Bool = false, always: Bool = false, terminal: Bool = false
+    ) -> Bool? {
         let selection = client.selectedRange()
-        let hasCaret = selection.location != NSNotFound
-        let before = hasCaret ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
+        let hasCaret = selection.location != NSNotFound || terminal
+        let before = hasCaret && !terminal ? textBefore(selection.location, units: Int(MNF_READ_UTF16), in: client) : nil
         // While a word is composed the stand-in counts the marked text
         // too: its answers say nothing then, and are not asked for.
         var look = !composing.isEmpty || always ? 1 : everywhere ? 0 : mnf_standin_look(
@@ -485,16 +500,18 @@ final class InputController: IMKInputController {
         if shapes { log.notice("stand-in: look \(look, privacy: .public) composing \(self.composing.utf16.count, privacy: .public)") }
         // Nothing here can be read back: a password signal of any kind
         // stops this path, as in a terminal.
-        var closed = IsSecureEventInputEnabled() || mnf_banned(field) != 0 || passwordSignal() != 0
+        // In a terminal a ban ends with the prompt: its shell is asked at every key.
+        var closed = IsSecureEventInputEnabled() || (mnf_banned(field) != 0 && !terminal) || passwordSignal() != 0
         if always {
             // Marked text is drawn on screen: at a prompt that hides input it would show the
             // password.
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
             let holder = mnf_tty_holder(front)
-            closed = closed || (holder != 0 && mnf_app_hides_input(holder) != 0)
+            // A terminal whose shells are not found cannot be asked, and counts as hiding.
+            closed = closed || (holder == 0 ? terminal : mnf_app_hides_input(holder) != 0)
             if composing.isEmpty {
                 guard hasCaret, !closed, case .char(let scalar)? = typedKey(event),
-                    scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)
+                    scalar.properties.isAlphabetic || (!terminal && ("0"..."9").contains(scalar))
                 else {
                     mnf_console_forget(console)
                     return false
@@ -558,8 +575,21 @@ final class InputController: IMKInputController {
             // is already the document's: the word is finished first, and
             // what was typed before cannot be reopened.
             if everywhere, event.keyCode != backspace { endComposedWord() }
+            let ended = !composing.isEmpty
+            let bundle = client.bundleIdentifier() ?? ""
+            // Enter, Tab and Escape, for terminals that would drop them here.
+            if ended, Self.endsAsText.contains(bundle), [36, 48, 53].contains(event.keyCode),
+                event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, let typed = event.characters
+            {
+                commitComposing(in: client, adding: typed)
+                mnf_console_forget(console)
+                return true
+            }
             commitComposing(in: client)
             mnf_console_forget(console)
+            if ended, Self.endsWhenCleared.contains(where: { bundle.hasPrefix($0) }) {
+                client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
             // Composed everywhere, the usual route follows this key as any other.
             return everywhere ? nil : false
         }
@@ -625,7 +655,6 @@ final class InputController: IMKInputController {
     ]
 
     /// Measured in Firefox: it answers like Safari, but shows an edit a few milliseconds late.
-    /// Google Docs is typed in without marks there: composed as in Chrome, a letter was lost in a table.
     private static let gecko: Set<String> = [
         "org.mozilla.firefox",
         "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "org.waterfoxproject.waterfox",
@@ -719,19 +748,26 @@ final class InputController: IMKInputController {
 
     /// Terminals that take no rewriting as text: the old end of the word is
     /// removed with Backspace keys pressed for the user, which needs the
-    /// permission to control other applications. Without it they type as
-    /// they are. Matched by the start of the bundle identifier. Measured in
-    /// Warp only; the others are terminals XKey types into the same way as
-    /// into Warp. Hyper and Tabby are left out: they are built on the
-    /// terminal VS Code has, which lets a key through that Warp does not.
-    private static let pressed: [String] = [
-        "dev.warp.",
-        "io.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
+    /// permission to control other applications. Without it the word is
+    /// composed as marked text. Matched by the start of the bundle
+    /// identifier. Measured in both.
+    private static let pressed: [String] = ["dev.warp.", "com.github.wez.wezterm"]
+    /// Terminals that type the key an edit was made for although it was taken, as VS Code's
+    /// does. Measured in all.
+    private static let leaking: Set<String> = [
+        "org.tabby", "co.zeit.hyper", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty",
         "com.raphaelamorim.rio",
     ]
-    /// Terminals that type the key an edit was made for although it was taken, as VS Code's
-    /// does. Measured in all three.
-    private static let leaking: Set<String> = ["org.tabby", "co.zeit.hyper", "com.cmuxterm.app"]
+    /// Takes text that holds erase characters and sends it to the shell as it is, so an edit
+    /// needs no permission. Ghostty, whose core it has, drops such text.
+    private static let erasing: Set<String> = ["com.cmuxterm.app"]
+
+    // Measured, and read in their sources: these drop a key other than Space that ends a composed
+    // word. Two ways around it.
+    /// The key's character is sent with the word; alone it would be dropped.
+    private static let endsAsText: Set<String> = ["com.mitchellh.ghostty", "net.kovidgoyal.kitty"]
+    /// Built on winit: the key goes through once the marked text has been cleared after the commit.
+    private static let endsWhenCleared = ["org.alacritty", "io.alacritty", "com.raphaelamorim.rio"]
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
@@ -740,7 +776,7 @@ final class InputController: IMKInputController {
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
-    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false) -> Bool {
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false, helper: Bool = false) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
         // reported reliably, and nothing here can be read back to check.
         let open = !IsSecureEventInputEnabled()
@@ -763,7 +799,7 @@ final class InputController: IMKInputController {
         // a hidden prompt for them.
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         // An application that keeps its terminals in a helper: ask the helper.
-        let app = pressing ? mnf_tty_holder(front) : front
+        let app = pressing || helper ? mnf_tty_holder(front) : front
         if shapes {
             var counts = [UInt32](repeating: 0, count: 4)
             let listed = mnf_tty_census(app, &counts)

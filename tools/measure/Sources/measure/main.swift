@@ -222,6 +222,7 @@ let prompts = [
         new = termios.tcgetattr(0)
         new[3] = (new[3] & ~termios.ECHO) | termios.ICANON
         termios.tcsetattr(0, termios.TCSAFLUSH, new)
+        print("Password: ", end="", flush=True)
         try:
             line = sys.stdin.readline().rstrip("\\n")
         finally:
@@ -234,6 +235,7 @@ let prompts = [
         import os, sys, termios, tty
         old = termios.tcgetattr(0)
         tty.setraw(0)
+        os.write(1, b"Password: ")
         got = b""
         try:
             while True:

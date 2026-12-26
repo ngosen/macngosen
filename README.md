@@ -217,7 +217,7 @@ Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệ
 **Giới hạn đã biết:**
 
 - Trên Chrome và Edge, nếu một trang xóa sạch ô nhập giữa lúc đang gõ một từ, từ đó được giữ nguyên không dấu.
-- Trong terminal, Ngó Sen không nhận ra mật khẩu do máy từ xa hỏi hoặc do một chương trình tự vẽ. Hãy chuyển sang bàn phím ABC khi nhập những mật khẩu này. Mật khẩu được hỏi trên máy Mac này, như `sudo`, vẫn được nhận ra.
+- Trong terminal, Ngó Sen không nhận ra mật khẩu do máy từ xa hỏi hoặc do một chương trình tự vẽ. Riêng iTerm2, khi có quyền Accessibility thì nhận ra nếu câu hỏi kết thúc bằng dấu hai chấm. Ở các trường hợp còn lại, hãy chuyển sang bàn phím ABC khi nhập những mật khẩu này. Mật khẩu được hỏi trên máy Mac này, như `sudo`, vẫn được nhận ra.
 - Khi phím đến cực nhanh, cách nhau 20 ms, trong lúc VS Code đang bận, dấu có thể lệch một chữ.
 
 <a id="go-cai-dat"></a>

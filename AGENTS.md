@@ -104,7 +104,7 @@ activates a new session. In a terminal the password ban ends with the prompt, an
 read in place is also asked whether it hides input. In iTerm2 a prompt drawn by the program itself
 or asked by a remote machine is recognised only with the Accessibility permission: the line up to the caret is read soon after each
 key (`TerminalLine`, `Screen` in `macngosen-field`; judged, never kept nor logged). A line that ends in a colon, masks aside, takes
-no marks; a line that grew by exactly the letters typed takes them, whatever another tab hides. Otherwise the
+no marks; a line that grew by exactly the letters typed takes them until Enter, whatever another tab hides. Otherwise the
 terminals are asked as before. In Safari no answer about the character after the caret is read as the end of the text, and a
 password ban ends in an empty field. Chrome and Edge describe the text a step behind the page, and
 renew their answers only when a key goes through. There a word is edited only when it was typed

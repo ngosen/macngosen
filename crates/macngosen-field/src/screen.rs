@@ -11,6 +11,8 @@ const MASKS: [char; 3] = ['*', '•', '●'];
 pub struct Screen {
     /// The line up to the word being typed, and how much of the word it held when first read.
     start: Option<(String, usize)>,
+    /// The line has shown what was typed since it began.
+    proved: bool,
     prompt: bool,
     shown: bool,
 }
@@ -29,7 +31,9 @@ impl Screen {
             // The line grew by what was typed, and by nothing else.
             Some((word.starts_with(typed), typed.len() > *seen))
         });
-        self.shown = !self.prompt && grown == Some((true, true));
+        self.proved = !self.prompt && (self.proved || grown == Some((true, true)));
+        // A word reopened by Backspace does not grow, but it is there.
+        self.shown = self.proved && (grown == Some((true, true)) || !word.is_empty() && line.ends_with(word));
         if word.is_empty() {
             self.start = Some((line.to_owned(), 0));
         } else if !grown.is_some_and(|(follows, _)| follows) {
@@ -73,6 +77,8 @@ mod tests {
         assert_eq!(after(&[("$ echo ", ""), ("$ echo v", "vi")]), Some(Answer::No));
         assert_eq!(after(&[("$ v", "v"), ("$ vi", "vi")]), Some(Answer::No));
         assert_eq!(after(&[("Name: ", ""), ("Name: v", "v")]), Some(Answer::No));
+        // Backspace over the end of a word.
+        assert_eq!(after(&[("$ ", ""), ("$ viêt", "viêt"), ("$ vieet", ""), ("$ vieet", "vieet")]), Some(Answer::No));
         // The prompt was drawn after the first read.
         assert_eq!(after(&[("", ""), ("$ v", "v"), ("$ vi", "vi")]), Some(Answer::No));
     }
@@ -84,5 +90,8 @@ mod tests {
         // A hidden prompt that ends with the letter typed.
         assert_eq!(after(&[("Enter password", "d")]), None);
         assert_eq!(after(&[("Enter password", "d"), ("Enter password", "do")]), None);
+        assert_eq!(after(&[("Enter password", ""), ("Enter password", "d")]), None);
+        // Shown before, not now.
+        assert_eq!(after(&[("$ ", ""), ("$ v", "v"), ("$ v ", ""), ("$ v ", "ba")]), None);
     }
 }

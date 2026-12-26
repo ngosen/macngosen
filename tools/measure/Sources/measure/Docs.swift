@@ -124,9 +124,13 @@ private let docsSteps = [
         name: "keyboard switched after the first letter",
         run: { target in
             try target.line("m")
-            if docsWithMarks { try select("com.apple.keylayout.ABC") }
+            // Measured: now and then Chrome ends the session at a switch made by this tool and
+            // sends the input method no key for the rest of the run, waiting or not. `--no-switch`
+            // keeps that out of a run about something else.
+            let switches = docsWithMarks && !CommandLine.arguments.contains("--no-switch")
+            if switches { try select("com.apple.keylayout.ABC"); usleep(500_000) }
             try target.line("o")
-            if docsWithMarks { try select(inputMethod) }
+            if switches { try select(inputMethod); usleep(500_000) }
             try target.line("i")
             try target.key(enter)
         }),

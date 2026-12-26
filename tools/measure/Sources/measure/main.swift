@@ -55,6 +55,8 @@ let backspace: CGKeyCode = 51
 var keyGap: useconds_t = 60_000
 /// Fast typists press the next key before letting go of the last one.
 var overlap = false
+/// A line's keys about 3 ms apart: some arrive while the word before them is still being replaced.
+let burst = CommandLine.arguments.contains("--burst")
 var heldUp: CGEvent?
 
 /// Lets go of a key still held in overlapping mode.
@@ -83,7 +85,7 @@ func press(_ code: CGKeyCode, shift: Bool = false, command: Bool = false) throws
     if command { modifier(55, .maskCommand, down: true) }
     defer { if command { modifier(55, .maskCommand, down: false) } }
     down.post(tap: .cghidEventTap)
-    usleep(8_000)
+    usleep(burst ? 1_000 : 8_000)
     if overlap && !command {
         // The key before goes up only now, after this one went down.
         release()
@@ -170,8 +172,16 @@ struct Target {
     /// Checked before every key: a window that takes focus in the middle
     /// of a line must not receive the rest of it.
     func line(_ text: String) throws {
+        // The check alone takes longer than the gap; a whole line takes less than one slow key.
+        if burst { try check() }
+        let gap = keyGap
+        if burst { keyGap = 2_000 }
+        defer {
+            keyGap = gap
+            if burst { usleep(300_000) }
+        }
         for character in text {
-            try check()
+            if !burst { try check() }
             if let code = plain[character] {
                 try press(code)
             } else if let code = shifted[character] {
@@ -325,6 +335,7 @@ func usage() -> Never {
                measure focus <seconds>
         options: --gap-ms N          pause after each key (default 60)
                  --overlap           press each key before releasing the one before
+                 --burst             type each line with about 3 ms between keys
                  --allow-other-tools run although another typing tool is running
                  --composed with omnibox: the browser is composed as marked text (no Accessibility
                             permission for the input method), so no word meets a suggestion

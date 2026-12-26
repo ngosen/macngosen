@@ -112,7 +112,15 @@ prompt): no page can change that text between two keys. Without the permission, 
 of a page, the word stays as typed. Backspace, a pause, a caret that is not where the keys left
 it, and a word whose first key was not followed end it. A suggestion still selected when the word
 ends leaves the word without marks. A word the page cuts in two (the page empties the field in mid-word) is typed without marks. Google Docs shows a stand-in for its text (the caret
-stays at 1 whatever is typed): there, and only there, the word is composed as marked text, with
+stays at 1 whatever is typed). With the Accessibility permission it is typed with pressed keys
+(`KeyLine`): the key that causes an edit is taken, Backspaces and F20 are posted, and when F20 comes
+back the new text goes in together with the keys that arrived meanwhile. Nothing put on a posted
+key reaches an input method (measured: user data, time stamp, modifier bits), and a later key can
+overtake a posted one, so only a key nobody types marks the place. The user's own Backspace or Enter
+within the some 15 ms of an edit can change places (`tools/keyline`). After a pressed Backspace the
+document's caret moves like a field's while edits are still ignored, so the document is known by its
+window title and by the focus being inside the page (`DocsPage`; title and roles only). Elsewhere a
+stand-in is composed as marked text, with
 the browser's underline, and a finished word is not reopened. A Chromium browser is composed
 the same way everywhere while the input method has no Accessibility permission (the maintainer's
 choice, 25/12/2026): the address bar cannot be told from a page then, and a composed word meets no
@@ -148,8 +156,8 @@ marked text is committed then. The user's list `PlainApps` (bundle identifiers, 
 for a beginning) names applications to type in without marks; the rule is in Rust and is applied
 before any route is chosen. Firefox is edited in place like Safari but shows an edit some
 milliseconds late: a late edit is looked for at 5, 20 and 60 ms and judged at 200, since a page may
-empty its field in between. Google Docs in Firefox types without marks: composed, a letter was lost
-in a table. Applications on the same engine as a measured one take its rule without having been measured
+empty its field in between. Google Docs in Firefox is typed with pressed keys as in Chrome, and without marks when the
+permission is missing: composed, a letter was lost in a table. Applications on the same engine as a measured one take its rule without having been measured
 themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, VS Code's variants
 and Cursor VS Code's, and Alacritty, Ghostty, kitty, WezTerm and Rio Warp's pressed keys (the names
 follow XKey's lists). On macOS 27.3 the
@@ -174,7 +182,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   never presses Return) or `sheet <bundle id> <address>`
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
-  its end with a pasted table, read back as text, own typing undone, clipboard restored) or
+  its end with a pasted table, read back as text, own typing undone, clipboard restored; `--burst` types about 3 ms apart, `--no-switch` leaves out
+  the change of keyboard, after which Chrome at times sends the input method no more keys, whichever
+  way it types) or
   `omnibox <bundle id>` (the address bar: for a Chromium browser a second instance with a profile
   of its own whose traffic all ends in a proxy inside the tool, each case judged, and a case that
   needs a suggestion and met none not concluded. For Safari the user's own bar, only reported: Return is never pressed

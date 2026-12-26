@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 31
+#define MNF_ABI_VERSION 32
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -220,6 +220,9 @@ uint8_t mnf_box_kind(const char *classes, uint32_t held, int64_t caret);
 // 1 when these roles (the focused element's, then its ancestors', nearest
 // first, white-space separated) are those of a browser's address bar.
 uint8_t mnf_address_bar(const char *roles);
+// 1 when a browser window with this title, the focus on an element with these
+// roles ("" when none has it), takes keys into a Google Docs document.
+uint8_t mnf_docs_page(const char *title, const char *roles);
 // The process that holds the terminals of application pid, or 0.
 int32_t mnf_tty_holder(int32_t pid);
 

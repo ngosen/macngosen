@@ -10,6 +10,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cargo test -p macngosen-field -p macngosen-settings
+mkdir -p build
+swiftc -O -o build/keyline tools/keyline/main.swift app/Sources/NgoSen/KeyLine.swift
+build/keyline
+rm build/keyline
 tools/build.sh
 app=build/$([ "${RELEASE:-}" = 1 ] && echo NgoSen || echo NgoSenDev).app
 plist=$app/Contents/Info.plist

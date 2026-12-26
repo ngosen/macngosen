@@ -211,6 +211,19 @@ final class InputController: IMKInputController {
             if shapes { log.notice("own key") }
             return false
         }
+        let lineKey = LineKey(event, typed: typedKey(event))
+        if !Self.line.idle {
+            let answer = Self.line.meet(lineKey) { step($0) }
+            if shapes { log.notice("line: \(Self.name(answer), privacy: .public) held \(Self.line.waiting, privacy: .public) idle \(Self.line.idle, privacy: .public)") }
+            switch answer {
+            case .user: break
+            case .pass: return false
+            case .taken: return true
+            case .insert(let text):
+                if !text.isEmpty { client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+                return true
+            }
+        }
         let bundle = client.bundleIdentifier() ?? ""
         Settings.refresh(for: bundle)
         let listed = isPlain(bundle)
@@ -280,6 +293,20 @@ final class InputController: IMKInputController {
         #if FAULTS
             if chromium, faulted("no-accessibility") { everywhere = true }
         #endif
+        if Self.browserFamilies.contains(client.bundleIdentifier() ?? "") {
+            let front = NSWorkspace.shared.frontmostApplication
+            // A shortcut, Tab, Escape or a function key may move the focus.
+            if !event.modifierFlags.intersection([.command, .control]).isEmpty || [48, 53].contains(event.keyCode) { DocsPage.moved() }
+            let docs = !everywhere && front?.bundleIdentifier == client.bundleIdentifier() && DocsPage.known(for: front?.processIdentifier ?? 0)
+            if docs != inDocs {
+                inDocs = docs
+                commitComposing(in: client)
+                mnf_console_forget(console)
+                mnf_moved(field)
+                if shapes { log.notice("docs: \(docs, privacy: .public)") }
+            }
+            if docs { return typePressed(event) }
+        }
         if Self.lagging.contains(client.bundleIdentifier() ?? ""),
             let handled = typeInStandIn(event, client: client, everywhere: everywhere)
         {
@@ -618,6 +645,8 @@ final class InputController: IMKInputController {
         "com.pushplaylabs.sidekick", "ai.perplexity.comet", "com.openai.atlas", "net.imput.helium",
     ]
 
+    static let browserFamilies = chromium.union(gecko)
+
     /// Measured in VS Code.
     private static let code: Set<String> = [
         "com.microsoft.VSCode",
@@ -785,6 +814,113 @@ final class InputController: IMKInputController {
         }
         return false
     }
+
+    /// The keys go to a Google Docs document, with the permission to press keys.
+    private var inDocs = false
+
+    /// A key as the application sees it.
+    private struct LineKey: Equatable {
+        let code: UInt16
+        let flags: UInt
+        /// What it types, for the engine.
+        let char: UInt32?
+
+        init(code: UInt16, flags: UInt = 0) {
+            self.code = code
+            self.flags = flags
+            char = nil
+        }
+
+        init(_ event: NSEvent, typed: TypedKey?) {
+            code = event.keyCode
+            var held = event.modifierFlags.intersection([.capsLock, .shift, .control, .option, .command, .function, .numericPad])
+            // Caps Lock changes nothing about these, and the system adds the function flag itself.
+            if code == LineKey.erase.code || code == InputController.carrier.code { held.subtract([.capsLock, .function]) }
+            flags = held.rawValue
+            if case .char(let scalar)? = typed { char = scalar.value } else { char = nil }
+        }
+
+        static let erase = LineKey(code: 51)
+    }
+
+    /// F20: on no Mac keyboard, and typed by nobody.
+    private static let carrier = LineKey(code: 90)
+
+    /// One for the process: a key may come back to another session than the one that posted it.
+    private static let line = KeyLine<LineKey>(erase: .erase, carrier: carrier) { key in
+        let source = CGEventSource(stateID: .privateState)
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: key.code, keyDown: down)
+            event?.flags = CGEventFlags(rawValue: UInt64(key.flags))
+            event?.post(tap: .cgSessionEventTap)
+        }
+        watchLine()
+    }
+
+    /// Posted keys come back within a few milliseconds. Nothing must wait for one that does not.
+    private static func watchLine() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [steps = line.steps] in
+            guard !line.idle, line.steps == steps else { return }
+            Logger(subsystem: "io.github.ngosen.inputmethod", category: "session").notice("line: stalled")
+            line.giveUp()
+        }
+    }
+
+    private static func name(_ answer: KeyLine<LineKey>.Answer) -> String {
+        switch answer {
+        case .user: return "user"
+        case .pass: return "pass"
+        case .taken: return "taken"
+        case .insert: return "insert"
+        }
+    }
+
+    /// What a key that waited does to the text.
+    private func step(_ key: LineKey) -> KeyLine<LineKey>.Step {
+        if key == .erase {
+            mnf_console_erased(console)
+            return .replace(erase: 1, text: "")
+        }
+        guard let char = key.char else {
+            mnf_console_forget(console)
+            return .send
+        }
+        if let edit = edit(char) { return .replace(erase: edit.erase, text: edit.text) }
+        return .add(Unicode.Scalar(char).map { String(Character($0)) } ?? "")
+    }
+
+    private func edit(_ char: UInt32) -> (erase: Int, text: String)? {
+        var out = MnfText()
+        guard mnf_word_key(console, char, &out) == MNF_REPLACE else { return nil }
+        defer { mnf_edit_free(out.text, out.len) }
+        let text = String(utf16CodeUnits: out.text, count: out.len)
+        let erase = text.utf16.prefix { $0 == 0x7F }.count
+        return (erase, String(text.unicodeScalars.dropFirst(erase)))
+    }
+
+    /// Google Docs, with the permission to press keys: the word is the one remembered from the
+    /// keys, and its old end is removed with Backspace keys.
+    private func typePressed(_ event: NSEvent) -> Bool {
+        if clicks != DocsPage.clicks {
+            clicks = DocsPage.clicks
+            mnf_console_forget(console)
+        }
+        // Nothing here can be read back: a password signal of any kind stops this path.
+        guard !IsSecureEventInputEnabled(), passwordSignal() == 0, mnf_banned(field) == 0, case .char(let scalar)? = typedKey(event) else {
+            if event.keyCode == backspace, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+                mnf_console_erased(console)
+            } else {
+                mnf_console_forget(console)
+            }
+            return false
+        }
+        guard let edit = edit(scalar.value) else { return false }
+        if shapes { log.notice("line: posts \(edit.erase, privacy: .public)") }
+        Self.line.replace(erase: edit.erase, text: edit.text)
+        return true
+    }
+
+    private var clicks = DocsPage.clicks
 
     /// Presses Backspace for each erase character, then types the rest, as
     /// key events: an erase character sent as text breaks the line at a

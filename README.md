@@ -18,7 +18,7 @@
 
 **Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-> **Tình trạng:** 0.1.11 là bản phát hành thử, chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có. Trình cài mới chỉ được dùng trên máy của người duy trì (macOS 27.3, Apple silicon), vốn đã có các bản cũ; chưa thử trên máy chưa từng có Ngó Sen và chưa chạy trên máy Mac Intel.
+> **Tình trạng:** 0.1.12 là bản phát hành thử, chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có. Trình cài mới chỉ được dùng trên máy của người duy trì (macOS 27.3, Apple silicon), vốn đã có các bản cũ; chưa thử trên máy chưa từng có Ngó Sen và chưa chạy trên máy Mac Intel.
 
 ### Điểm khác biệt
 
@@ -70,9 +70,9 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 ### Tải bản dựng sẵn
 
-> Các tệp 0.1.0 và 0.1.1 đã được gỡ vì cài xong Ngó Sen không hiện trong danh sách bộ gõ của macOS. Bản 0.1.11 đã sửa trình cài; hãy đăng xuất rồi đăng nhập lại sau khi cài.
+> Các tệp 0.1.0 và 0.1.1 đã được gỡ vì cài xong Ngó Sen không hiện trong danh sách bộ gõ của macOS. Bản 0.1.12 đã sửa trình cài; hãy đăng xuất rồi đăng nhập lại sau khi cài.
 
-1. Tải `NgoSen-0.1.11.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
+1. Tải `NgoSen-0.1.12.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
 2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**.
 3. Khi macOS từ chối, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh tên trình cài đặt. Chạy trình cài đặt lần nữa rồi nhập mật khẩu quản trị viên.
 4. Đăng xuất rồi đăng nhập lại.
@@ -134,11 +134,11 @@ Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Acce
 Repository đã tạo được trình cài đặt thật. Ví dụ:
 
 ```sh
-RELEASE=1 VERSION=0.1.11 tools/build.sh
-VERSION=0.1.11 tools/package.sh
+RELEASE=1 VERSION=0.1.12 tools/build.sh
+VERSION=0.1.12 tools/package.sh
 ```
 
-Hai lệnh này tạo `build/NgoSen-0.1.11.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
+Hai lệnh này tạo `build/NgoSen-0.1.12.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
 
 <a id="thiet-lap-sau-khi-cai"></a>
 
@@ -257,4 +257,4 @@ Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng
 
 ## English
 
-Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt `NgoSen-0.1.11.dmg` from [Releases](https://github.com/ngosen/macngosen/releases) is a pre-release, so far installed only on the maintainer's Mac. After installing, log out and back in, then add **Ngó Sen** under Vietnamese input sources. It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt `NgoSen-0.1.12.dmg` from [Releases](https://github.com/ngosen/macngosen/releases) is a pre-release, so far installed only on the maintainer's Mac. After installing, log out and back in, then add **Ngó Sen** under Vietnamese input sources. It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

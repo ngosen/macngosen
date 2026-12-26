@@ -142,7 +142,7 @@ Hai lệnh này tạo `build/NgoSen-0.1.1.dmg`, bên trong có trình cài Ngó 
 
 ## 🔐 Thiết lập sau khi cài
 
-**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper và Tabby; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
+**Không cần cấp quyền nào để gõ tiếng Việt.** Thiếu quyền Accessibility, chữ đang gõ có gạch chân trong VS Code, Google Docs, một số trình duyệt họ Chrome (như Vivaldi, Arc), Warp, Alacritty và Rio; các nơi khác không đổi. Muốn gõ thẳng ở những nơi này, cấp quyền cho **Ngó Sen** trong **System Settings > Privacy & Security**. Trang **Kiểm tra máy** cho biết quyền đã được cấp hay chưa.
 
 Nếu bật Accessibility làm VS Code chuyển sang chế độ đọc màn hình, thêm cài đặt sau vào VS Code:
 
@@ -204,7 +204,7 @@ Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
 | **Chrome, Edge và các trình duyệt Chromium khác** | Chrome và Edge đã được đo: viết lại tại chỗ, chỉ với từ được gõ từ đầu, vì trình duyệt báo văn bản chậm một bước. Thanh địa chỉ vẫn gõ được dấu; gõ tắt có ký hiệu, viết hoa đầu câu, sửa chữ và đoán dấu được chủ ý tắt tại đó. Các trình duyệt Chromium khác dùng quy tắc của Chrome. |
 | **Google Docs** *(trong trình duyệt họ Chrome và Firefox)* | Có quyền Accessibility: gõ thẳng, không gạch chân. Thiếu quyền: gạch chân chữ đang gõ; trong Firefox, chữ đầu tiên sau khi mở tài liệu có thể chưa có dấu. |
 | **VS Code** | Trình soạn thảo xử lý như Chrome. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
-| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2 và cmux xóa ký tự rồi viết lại; Warp, WezTerm, Ghostty, kitty, Alacritty, Rio, Hyper, Tabby và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, các terminal này gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
+| **Terminal** | Terminal của Apple đọc và sửa tại chỗ; iTerm2, Ghostty, kitty, WezTerm, Hyper, Tabby và cmux xóa ký tự rồi viết lại, không cần quyền nào; Warp, Alacritty, Rio và terminal của VS Code gửi các phím `Backspace`, việc này cần Accessibility; thiếu quyền, các terminal này gạch chân chữ đang gõ. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
 | **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
 | **Các trình duyệt WebKit khác** | Dùng quy tắc của Safari. |
 

@@ -242,7 +242,8 @@ final class InputController: IMKInputController {
             return typeInConsole(event, client: client)
         }
         if Self.erasing.contains(bundle) {
-            return typeInConsole(event, client: client, helper: true)
+            commitComposing(in: client)
+            return typeInConsole(event, client: client, helper: true, led: Self.dropsLeadingErase.contains(bundle))
         }
         let leaks = Self.leaking.contains(bundle)
         if leaks || Self.pressed.contains(where: { bundle.hasPrefix($0) }) {
@@ -270,6 +271,13 @@ final class InputController: IMKInputController {
             let front = NSWorkspace.shared.frontmostApplication
             let kind = front?.bundleIdentifier == client.bundleIdentifier() ? FocusedBox.known(for: front?.processIdentifier ?? 0) : nil
             if shapes {
+                // Looking for a sign, without the permission, that tells the terminal from the editor.
+                var line = NSRect.zero
+                let at = client.selectedRange()
+                let told = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &line)
+                log.notice(
+                    "client: kind \(kind.map(Int.init) ?? -1, privacy: .public) caret \(at.location == NSNotFound ? -1 : at.location, privacy: .public)+\(at.length, privacy: .public) line \(line.width, privacy: .public)x\(line.height, privacy: .public) told \(told?.count ?? -1, privacy: .public) length \(client.length(), privacy: .public) attributes \((client.validAttributesForMarkedText() ?? []).count, privacy: .public)"
+                )
                 log.notice(
                     "box: kind \(kind.map(Int.init) ?? -1, privacy: .public) status \(FocusedBox.status, privacy: .public) held \(FocusedBox.held, privacy: .public) caret \(FocusedBox.caret, privacy: .public)"
                 )
@@ -288,8 +296,17 @@ final class InputController: IMKInputController {
             }
             switch kind {
             case 1: break
-            case 2: return typeInConsole(event, client: client, pressing: true, leaks: true)
-            default: return false
+            case 2:
+                #if FAULTS
+                    if faulted("erase-text") { return typeInConsole(event, client: client, helper: true) }
+                #endif
+                return typeInConsole(event, client: client, pressing: true, leaks: true)
+            default:
+                #if FAULTS
+                    if faulted("erase-text") { return typeInConsole(event, client: client, helper: true) }
+                #endif
+                // Not known which box it is: composed, as without the permission.
+                return typeInStandIn(event, client: client, always: true) ?? false
             }
         }
         #if FAULTS
@@ -401,9 +418,9 @@ final class InputController: IMKInputController {
         if composing.hasSuffix(" ") { composing.removeLast() }
     }
 
-    private func commitComposing(in client: IMKTextInput, adding extra: String = "") {
-        guard !composing.isEmpty || !extra.isEmpty else { return }
-        client.insertText(composing + extra, replacementRange: NSRange(location: NSNotFound, length: 0))
+    private func commitComposing(in client: IMKTextInput) {
+        guard !composing.isEmpty else { return }
+        client.insertText(composing, replacementRange: NSRange(location: NSNotFound, length: 0))
         composing = ""
         // The usual route did not see this word.
         plainLetters = 0
@@ -579,14 +596,6 @@ final class InputController: IMKInputController {
             if everywhere, event.keyCode != backspace { endComposedWord() }
             let ended = !composing.isEmpty
             let bundle = client.bundleIdentifier() ?? ""
-            // Enter, Tab and Escape, for terminals that would drop them here.
-            if ended, Self.endsAsText.contains(bundle), [36, 48, 53].contains(event.keyCode),
-                event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, let typed = event.characters
-            {
-                commitComposing(in: client, adding: typed)
-                mnf_console_forget(console)
-                return true
-            }
             commitComposing(in: client)
             mnf_console_forget(console)
             if ended, Self.endsWhenCleared.contains(where: { bundle.hasPrefix($0) }) {
@@ -736,6 +745,15 @@ final class InputController: IMKInputController {
         log.notice("refusal: \(name, privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
     }
 
+    /// The same for a terminal typed by memory: said once, and once more when marks come back.
+    private var terminalKept: String?
+
+    private func noteTerminal(_ reason: String?, in client: IMKTextInput) {
+        guard reason != terminalKept else { return }
+        terminalKept = reason
+        log.notice("terminal: \(reason ?? "marks again", privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
+    }
+
     private static func trailingLetters(_ text: String?) -> Int {
         guard let text else { return -1 }
         return text.unicodeScalars.reversed().prefix { CharacterSet.letters.contains($0) }.count
@@ -766,22 +784,20 @@ final class InputController: IMKInputController {
     /// removed with Backspace keys pressed for the user, which needs the
     /// permission to control other applications. Without it the word is
     /// composed as marked text. Matched by the start of the bundle
-    /// identifier. Measured in both.
-    private static let pressed: [String] = ["dev.warp.", "com.github.wez.wezterm"]
+    /// identifier. Measured.
+    private static let pressed: [String] = ["dev.warp."]
     /// Terminals that type the key an edit was made for although it was taken, as VS Code's
     /// does. Measured in all.
-    private static let leaking: Set<String> = [
-        "org.tabby", "co.zeit.hyper", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty",
-        "com.raphaelamorim.rio",
-    ]
+    private static let leaking: Set<String> = ["org.alacritty", "io.alacritty", "com.raphaelamorim.rio"]
     /// Takes text that holds erase characters and sends it to the shell as it is, so an edit
-    /// needs no permission. Ghostty, whose core it has, drops such text.
-    private static let erasing: Set<String> = ["com.cmuxterm.app"]
+    /// needs no permission. Measured in all.
+    private static let erasing: Set<String> = [
+        "com.cmuxterm.app", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby",
+    ]
+    /// Read in their sources and measured: these look at the first character only.
+    private static let dropsLeadingErase: Set<String> = ["com.mitchellh.ghostty", "net.kovidgoyal.kitty"]
 
-    // Measured, and read in their sources: these drop a key other than Space that ends a composed
-    // word. Two ways around it.
-    /// The key's character is sent with the word; alone it would be dropped.
-    private static let endsAsText: Set<String> = ["com.mitchellh.ghostty", "net.kovidgoyal.kitty"]
+    /// Measured, and read in their sources: these drop a key other than Space that ends a composed word.
     /// Built on winit: the key goes through once the marked text has been cleared after the commit.
     private static let endsWhenCleared = ["org.alacritty", "io.alacritty", "com.raphaelamorim.rio"]
     /// Marks the keys pressed here, so that they are not taken for typing.
@@ -792,7 +808,7 @@ final class InputController: IMKInputController {
     // Applications that are terminals, whichever way they are typed into.
     private static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
 
-    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false, helper: Bool = false) -> Bool {
+    private func typeInConsole(_ event: NSEvent, client: IMKTextInput, pressing: Bool = false, leaks: Bool = false, helper: Bool = false, led: Bool = false) -> Bool {
         // Secure Input held by anyone stops this path: who holds it is not
         // reported reliably, and nothing here can be read back to check.
         let open = !IsSecureEventInputEnabled()
@@ -804,6 +820,7 @@ final class InputController: IMKInputController {
             }
             // Enter, Tab, arrows and shortcuts change the line in ways the
             // memory cannot follow. Backspace only shortens it.
+            if !open { noteTerminal("secure input", in: client) }
             if event.keyCode == backspace, open {
                 mnf_console_erased(console)
             } else {
@@ -826,6 +843,11 @@ final class InputController: IMKInputController {
         var out = MnfText()
         let verdict = mnf_console_key(console, scalar.value, app, &out)
         if shapes { log.notice("console key: verdict \(verdict, privacy: .public)") }
+        switch mnf_console_kept(console) {
+        case 1: noteTerminal("hidden input", in: client)
+        case 2: noteTerminal("terminals unknown", in: client)
+        default: if verdict == MNF_REPLACE { noteTerminal(nil, in: client) }
+        }
         guard verdict == MNF_REPLACE else { return false }
         defer { mnf_edit_free(out.text, out.len) }
         if pressing {
@@ -835,9 +857,10 @@ final class InputController: IMKInputController {
             press((leaks ? "\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len))
             return true
         }
-        // Erase characters, then the new end of the word, typed as if by hand.
+        // Erase characters, then the new end of the word, typed as if by hand. `led`: the key itself
+        // goes first and is erased too, for terminals that drop text starting with an erase character.
         client.insertText(
-            String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
+            (led ? "\(scalar)\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len), replacementRange: NSRange(location: NSNotFound, length: 0))
         return true
     }
 

@@ -1221,6 +1221,34 @@ pub unsafe extern "C" fn mnf_composed_letter(field: *mut Field, key: u32) -> u32
     catch_unwind(AssertUnwindSafe(|| field.composed_letter(ch))).ok().flatten().map_or(0, |c| c as u32)
 }
 
+/// 1 when the bundle at `path` is an Electron application. Quick.
+///
+/// # Safety
+/// `path` is null or a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_is_electron(path: *const std::ffi::c_char) -> u8 {
+    unsafe { bundle_path(path) }.is_some_and(|p| crate::bundle::is_electron(&p)) as u8
+}
+
+/// 1 when the application at `path` is typed into by the rules of Chrome. Reads the whole bundle:
+/// not for the thread that handles keys.
+///
+/// # Safety
+/// As [`mnf_is_electron`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_types_like_chrome(path: *const std::ffi::c_char) -> u8 {
+    let Some(path) = (unsafe { bundle_path(path) }) else { return 0 };
+    catch_unwind(|| crate::bundle::types_like_chrome(&path)).unwrap_or(false) as u8
+}
+
+/// # Safety
+/// As [`mnf_is_electron`].
+unsafe fn bundle_path(path: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = (!path.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(path) })?;
+    Some(std::ffi::OsStr::from_bytes(path.to_bytes()).into())
+}
+
 /// 1 when every word in the application is composed as marked text.
 #[unsafe(no_mangle)]
 pub extern "C" fn mnf_composes_everywhere(chromium: u8, accessibility: u8) -> u8 {

@@ -319,6 +319,13 @@ final class InputController: IMKInputController {
                 return typeInConsole(event, client: client)
             }
         #endif
+        let running = NSWorkspace.shared.frontmostApplication
+        let likeChrome = !Self.boxes.contains(bundle) && running?.bundleIdentifier == bundle && ElectronApp.likeChrome(running)
+        if likeChrome != electron {
+            // Its files have just been searched: what was typed by the other rules is forgotten.
+            electron = likeChrome
+            mnf_moved(field)
+        }
         let chromium = Self.chromium.contains(client.bundleIdentifier() ?? "")
         var everywhere = mnf_composes_everywhere(chromium ? 1 : 0, AXIsProcessTrusted() ? 1 : 0) != 0
         #if FAULTS
@@ -821,6 +828,8 @@ final class InputController: IMKInputController {
     /// Marks the keys pressed here, so that they are not taken for typing.
     private static let ownKeys: Int64 = 0x4E67_6F53
     private var box: UInt8?
+    /// The last key went to an Electron application typed into as Chrome is.
+    private var electron = false
     /// The last key in such a box was a letter: the next one goes on with its word.
     private var midWord = false
     private var switches = KeyboardSwitches.count
@@ -1151,8 +1160,8 @@ final class InputController: IMKInputController {
                 distrusted: Self.distrusted.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 terminal: terminal ? 1 : 0,
                 hidden_input: hidden,
-                browser: Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
-                lagging: Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                browser: electron || Self.browsers.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
+                lagging: electron || Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 idle: idle ? 1 : 0,
                 keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 address_bar: bar ? 1 : 0)

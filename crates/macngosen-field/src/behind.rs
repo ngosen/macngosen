@@ -47,7 +47,7 @@ impl Behind {
         let ends = [recent.len()].into_iter().chain(recent.char_indices().rev().map(|(at, _)| at)).filter(|&at| at > 0);
         for end in ends.take(MOST_BEHIND) {
             let shown = &recent[..end];
-            let Some((gap, ch)) = shown.char_indices().rev().find(|(_, c)| !is_word_char(*c)) else { return None };
+            let (gap, ch) = shown.char_indices().rev().find(|(_, c)| !is_word_char(*c))?;
             let start = gap + ch.len_utf8();
             let seen = shown.char_indices().rev().nth(SEEN - 1).map_or(0, |(at, _)| at).min(gap);
             if text.ends_with(&shown[seen..]) {
@@ -72,13 +72,33 @@ impl Behind {
     /// Whether the text shows a state since the last decision: Some(true) with every key in it,
     /// Some(false) with keys still to come, None when it is something else.
     pub fn shows(&self, text: &str, caret: u64) -> Option<bool> {
-        let mut full = self.base.clone();
-        let mut at = self.caret;
+        self.shows_after(&self.base, self.caret, text, caret)
+    }
+
+    /// Whether the text shows the keys typed since an edit, but not the edit: measured in Chrome,
+    /// which for a moment has the later keys and not the earlier edit. Only so many keys are
+    /// waited for, as a page may have dropped the edit.
+    pub fn without_edit(&self, was: &str, was_caret: u64, text: &str, caret: u64) -> bool {
+        self.keys.chars().count() <= MOST_BEHIND && self.shows_after(was, was_caret, text, caret).is_some()
+    }
+
+    fn shows_after(&self, base: &str, mut at: u64, text: &str, caret: u64) -> Option<bool> {
+        let same = |full: &str| if text.is_empty() { full.is_empty() } else { full.ends_with(text) || text.ends_with(full) };
+        let mut full = base.to_owned();
         let mut keys = self.keys.chars();
         loop {
-            let same = if text.is_empty() { full.is_empty() } else { full.ends_with(text) || text.ends_with(&full) };
-            if at == caret && same {
-                return Some(keys.as_str().is_empty());
+            let next = keys.clone().next();
+            if at == caret {
+                if same(&full) {
+                    return Some(next.is_none());
+                }
+                // Measured in Chrome while it is busy: the caret is where it was and the newest
+                // key stands before the last letter.
+                let mut early = full.clone();
+                early.pop();
+                if !full.is_empty() && keys.clone().any(|key| same(&format!("{early}{key}"))) {
+                    return Some(false);
+                }
             }
             let key = keys.next()?;
             full.push(key);

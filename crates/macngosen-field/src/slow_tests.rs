@@ -16,6 +16,8 @@ struct Slow {
     lagging: bool,
     /// The most a question about the text before the caret may ask for.
     most: usize,
+    /// Answers as Chrome does while it is busy, measured on an Intel Mac.
+    muddled: bool,
 }
 
 fn utf16(s: &str) -> usize {
@@ -24,7 +26,7 @@ fn utf16(s: &str) -> usize {
 
 impl Slow {
     fn new(lagging: bool) -> Self {
-        Self { field: Field::new(), text: String::new(), queue: VecDeque::new(), lagging, most: usize::MAX }
+        Self { field: Field::new(), text: String::new(), queue: VecDeque::new(), lagging, most: usize::MAX, muddled: false }
     }
 
     fn show(&mut self, left: usize) {
@@ -42,7 +44,21 @@ impl Slow {
 
     /// The last `units` before the caret, nothing when that is more than the application gives.
     fn read(&self, units: usize) -> (Option<String>, u64) {
-        let all: Vec<u16> = self.text.encode_utf16().collect();
+        let mut shown = self.text.clone();
+        match self.queue.front() {
+            // The newest key stands before the last letter, the caret where it was.
+            Some(Op::Type(_)) if self.muddled && shown.pop().is_some() => {
+                let keys = self.queue.iter().map_while(|op| if let Op::Type(ch) = op { Some(*ch) } else { None });
+                shown.extend(keys.last());
+            }
+            // The keys typed after an edit are there before the edit is.
+            Some(Op::Edit(..)) if self.muddled => shown.extend(self.queue.iter().skip(1).map_while(|op| match op {
+                Op::Type(ch) => Some(*ch),
+                Op::Edit(..) => None,
+            })),
+            _ => {}
+        }
+        let all: Vec<u16> = shown.encode_utf16().collect();
         let take = units.min(all.len());
         let text = (take <= self.most).then(|| String::from_utf16_lossy(&all[all.len() - take..]));
         (text, all.len() as u64)
@@ -58,7 +74,11 @@ impl Slow {
             document_access: Answer::Yes,
             selection: Some((caret, 0)),
             before: before.as_deref(),
-            after: if self.lagging { None } else { Some(None) },
+            after: match self.queue.front() {
+                Some(Op::Type(_)) if self.muddled => Some(self.text.chars().last()),
+                _ if self.lagging => None,
+                _ => Some(None),
+            },
             distrusted: false,
             terminal: false,
             hidden_input: Answer::No,
@@ -223,4 +243,83 @@ fn another_text_with_the_same_end_is_not_taken_for_the_keys() {
     slow.keys("eejt ", 0);
     slow.show(0);
     assert_eq!(slow.text, "xin tieeejt ");
+}
+
+#[test]
+fn a_key_shown_before_the_last_letter_is_waited_for() {
+    let mut slow = Slow::new(true);
+    slow.muddled = true;
+    slow.keys("xin n", 0);
+    slow.key(Key::Char('o'), 0);
+    // Shows "xin o", the caret behind it.
+    slow.key(Key::Char('o'), 1);
+    assert_eq!(slow.field.refusal(), Some(Refusal::EditPending));
+    slow.keys("ji ", 0);
+    slow.show(0);
+    assert_eq!(slow.text, "xin nội ");
+}
+
+#[test]
+fn keys_shown_before_the_edit_are_waited_for() {
+    let mut slow = Slow::new(true);
+    slow.muddled = true;
+    slow.keys("xin noo", 0);
+    slow.key(Key::Char('j'), 1);
+    // Shows "xin nooj": the edit that made "nô" is still to come.
+    slow.key(Key::Char('i'), 2);
+    assert_eq!(slow.field.refusal(), Some(Refusal::EditPending));
+    slow.keys(" ", 0);
+    slow.show(0);
+    assert_eq!(slow.text, "xin nội ");
+}
+
+#[test]
+fn an_edit_the_page_dropped_is_not_waited_for_without_end() {
+    let mut slow = Slow::new(true);
+    slow.keys("xin noo", 0);
+    slow.queue.clear();
+    slow.keys("j laf mootj cais gif ddos ddaays", 0);
+    slow.show(0);
+    assert!(slow.text.starts_with("xin noj "), "{}", slow.text);
+    assert!(slow.text.ends_with("đấy"), "{}", slow.text);
+}
+
+/// Whatever an application shows and when, an edit is only made on the text it was decided on.
+#[test]
+fn no_edit_goes_to_the_wrong_place_at_any_pace() {
+    let mut seed = 1u64;
+    let mut below = |n: u64| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % n
+    };
+    for run in 0..300 {
+        let mut slow = Slow::new(true);
+        slow.muddled = run % 3 != 0;
+        let most = 1 + below(7);
+        let mut left = 0;
+        for ch in KEYS.chars() {
+            // Not covered: a click while keys have yet to show, which forgets them.
+            if below(60) == 0 && slow.queue.is_empty() {
+                slow.field.moved();
+            }
+            left = below(most).min(left + 1);
+            slow.key(Key::Char(ch), left as usize);
+        }
+        slow.show(0);
+    }
+}
+
+#[test]
+fn a_key_out_of_place_is_not_taken_for_the_start_of_a_word() {
+    let mut slow = Slow::new(true);
+    slow.muddled = true;
+    slow.text = "xin bi".into();
+    slow.keys("j l", 9);
+    // Everything remembered is lost with keys still to come.
+    slow.field.moved();
+    for (ch, left) in "ooxi, mifnh ".chars().zip([3, 3, 4, 4, 4, 4, 5, 2, 2, 0, 0, 0]) {
+        slow.key(Key::Char(ch), left);
+    }
+    slow.show(0);
+    assert_eq!(slow.text, "xin bij looxi, mình ");
 }

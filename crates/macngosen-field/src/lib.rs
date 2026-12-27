@@ -181,6 +181,8 @@ pub struct Field {
     /// word as it is if the text was changed during the pause, the key
     /// being its first letter. The next answer tells which holds.
     fresh_start: Option<String>,
+    /// Where the caret was at the last key, with nothing selected and no pause before it.
+    last_caret: Option<u64>,
     edits: u64,
     /// For a lagging application: a key went by that may have moved the
     /// caret to other text, so the next answer may be old, as after a
@@ -246,6 +248,7 @@ impl Field {
             typed: String::new(),
             unknown_word: false,
             fresh_start: None,
+            last_caret: None,
             edits: 0,
             may_be_old: false,
             ended: None,
@@ -529,7 +532,7 @@ impl Field {
         let waits = match behind.shows(before, caret) {
             Some(all) => !all,
             None => self.pending.as_ref().is_some_and(|p| {
-                p.late && (!reading.lagging || (caret == p.was_caret && (p.was.ends_with(before) || before.ends_with(&p.was))))
+                p.late && (!reading.lagging || behind.without_edit(&p.was, p.was_caret, before, caret))
             }),
         };
         if waits {
@@ -991,7 +994,14 @@ impl Field {
         let shown = reading.before.and_then(trailing_word);
         let fresh_start = self.fresh_start.take();
         let continues = !self.unknown_word && shown == Some(self.typed.as_str());
-        if !continues && fresh_start.is_some() && shown == fresh_start.as_deref() {
+        // A busy Chrome has the newest key at the caret of an older one, where it looks like the
+        // start of a word. It is one when the caret moved and the key before it is there too.
+        // After a pause the answer may be old, and its caret says nothing.
+        let at = reading.selection.filter(|s| s.1 == 0 && !reading.idle).map(|s| s.0);
+        let same_caret = std::mem::replace(&mut self.last_caret, at).is_some_and(|was| Some(was) == at);
+        let two = self.recent.char_indices().rev().nth(1).map_or("", |(at, _)| &self.recent[at..]);
+        let in_place = !same_caret && (at == Some(1) || reading.before.is_some_and(|b| b.ends_with(two)));
+        if !continues && in_place && fresh_start.is_some() && shown == fresh_start.as_deref() {
             // The text did change during the pause: the word starts at the
             // key that followed it.
             self.typed = fresh_start.unwrap_or_default();

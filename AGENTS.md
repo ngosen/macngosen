@@ -197,8 +197,13 @@ out, as in VS Code's terminal it lost characters at 90 ms a key on that machine 
 faults are open. The lost characters are xterm.js's: it sends composed text from a timer, and a plain key that comes first,
 while the page is busy drawing, cuts the end off (xtermjs/xterm.js#6275 is the open fix; a copy of VS Code patched at
 that place was right in 5 of 5 idle runs). Not to be worked around here: nothing an input method can ask shows
-that the page has caught up, and the caret it reads stands still while a key is held. With the Accessibility permission nothing is lost there, but on the same slow machine at 90 ms a key 6 of 24 words came out as `doòg`
-for `dòng` (none at 200 ms): probably the next key typed gets in between the pressed Backspaces. Open too. On macOS 27.3 the
+that the page has caught up, and the caret it reads stands still while a key is held. With the Accessibility permission nothing is lost there. A key typed before the pressed Backspaces but still waiting reaches the
+terminal first and lost its letter to them (`doòg` for `dòng`, 6 of 24 words at 90 ms a key on that machine): `pressed.rs` follows the
+line shown and the line wanted, and presses the difference once the pressed keys are back. Measured there: only pressed Backspaces come
+back to the input method, no key that types text and no change of modifiers, so the last letter is typed twice and the Backspace that
+takes the second one tells that the text is in. A pressed key of several characters is sent by xterm.js from a timer, after the keys that
+follow, so each letter has a key of its own. Open: an Enter that comes right after the key with the mark, or while a word is put right,
+sends the line as it is, and the rest is typed into the next one. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

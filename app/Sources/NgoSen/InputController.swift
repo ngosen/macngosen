@@ -15,12 +15,14 @@ final class InputController: IMKInputController {
     private let field = mnf_new()
     // For terminals that give nothing to read.
     private let console = mnf_console_new()
+    private let pressed = mnf_pressed_new()
     private let standIn = mnf_standin_new()
 
     deinit {
         passwordWatch?.invalidate()
         mnf_free(field)
         mnf_console_free(console)
+        mnf_pressed_free(pressed)
         mnf_standin_free(standIn)
     }
 
@@ -125,6 +127,7 @@ final class InputController: IMKInputController {
     private func forget(in client: IMKTextInput) {
         commitComposing(in: client)
         mnf_console_forget(console)
+        mnf_pressed_forget(pressed)
         mnf_moved(field)
         // A first letter remembered is no longer the character before the caret.
         mnf_standin_broke(standIn)
@@ -296,6 +299,7 @@ final class InputController: IMKInputController {
                 // Another box: nothing remembered describes it.
                 commitComposing(in: client)
                 mnf_console_forget(console)
+                mnf_pressed_forget(pressed)
                 mnf_moved(field)
                 box = kind
             }
@@ -852,8 +856,11 @@ final class InputController: IMKInputController {
             if !open { noteTerminal("secure input", in: client) }
             if event.keyCode == backspace, open {
                 mnf_console_erased(console)
+                // With a modifier it takes more than one character.
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty { mnf_pressed_typed(pressed, 0) } else { mnf_pressed_forget(pressed) }
             } else {
                 mnf_console_forget(console)
+                mnf_pressed_forget(pressed)
             }
             return false
         }
@@ -877,13 +884,24 @@ final class InputController: IMKInputController {
         case 2: noteTerminal("terminals unknown", in: client)
         default: if verdict == MNF_REPLACE { noteTerminal(nil, in: client) }
         }
-        guard verdict == MNF_REPLACE else { return false }
+        guard verdict == MNF_REPLACE else {
+            // Kept back at a prompt that hides input, or may: what was typed is forgotten.
+            if pressing, mnf_console_kept(console) == 0 { mnf_pressed_typed(pressed, scalar.value) } else { mnf_pressed_forget(pressed) }
+            return false
+        }
         defer { mnf_edit_free(out.text, out.len) }
         if pressing {
             // Measured, byte by byte: VS Code's terminal types the key that
             // caused the edit although it was taken here. One more Backspace
             // removes it.
-            press((leaks ? "\u{7F}" : "") + String(utf16CodeUnits: out.text, count: out.len))
+            guard box == 2 else {
+                press(String(utf16CodeUnits: out.text, count: out.len), leaks: leaks)
+                return true
+            }
+            // Where pressed keys were never seen to come back, each edit is pressed as it comes.
+            if !pressedReturn || Date().timeIntervalSince(pressedAt) > pressedLife { mnf_pressed_forget(pressed) }
+            var due = MnfText()
+            if mnf_pressed_edit(pressed, leaks ? scalar.value : 0, out.text, out.len, &due) == MNF_REPLACE { pressDue(due) }
             return true
         }
         // Erase characters, then the new end of the word, typed as if by hand. `led`: the key itself
@@ -920,10 +938,19 @@ final class InputController: IMKInputController {
     private var pressedBackspaces = 0
     private var pressedText: String?
     private var pressedAt = Date.distantPast
+    /// Seconds. Longer where the keys are followed: a busy VS Code keeps them waiting.
+    private var pressedLife = 0.5
+
+    private func pressDue(_ due: MnfText) {
+        press(String(utf16CodeUnits: due.text, count: due.len), letters: true)
+        mnf_edit_free(due.text, due.len)
+    }
+
+    private var pressedReturn = false
 
     private func isOwn(_ event: NSEvent) -> Bool {
         if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == Self.ownKeys { return true }
-        guard Date().timeIntervalSince(pressedAt) < 0.5 else {
+        guard Date().timeIntervalSince(pressedAt) < pressedLife else {
             pressedBackspaces = 0
             pressedText = nil
             return false
@@ -931,6 +958,12 @@ final class InputController: IMKInputController {
         let plain = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
         if pressedBackspaces > 0, event.keyCode == backspace, plain {
             pressedBackspaces -= 1
+            pressedReturn = true
+            var due = MnfText()
+            if mnf_pressed_back(pressed, &due) == MNF_REPLACE {
+                log.notice("pressed keys: overtaken, put right")
+                pressDue(due)
+            }
             return true
         }
         if pressedBackspaces == 0, let text = pressedText, event.characters == text {
@@ -1047,32 +1080,35 @@ final class InputController: IMKInputController {
 
     private var clicks = DocsPage.clicks
 
-    /// Presses Backspace for each erase character, then types the rest, as
+    /// Presses Backspace for each erase character and types the rest, as
     /// key events: an erase character sent as text breaks the line at a
     /// shell's prompt in VS Code's terminal, and Warp takes none.
-    private func press(_ text: String) {
+    /// `leaks`: the key that caused the edit is typed all the same and is erased too.
+    /// `letters`: a key for each character. Measured: VS Code's terminal takes a key of several as
+    /// pasted text and sends it from a timer, after the keys that follow. Such keys do not return.
+    private func press(_ text: String, leaks: Bool = false, letters: Bool = false) {
         let source = CGEventSource(stateID: .combinedSessionState)
-        func post(_ event: CGEvent?) {
-            event?.setIntegerValueField(.eventSourceUserData, value: Self.ownKeys)
-            event?.post(tap: .cgSessionEventTap)
-        }
-        var rest: [UniChar] = []
-        for unit in text.utf16 {
-            if unit == 0x7F, rest.isEmpty {
-                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: true))
-                post(CGEvent(keyboardEventSource: source, virtualKey: backspace, keyDown: false))
-            } else {
-                rest.append(unit)
+        func post(_ key: UInt16, _ units: [UniChar] = []) {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down)
+                if !units.isEmpty { event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+                event?.setIntegerValueField(.eventSourceUserData, value: Self.ownKeys)
+                event?.post(tap: .cgSessionEventTap)
             }
         }
-        pressedBackspaces += text.utf16.count - rest.count
-        pressedText = rest.isEmpty ? nil : String(utf16CodeUnits: rest, count: rest.count)
+        let units = (leaks ? [0x7F] : []) + Array(text.utf16)
+        let rest = units.filter { $0 != 0x7F }
+        pressedLife = letters ? 2 : 0.5
+        pressedBackspaces += units.count - rest.count
+        pressedText = rest.isEmpty || letters ? nil : String(utf16CodeUnits: rest, count: rest.count)
         pressedAt = Date()
-        guard !rest.isEmpty else { return }
-        for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
-            event?.keyboardSetUnicodeString(stringLength: rest.count, unicodeString: rest)
-            post(event)
+        for part in units.split(omittingEmptySubsequences: false, whereSeparator: { $0 == 0x7F }).enumerated() {
+            if part.offset > 0 { post(backspace) }
+            if letters {
+                for letter in String(decoding: part.element, as: UTF16.self).unicodeScalars { post(0, Array(String(letter).utf16)) }
+            } else if !part.element.isEmpty {
+                post(0, Array(part.element))
+            }
         }
     }
 

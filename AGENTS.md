@@ -266,8 +266,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   allow the installer in System Settings. It signs with
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
   only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
-  installer's record, and leaves the user's settings. The installer was run on the maintainer's Mac only
-  (25/12/2026). Programs of macOS that were
+  installer's record, and leaves the user's settings. The installer was run on the maintainer's Mac
+(25/12/2026) and, for 0.1.13, in the Intel macOS 26 VM (27/12/2026), with `installer` and not by double-clicking. Programs of macOS that were
   running before an install keep what they knew (found 25/12/2026, each step confirmed on that
   Mac without a logout): the Keyboard pane and the input menu each read a per-user cache of input
   sources (`com.apple.IntlDataCache.le*` under the user's cache folder, one per program), and the

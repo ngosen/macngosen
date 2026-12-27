@@ -5,6 +5,7 @@
 //! read as a [`Reading`].
 
 pub mod bar;
+mod behind;
 pub mod docs;
 pub mod console;
 pub mod electron;
@@ -17,6 +18,7 @@ mod screen;
 pub mod settings;
 pub mod tty;
 
+use behind::{Behind, Caught};
 use wingosen_typing::{RunKey, SymbolRun, CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};
 
 /// An answer the shell got from the system. `Unknown` covers a failed call,
@@ -179,6 +181,8 @@ pub struct Field {
     /// word as it is if the text was changed during the pause, the key
     /// being its first letter. The next answer tells which holds.
     fresh_start: Option<String>,
+    /// Where the caret was at the last key, with nothing selected and no pause before it.
+    last_caret: Option<u64>,
     edits: u64,
     /// For a lagging application: a key went by that may have moved the
     /// caret to other text, so the next answer may be old, as after a
@@ -217,6 +221,10 @@ pub struct Field {
     /// The engine after the keys of an owed word, and the word they make,
     /// for the one decision that follows.
     catching: Option<(Word, String)>,
+    /// What the application may have yet to show.
+    behind: Option<Behind>,
+    /// The last keys that went through, one after the other with nothing in between.
+    recent: String,
     /// The settings changes this field has taken up.
     settings_seen: u64,
 }
@@ -240,6 +248,7 @@ impl Field {
             typed: String::new(),
             unknown_word: false,
             fresh_start: None,
+            last_caret: None,
             edits: 0,
             may_be_old: false,
             ended: None,
@@ -255,6 +264,8 @@ impl Field {
             tap: wingosen_typing::ModifierTap::new(),
             quick_caret: None,
             catching: None,
+            behind: None,
+            recent: String::new(),
         }
     }
 
@@ -292,6 +303,7 @@ impl Field {
         self.password_ban = false;
         self.edit_ban = false;
         self.pending = None;
+        self.stop_following();
         self.reopen.forget();
         self.erased = None;
         self.word.reset();
@@ -311,6 +323,7 @@ impl Field {
         self.capital.forget();
         self.quick_caret = None;
         self.pending = None;
+        self.stop_following();
         self.word.moved();
         self.reopen.forget();
         self.erased = None;
@@ -327,6 +340,7 @@ impl Field {
     /// password field while keys do not reach the input method at all.
     pub fn password_seen(&mut self) {
         self.pending = None;
+        self.stop_following();
         self.password_ban = true;
         self.reopen.forget();
         self.erased = None;
@@ -357,6 +371,7 @@ impl Field {
         let (owned, caret) = stood_in.map_or((None, caret), |p| (Some(p.expect.clone()), p.caret));
         let text = owned.as_deref().unwrap_or(text);
         let (del_chars, mut insert) = self.word.take_back(text)?;
+        self.stop_following();
         // Measured in Chrome: the Backspace erases a character there even when the edit took
         // the key. So the key goes through after the edit, and erases the space written back
         // for it.
@@ -395,6 +410,7 @@ impl Field {
         self.symbols.key(RunKey::Back, false);
         self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
+        self.stop_following();
         self.reopen.erased();
         self.erased = match (self.erased.take(), self.keys.as_ref(), self.next_caret) {
             (Some(erased), ..) => Some(Erased { times: erased.times + 1, ..erased }),
@@ -439,6 +455,200 @@ impl Field {
         }
         // A key typed while a modifier is held makes its release no tap.
         self.tap.down(wingosen_typing::TapKey::Other, 0);
+        let mut outcome = match self.behind_key(key, reading) {
+            Some(outcome) => outcome,
+            None => {
+                let outcome = self.shown_key(key, reading);
+                self.follow(key, &outcome, reading);
+                outcome
+            }
+        };
+        match (key, &outcome) {
+            (Key::Char(ch), Outcome::Pass) => {
+                self.recent.push(ch);
+                if self.recent.chars().count() > 64 {
+                    self.recent.remove(0);
+                }
+            }
+            _ => self.recent.clear(),
+        }
+        self.shorten_read_back(&mut outcome);
+        outcome
+    }
+
+    fn stop_following(&mut self) {
+        self.behind = None;
+        self.recent.clear();
+    }
+
+    /// Remembers how the text is once the application shows this key.
+    fn follow(&mut self, key: Key, outcome: &Outcome, reading: &Reading) {
+        self.behind = match (outcome, key, reading.before, reading.selection) {
+            (Outcome::Replace(edit), ..) if !edit.pass_key => self.pending.as_ref().map(|p| Behind::new(&p.expect, p.caret, None)),
+            (Outcome::Pass, Key::Char(ch), Some(before), Some((caret, 0))) if self.refusal.is_none() => {
+                Some(Behind::new(before, caret, Some(ch)))
+            }
+            (Outcome::Pass, Key::Char(ch), Some(before), Some((caret, 0)))
+                if reading.lagging
+                    && !reading.keeps_old_answer
+                    && !reading.address_bar
+                    && matches!(self.refusal, Some(Refusal::Mismatch | Refusal::InsideWord)) =>
+            {
+                if reading.idle { Behind::starting(before, caret, ch) } else { Behind::find(before, caret, &self.recent, ch) }
+            }
+            _ => None,
+        };
+    }
+
+    /// A browser gives no answer longer than it hands out: an edit is judged by its end.
+    fn shorten_read_back(&mut self, outcome: &mut Outcome) {
+        let (Outcome::Replace(edit), Some(pending)) = (outcome, self.pending.as_mut()) else { return };
+        let mut over = edit.read_back_utf16.saturating_sub(READ_UTF16);
+        if over == 0 {
+            return;
+        }
+        let cut = pending.expect.char_indices().find(|(_, c)| {
+            let here = over == 0;
+            over = over.saturating_sub(c.len_utf16());
+            here
+        });
+        pending.expect.drain(..cut.map_or(0, |(at, _)| at));
+        edit.read_back_utf16 = pending.expect.encode_utf16().count();
+    }
+
+    /// A key typed while the application has keys or an edit to show, or the first one after it
+    /// caught up. None: the text is up to date, the key is decided as usual.
+    fn behind_key(&mut self, key: Key, reading: &Reading) -> Option<Outcome> {
+        let behind = self.behind.as_ref()?;
+        let open = [reading.secure_input, reading.password, reading.hidden_input].iter().all(|&a| a == Answer::No);
+        // After a pause nothing is still on its way, and a lagging answer may be of other text.
+        let over = reading.idle && (reading.lagging || !behind.missed());
+        let (Some(before), Some((caret, 0)), false, false, false, true) =
+            (reading.before, reading.selection, over, reading.keeps_old_answer, reading.address_bar, open)
+        else {
+            self.stop_following();
+            return None;
+        };
+        let waits = match behind.shows(before, caret) {
+            Some(all) => !all,
+            None => self.pending.as_ref().is_some_and(|p| {
+                p.late && (!reading.lagging || behind.without_edit(&p.was, p.was_caret, before, caret))
+            }),
+        };
+        if waits {
+            return self.wait(key, reading);
+        }
+        if !behind.missed() || behind.shows(before, caret).is_none() {
+            return None;
+        }
+        self.catch_up_late(key, reading)
+    }
+
+    /// The key goes through as typed; what it makes is written once the text shows it.
+    fn wait(&mut self, key: Key, reading: &Reading) -> Option<Outcome> {
+        self.forget_pairs();
+        self.ended = None;
+        self.fresh_start = None;
+        match key {
+            Key::Char(ch) => {
+                if let Some(behind) = self.behind.as_mut() {
+                    behind.miss(ch);
+                }
+            }
+            Key::Enter => {
+                // The line may be gone before the edit shows: nothing is judged by it any more.
+                self.behind = None;
+                self.pending = None;
+                if reading.lagging {
+                    return None;
+                }
+                self.word.reset();
+            }
+        }
+        self.reopen.forget();
+        self.refusal = Some(Refusal::EditPending);
+        Some(Outcome::Pass)
+    }
+
+    fn forget_pairs(&mut self) {
+        self.symbols.forget();
+        self.quick.forget();
+        self.capital.forget();
+        self.quick_caret = None;
+    }
+
+    /// The text shows every key again: writes what the keys that went through undecided make.
+    fn catch_up_late(&mut self, key: Key, reading: &Reading) -> Option<Outcome> {
+        let behind = self.behind.take()?;
+        if let Some(pending) = self.pending.take_if(|p| p.late) {
+            self.confirm(pending);
+        }
+        let (text, caret) = self.may_edit(reading, false).ok()?;
+        self.offer_guesses(reading);
+        let ch = if let Key::Char(ch) = key { Some(ch) } else { None };
+        let caught = behind.catch_up(&mut self.word, ch).filter(|c| text.ends_with(&c.have));
+        let Some(Caught { have, want, word }) = caught else {
+            self.word.reset();
+            return None;
+        };
+        self.forget_pairs();
+        self.reopen.forget();
+        self.refusal = None;
+        if reading.lagging {
+            self.typed.clone_from(&word);
+            self.unknown_word = false;
+            self.unverified = false;
+            self.ended = None;
+            if word.is_empty() { self.new_keys("") } else { self.drop_keys() }
+        }
+        let typed = ch.map_or_else(|| have.clone(), |ch| format!("{have}{ch}"));
+        if want == typed {
+            if ch.is_none() {
+                // Enter: the line end decides as usual.
+                return None;
+            }
+            self.behind = Some(Behind::new(text, caret, ch));
+            return Some(Outcome::Pass);
+        }
+        let (del_chars, insert) = suffix_edit(&have, &want);
+        let gone: String = have.chars().skip(have.chars().count() - del_chars).collect();
+        let delete_utf16 = gone.encode_utf16().count();
+        let expect = format!("{}{insert}", &text[..text.len() - gone.len()]);
+        let edit = Edit {
+            delete_utf16,
+            delete_after_utf16: 0,
+            insert: insert.to_owned(),
+            read_back_utf16: expect.encode_utf16().count(),
+            pass_key: ch.is_none(),
+        };
+        self.edits += 1;
+        let after = caret - delete_utf16 as u64 + insert.encode_utf16().count() as u64;
+        self.behind = ch.map(|_| Behind::new(&expect, after, None));
+        self.pending = Some(Pending {
+            serial: self.edits,
+            lagging: reading.lagging,
+            expect,
+            caret: after,
+            was: text.to_owned(),
+            was_caret: caret,
+            late: false,
+            line_end: ch.is_none().then_some(word),
+        });
+        Some(Outcome::Replace(edit))
+    }
+
+    /// The store changes a word only where the change is written over it and Backspace
+    /// right after can take it back. Decided at each key: taking the store away, even for
+    /// a moment, ends the sentence it guesses.
+    fn offer_guesses(&mut self, reading: &Reading) {
+        let (options, store) = settings::guess();
+        let here = !reading.terminal && !reading.address_bar;
+        self.word.set_guess(if here { store } else { None });
+        self.word.set_guess_options(options);
+        self.word.set_guess_writes(here);
+    }
+
+    fn shown_key(&mut self, key: Key, reading: &Reading) -> Outcome {
         if let Some(outcome) = self.symbol_run(key, reading).and_then(|run| self.symbol_edit(&run, key, reading)) {
             self.quick.forget();
             self.capital.forget();
@@ -784,7 +994,14 @@ impl Field {
         let shown = reading.before.and_then(trailing_word);
         let fresh_start = self.fresh_start.take();
         let continues = !self.unknown_word && shown == Some(self.typed.as_str());
-        if !continues && fresh_start.is_some() && shown == fresh_start.as_deref() {
+        // A busy Chrome has the newest key at the caret of an older one, where it looks like the
+        // start of a word. It is one when the caret moved and the key before it is there too.
+        // After a pause the answer may be old, and its caret says nothing.
+        let at = reading.selection.filter(|s| s.1 == 0 && !reading.idle).map(|s| s.0);
+        let same_caret = std::mem::replace(&mut self.last_caret, at).is_some_and(|was| Some(was) == at);
+        let two = self.recent.char_indices().rev().nth(1).map_or("", |(at, _)| &self.recent[at..]);
+        let in_place = !same_caret && (at == Some(1) || reading.before.is_some_and(|b| b.ends_with(two)));
+        if !continues && in_place && fresh_start.is_some() && shown == fresh_start.as_deref() {
             // The text did change during the pause: the word starts at the
             // key that followed it.
             self.typed = fresh_start.unwrap_or_default();
@@ -932,14 +1149,7 @@ impl Field {
     }
 
     fn decide(&mut self, key: Key, reading: &Reading) -> Outcome {
-        // The store changes a word only where the change is written over it and Backspace
-        // right after can take it back. Decided at each key: taking the store away, even for
-        // a moment, ends the sentence it guesses.
-        let (options, store) = settings::guess();
-        let here = !reading.terminal && !reading.address_bar;
-        self.word.set_guess(if here { store } else { None });
-        self.word.set_guess_options(options);
-        self.word.set_guess_writes(here);
+        self.offer_guesses(reading);
         let caught = self.catching.take();
         self.refusal = None;
         if let Some(pending) = self.pending.take() {
@@ -1119,9 +1329,10 @@ impl Field {
     /// already. An application may empty the field soon after, which must not look like an edit
     /// it dropped. False changes nothing.
     pub fn peek(&mut self, serial: u64, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let kept_on = self.typed_on(read_back, caret);
         match self.pending.take_if(|p| p.late && p.serial == serial) {
             None => true,
-            Some(pending) if !pending.lagging && pending.shown(read_back, caret) => {
+            Some(pending) if !pending.lagging && (kept_on || pending.shown(read_back, caret)) => {
                 self.confirm(pending);
                 true
             }
@@ -1136,8 +1347,9 @@ impl Field {
     /// when it shows, banned when it does not. Does nothing when a key
     /// settled the edit meanwhile.
     pub fn settle(&mut self, serial: u64, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let kept_on = self.typed_on(read_back, caret);
         let Some(pending) = self.pending.take_if(|p| p.late && p.serial == serial) else { return true };
-        if pending.shown(read_back, caret) {
+        if kept_on || pending.shown(read_back, caret) {
             self.confirm(pending);
             true
         } else if pending.line_end.is_some() && read_back == Some("") && caret == Some(0) {
@@ -1153,6 +1365,12 @@ impl Field {
             self.ban();
             false
         }
+    }
+
+    /// A read shows the edit with keys typed since behind it.
+    fn typed_on(&self, read_back: Option<&str>, caret: Option<u64>) -> bool {
+        let (Some(behind), Some(back), Some(caret)) = (&self.behind, read_back, caret) else { return false };
+        behind.shows(back, caret).is_some()
     }
 
     fn confirm(&mut self, pending: Pending) {
@@ -1176,6 +1394,7 @@ impl Field {
 
     fn ban(&mut self) {
         self.drop_keys();
+        self.stop_following();
         self.edit_ban = true;
         self.reopen.forget();
         self.erased = None;
@@ -1274,8 +1493,13 @@ fn is_combining(c: char) -> bool {
 }
 
 /// Characters of text the shell should read before the caret: the longest
-/// word and the lead that tells it from another, in UTF-16 units.
-pub const READ_UTF16: usize = 2 * (wingosen_typing::MAX_WORD_CHARS + LEAD_CHARS);
+/// word and the lead that tells it from another, in UTF-16 units. Chromium
+/// hands out 100 before the caret and gives no answer at all to a longer
+/// question (measured in Chrome 159).
+pub const READ_UTF16: usize = 96;
+const _: () = assert!(READ_UTF16 >= wingosen_typing::MAX_WORD_CHARS + LEAD_CHARS && READ_UTF16 <= 100);
 
+#[cfg(test)]
+mod slow_tests;
 #[cfg(test)]
 mod tests;

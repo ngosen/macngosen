@@ -1082,8 +1082,9 @@ fn old_answer_is_not_trusted_without_the_flag() {
     let (mut field, mut fake) = keeps_old("");
     fake.not_told = true;
     fake.keys(&mut field, "tieengs");
-    // Nothing is built on an edit the answers do not show.
-    assert_eq!(fake.text, "tiêngs");
+    // Nothing is built on an edit the answers do not show: the letters go through, and the tone
+    // is written once the answer shows them.
+    assert_eq!(fake.text, "tiếng");
 }
 
 /// An address bar that offers the rest of an address as selected text.

@@ -166,7 +166,7 @@ Ngay trong menu nhập liệu có các lựa chọn **Telex**, **VNI**, **Telex 
 - **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.
 - **Sao lưu:** lưu và khôi phục cài đặt bằng tệp dùng chung với Ngó Sen trên Windows và Linux.
 - **Nâng cao:** Đoán dấu, cách đặt dấu thanh, Chữ của tôi, phím chốt chữ, bảng mã đầu ra và các tuỳ chọn ít dùng khác.
-- **Kiểm tra máy:** kiểm tra những gì Ngó Sen cần trên máy này, lưu các dòng nhật ký của vài phút gần nhất và sao chép báo cáo. Nhật ký và báo cáo không chứa chữ đã gõ.
+- **Kiểm tra máy:** kiểm tra những gì Ngó Sen cần trên máy này, lưu nhật ký 15 phút gần nhất kèm thông tin máy vào một tệp và sao chép báo cáo. Nhật ký và báo cáo không chứa chữ đã gõ.
 - **Giới thiệu:** thông tin về Ngó Sen.
 
 <details>

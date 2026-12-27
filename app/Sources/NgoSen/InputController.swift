@@ -752,6 +752,17 @@ final class InputController: IMKInputController {
         log.notice("refusal: \(name, privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
     }
 
+    private var unreadable = false
+
+    /// The application gives no text before the caret: where the caret is says why, as an answer
+    /// can be limited to the text around it. Said once, and once more when it answers again.
+    private func noteUnreadable(_ now: Bool, caret: Int, in client: IMKTextInput) {
+        guard now != unreadable else { return }
+        unreadable = now
+        log.notice(
+            "text before the caret: \(now ? "no answer" : "answered again", privacy: .public), caret \(caret, privacy: .public) asked \(min(caret, Int(MNF_READ_UTF16)), privacy: .public) in \(client.bundleIdentifier() ?? "?", privacy: .public)")
+    }
+
     /// The same for a terminal typed by memory: said once, and once more when marks come back.
     private var terminalKept: String?
 
@@ -1080,6 +1091,7 @@ final class InputController: IMKInputController {
         let hasCaret = selection.location != NSNotFound
         let caret = hasCaret ? selection.location : 0
         let before = hasCaret ? textBefore(caret, units: Int(MNF_READ_UTF16), in: client) : nil
+        noteUnreadable(hasCaret && before == nil, caret: caret, in: client)
         let asked = hasCaret && !Self.nothingAfter.contains(client.bundleIdentifier() ?? "")
         let after: (state: UInt8, value: UInt32) = asked ? charAfter(caret, in: client) : (0, 0)
         let access = TSMDocumentPropertyTag(kTSMDocumentSupportDocumentAccessPropertyTag)
@@ -1186,7 +1198,7 @@ final class InputController: IMKInputController {
         if written == 2 {
             // The text is as it was: some applications show an edit a moment later.
             // Looked for early: a page may empty its field soon after, which is not a lost edit.
-            awaitEdit(mnf_edit_serial(field), units: edit.read_back_utf16, in: client, looks: [5, 20, 60, Int(MNF_SETTLE_MS)], since: .now())
+            awaitEdit(mnf_edit_serial(field), units: edit.read_back_utf16, in: client, looks: [5, 20, 60, 200, 500, 1000, Int(MNF_SETTLE_MS)], since: .now())
         }
         if shapes {
             let wantCaret = caret - edit.delete_utf16 + edit.insert_len
@@ -1227,7 +1239,11 @@ final class InputController: IMKInputController {
             let shown = self.withUnits(late) { text, count in
                 (last ? mnf_settle : mnf_peek)(self.field, serial, text, count, has ? 1 : 0, UInt64(has ? at.location : 0))
             }
-            if shown == 1 { return }
+            if shown == 1 {
+                // Tells a slow machine from a broken field in a log sent with a report.
+                if next >= 200 { log.notice("late edit: settled after \(next, privacy: .public) ms") }
+                return
+            }
             if last {
                 log.notice("late edit never showed, session banned")
             } else {

@@ -76,8 +76,8 @@ process has is switched as keys go to a terminal and back. The page "Kiểm tra 
 what the input method needs on the Mac: the window gathers the facts, Rust judges and words them
 (a fault is counted, a note is not). The input method writes whether it holds the Accessibility
 permission to `StatusAccessibility`, since the window is another program. The page saves the
-input method's own log lines of the last minutes and copies a report with settings and counts,
-neither with typed text. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+input method's own log lines of the last 15 minutes under the same report it can copy (machine,
+settings and counts), neither with typed text. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;
@@ -112,6 +112,14 @@ from its start in this session and the answer ends with exactly that word; the f
 pause of more than a second never edits. Enter and a key that may move the caret count as such a
 pause. A word given back as its keys at the word end (`vieet `) takes its mark after Backspace (`Reopen` in
 `macngosen-field`), when the keys then make a Vietnamese word; not in a composed word and not with VNI digits.
+An application that shows keys and edits late is followed (`Behind` in `macngosen-field`): keys typed
+meanwhile go through as they are, and once the text shows them all their word is written once. A
+busy Chrome answers wrongly for a moment (measured on an Intel Mac, 27/12/2026): the newest key stands
+before the last letter with the caret where it was, or the keys typed after an edit are there and the
+edit is not. Both are waited out; taking such an answer for the text puts an edit in the wrong place.
+An application that is behind at every key for more than 40 characters gets no marks until it catches up.
+Chromium hands out only 100 UTF-16 units before the caret and nothing when asked for more, so no
+question asks for more than `MNF_READ_UTF16`.
 Backspace into text that was not typed here, and an answer that does not end with the word
 remembered, are followed the same way: the key goes through and the next answer tells whether it
 started a word (an address bar emptied and typed into). Enter puts an English word back only when
@@ -174,8 +182,8 @@ remembered for a terminal is forgotten when the keyboard is switched away, and a
 marked text is committed then. The user's list `PlainApps` (bundle identifiers, a trailing `*`
 for a beginning) names applications to type in without marks; the rule is in Rust and is applied
 before any route is chosen. Firefox is edited in place like Safari but shows an edit some
-milliseconds late: a late edit is looked for at 5, 20 and 60 ms and judged at 200, since a page may
-empty its field in between. Google Docs in Firefox is typed with pressed keys as in Chrome, and composed when the
+milliseconds late: a late edit is looked for from 5 ms on and judged at 2 s, since a page may
+empty its field in between and a busy machine shows an edit late. Google Docs in Firefox is typed with pressed keys as in Chrome, and composed when the
 permission is missing (four runs lost no letter; the first word of a document stays plain). Applications on the same engine as a measured one take its rule without having been measured
 themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, and VS Code's variants
 and Cursor VS Code's (the names
@@ -262,8 +270,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   Developer ID or notarized: this Mac has a development certificate only.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
 - `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the
-  `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half has not been run:
-  this Mac has no Rosetta.
+  `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half cannot
+  run on this Mac, which has no Rosetta; it was typed with in a macOS 26 VM on an Intel host
+  (27/12/2026).
 
 ## Boundaries
 

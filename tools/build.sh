@@ -35,9 +35,12 @@ for arch in "${archs[@]}"; do
   # sees them. Such a build is for a control run only and is never released.
   flags=(-Xlinker -L"$PWD/target/$triple/release")
   [ "${FAULTS:-}" = 1 ] && flags+=(-Xswiftc -DFAULTS)
+  # SwiftPM does not see a changed Rust library, and would keep the executable linked to the old one.
+  out=$(swift build --package-path app -c release --arch "$arch" "${flags[@]}" --show-bin-path)/NgoSen
+  rm -f "$out"
   swift build --package-path app -c release --arch "$arch" "${flags[@]}"
   # Both builds leave the executable at the same path: each is kept aside.
-  cp "$(swift build --package-path app -c release --arch "$arch" "${flags[@]}" --show-bin-path)/NgoSen" "build/NgoSen-$arch"
+  cp "$out" "build/NgoSen-$arch"
   bins+=("build/NgoSen-$arch")
 done
 bin=build/NgoSen

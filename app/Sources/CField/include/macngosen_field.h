@@ -112,6 +112,20 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+
+// Edits made with pressed keys, put right when keys of the user's got in between.
+typedef struct MnfPressed MnfPressed;
+MnfPressed *mnf_pressed_new(void);
+void mnf_pressed_free(MnfPressed *pressed);
+void mnf_pressed_forget(MnfPressed *pressed);
+// A character that went to the terminal as it is; 0 for a Backspace.
+void mnf_pressed_typed(MnfPressed *pressed, uint32_t key);
+// An edit of mnf_console_key; `leaked`: the character its key types all the same, or 0.
+// MNF_REPLACE: press `out` now, then mnf_edit_free it. MNF_PASS: it follows by itself.
+int32_t mnf_pressed_edit(MnfPressed *pressed, uint32_t leaked, const uint16_t *text, size_t len, MnfText *out);
+// A pressed Backspace is back. MNF_REPLACE: the last one, and keys got in between: press `out`.
+int32_t mnf_pressed_back(MnfPressed *pressed, MnfText *out);
+
 // The line up to the caret as the terminal shows it after the last key; null when unreadable.
 void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 // What kept the last key from rewriting its word: 0 nothing, 1 hidden input, 2 the

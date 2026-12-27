@@ -1,6 +1,7 @@
 //! The C interface the Swift shell calls. Text crosses as UTF-16, the units
 //! macOS counts in. Every call for one field comes from one thread.
 
+use crate::pressed::Pressed;
 use crate::console::{Console, Sent};
 use crate::memory::PasswordMemory;
 use crate::standin::StandIn;
@@ -390,6 +391,83 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
             }
         }
     })
+}
+
+/// Follows the keys pressed for the user in a terminal: see [`Pressed`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_pressed_new() -> *mut Pressed {
+    catch_unwind(|| Box::into_raw(Box::new(Pressed::default()))).unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `pressed` is null or came from [`mnf_pressed_new`] and was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_free(pressed: *mut Pressed) {
+    if !pressed.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(pressed) })));
+    }
+}
+
+/// # Safety
+/// As [`mnf_pressed_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_forget(pressed: *mut Pressed) {
+    if let Some(pressed) = unsafe { pressed.as_mut() } {
+        let _ = catch_unwind(AssertUnwindSafe(|| pressed.forget()));
+    }
+}
+
+/// A character of the user's went to the terminal as it is; 0 for a Backspace.
+///
+/// # Safety
+/// As [`mnf_pressed_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_typed(pressed: *mut Pressed, key: u32) {
+    if let Some(pressed) = unsafe { pressed.as_mut() } {
+        let _ = catch_unwind(AssertUnwindSafe(|| match (key, char::from_u32(key)) {
+            (0, _) => pressed.erased(),
+            (_, Some(c)) => pressed.typed(c),
+            _ => pressed.forget(),
+        }));
+    }
+}
+
+/// An edit of [`mnf_console_key`]. `leaked`: the character the terminal types for its key all the
+/// same, or 0. [`REPLACE`]: press `out` now; [`PASS`]: it follows once the keys due are back.
+///
+/// # Safety
+/// As [`mnf_pressed_free`]. `text` is null or points to `len` readable units, `out` to an `MnfText`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_edit(pressed: *mut Pressed, leaked: u32, text: *const u16, len: usize, out: *mut MnfText) -> i32 {
+    let (Some(pressed), false, Some(text)) = (unsafe { pressed.as_mut() }, out.is_null(), unsafe { units(text, len) }) else {
+        return ERROR;
+    };
+    guard(|| {
+        let leaked = if leaked == 0 { None } else { char::from_u32(leaked) };
+        unsafe { hand_over(pressed.edit(leaked, &String::from_utf16_lossy(text)), out) }
+    })
+}
+
+/// A pressed Backspace is back. [`REPLACE`]: it was the last and keys got in between, press `out`.
+///
+/// # Safety
+/// As [`mnf_pressed_free`]. `out` points to an `MnfText`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_back(pressed: *mut Pressed, out: *mut MnfText) -> i32 {
+    let (Some(pressed), false) = (unsafe { pressed.as_mut() }, out.is_null()) else { return ERROR };
+    guard(|| unsafe { hand_over(pressed.back(), out) })
+}
+
+unsafe fn units<'a>(text: *const u16, len: usize) -> Option<&'a [u16]> {
+    (!text.is_null()).then(|| unsafe { std::slice::from_raw_parts(text, len) })
+}
+
+unsafe fn hand_over(text: Option<String>, out: *mut MnfText) -> i32 {
+    let Some(text) = text else { return PASS };
+    let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+    let len = units.len();
+    unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+    REPLACE
 }
 
 /// The line up to the caret as the terminal shows it after the last key, `len` UTF-16 units;

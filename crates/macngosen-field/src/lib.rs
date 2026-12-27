@@ -14,6 +14,7 @@ pub mod standin;
 pub mod ffi;
 pub mod memory;
 pub mod plain;
+pub mod pressed;
 mod reopen;
 mod screen;
 pub mod settings;

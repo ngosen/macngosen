@@ -194,7 +194,10 @@ the caret (measured on an Intel Mac, 27/12/2026, in Zalo, Discord and Obsidian's
 terminal is left as any unknown application: with either rule its terminal gets one added letter when the focus
 comes to it (`dđdaay`), then no marks (measured in VS Code under another identifier), and composing is no way
 out, as in VS Code's terminal it lost characters at 90 ms a key on that machine (not at 200 ms, one run). Both
-faults are open. On macOS 27.3 the
+faults are open. The lost characters are xterm.js's: it sends composed text from a timer, and a plain key that comes first,
+while the page is busy drawing, cuts the end off (xtermjs/xterm.js#6275 is the open fix; a copy of VS Code patched at
+that place was right in 5 of 5 idle runs). Not to be worked around here: nothing an input method can ask shows
+that the page has caught up, and the caret it reads stands still while a key is held. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

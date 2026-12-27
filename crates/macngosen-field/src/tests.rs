@@ -1055,6 +1055,18 @@ fn old_answer_the_english_word_comes_back() {
 }
 
 #[test]
+fn old_answer_a_pause_after_enter_holds_back_one_key_only() {
+    for paused in [false, true] {
+        let (mut field, mut fake) = keeps_old("");
+        fake.keys(&mut field, "as");
+        fake.key(&mut field, Key::Enter);
+        fake.paused = paused;
+        fake.keys(&mut field, "ddaay laf");
+        assert_eq!(fake.text, "á\nđây là", "paused {paused}");
+    }
+}
+
+#[test]
 fn old_answer_backspace_renews_the_answer() {
     let (mut field, mut fake) = keeps_old("");
     fake.keys(&mut field, "vieet");
@@ -1068,13 +1080,16 @@ fn old_answer_backspace_renews_the_answer() {
 }
 
 #[test]
-fn old_answer_an_application_that_drops_edits_is_banned_at_the_next_answer() {
+fn old_answer_an_application_that_drops_edits_is_banned_after_some_keys() {
     let (mut field, mut fake) = keeps_old("");
     fake.takes = Takes::Nothing;
-    // Two edits are dropped; b goes through and renews the answer; c sees it.
+    // Two edits are dropped; b goes through and renews the answer. The edits may still be on
+    // their way: keys are typed as they are for a while, then nothing is edited any more.
     fake.keys(&mut field, "asabc");
+    assert!(!field.banned());
+    fake.keys(&mut field, "defghijklmno");
     assert!(field.banned());
-    assert_eq!(fake.text, "abc");
+    assert_eq!(fake.text, "abcdefghijklmno");
 }
 
 #[test]

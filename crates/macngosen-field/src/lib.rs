@@ -225,6 +225,9 @@ pub struct Field {
     catching: Option<(Word, String)>,
     /// What the application may have yet to show.
     behind: Option<Behind>,
+    /// Where an application keeps its old answer: that answer and its caret, while the edit made
+    /// since has not been seen.
+    unseen: Option<(String, u64)>,
     /// The last keys that went through, one after the other with nothing in between.
     recent: String,
     /// The settings changes this field has taken up.
@@ -267,6 +270,7 @@ impl Field {
             quick_caret: None,
             catching: None,
             behind: None,
+            unseen: None,
             recent: String::new(),
         }
     }
@@ -460,8 +464,16 @@ impl Field {
         let mut outcome = match self.behind_key(key, reading) {
             Some(outcome) => outcome,
             None => {
+                let stood_in = self.stood_in(reading).map(|p| (p.expect.clone(), p.caret, (p.was.clone(), p.was_caret)));
                 let outcome = self.shown_key(key, reading);
-                self.follow(key, &outcome, reading);
+                self.unseen = None;
+                match (stood_in, &outcome, key) {
+                    (Some((expect, caret, was)), Outcome::Pass, Key::Char(ch)) if self.refusal.is_none() => {
+                        self.behind = Some(Behind::new(&expect, caret, Some(ch)));
+                        self.unseen = Some(was);
+                    }
+                    _ => self.follow(key, &outcome, reading),
+                }
                 outcome
             }
         };
@@ -480,7 +492,19 @@ impl Field {
 
     fn stop_following(&mut self) {
         self.behind = None;
+        self.unseen = None;
         self.recent.clear();
+    }
+
+    /// The edit an application still describes the text without, as it does until a key goes
+    /// through: the edit's own result stands in for the answer.
+    fn stood_in(&self, reading: &Reading) -> Option<&Pending> {
+        self.pending.as_ref().filter(|p| {
+            reading.keeps_old_answer
+                && p.late
+                && reading.selection == Some((p.was_caret, 0))
+                && reading.before.is_some_and(|b| p.was.ends_with(b) || b.ends_with(&p.was))
+        })
     }
 
     /// Remembers how the text is once the application shows this key.
@@ -492,7 +516,6 @@ impl Field {
             }
             (Outcome::Pass, Key::Char(ch), Some(before), Some((caret, 0)))
                 if reading.lagging
-                    && !reading.keeps_old_answer
                     && !reading.address_bar
                     && matches!(self.refusal, Some(Refusal::Mismatch | Refusal::InsideWord)) =>
             {
@@ -522,20 +545,27 @@ impl Field {
     /// caught up. None: the text is up to date, the key is decided as usual.
     fn behind_key(&mut self, key: Key, reading: &Reading) -> Option<Outcome> {
         let behind = self.behind.as_ref()?;
+        // An edit is placed by the caret the application names. Where the one before moved it, the
+        // key waits: measured in VS Code, the place is taken in the text as it is.
+        if !behind.missed() && self.stood_in(reading).is_some_and(|p| p.caret == p.was_caret) {
+            return None;
+        }
         let open = [reading.secure_input, reading.password, reading.hidden_input].iter().all(|&a| a == Answer::No);
         // After a pause nothing is still on its way, and a lagging answer may be of other text.
         let over = reading.idle && (reading.lagging || !behind.missed());
-        let (Some(before), Some((caret, 0)), false, false, false, true) =
-            (reading.before, reading.selection, over, reading.keeps_old_answer, reading.address_bar, open)
+        let (Some(before), Some((caret, 0)), false, false, true) = (reading.before, reading.selection, over, reading.address_bar, open)
         else {
             self.stop_following();
             return None;
         };
         let waits = match behind.shows(before, caret) {
             Some(all) => !all,
-            None => self.pending.as_ref().is_some_and(|p| {
-                p.late && (!reading.lagging || behind.without_edit(&p.was, p.was_caret, before, caret))
-            }),
+            None => {
+                self.unseen.as_ref().is_some_and(|(was, at)| behind.without_edit(was, *at, before, caret))
+                    || self.pending.as_ref().is_some_and(|p| {
+                        p.late && (!reading.lagging || behind.without_edit(&p.was, p.was_caret, before, caret))
+                    })
+            }
         };
         if waits {
             return self.wait(key, reading);
@@ -560,6 +590,7 @@ impl Field {
             Key::Enter => {
                 // The line may be gone before the edit shows: nothing is judged by it any more.
                 self.behind = None;
+                self.unseen = None;
                 self.pending = None;
                 if reading.lagging {
                     return None;
@@ -582,6 +613,7 @@ impl Field {
     /// The text shows every key again: writes what the keys that went through undecided make.
     fn catch_up_late(&mut self, key: Key, reading: &Reading) -> Option<Outcome> {
         let behind = self.behind.take()?;
+        self.unseen = None;
         if let Some(pending) = self.pending.take_if(|p| p.late) {
             self.confirm(pending);
         }
@@ -980,18 +1012,15 @@ impl Field {
         self.ended = None;
         // The application still describes the text as it was before the
         // last edit: that edit's own result stands in for the answer.
-        let stood_in = self.pending.as_ref().filter(|p| {
-            reading.keeps_old_answer
-                && p.late
-                && reading.selection == Some((p.was_caret, 0))
-                && reading.before.is_some_and(|b| p.was.ends_with(b) || b.ends_with(&p.was))
-        });
+        let stood_in = self.stood_in(reading);
         // What the application goes on answering through a row of edits.
         let old_answer = stood_in.map(|p| (p.was.clone(), p.was_caret));
         let (expect, caret) = stood_in.map_or((None, 0), |p| (Some(p.expect.clone()), p.caret));
         let standing = Reading { before: expect.as_deref(), selection: Some((caret, 0)), ..*reading };
         let reading = if expect.is_some() { &standing } else { reading };
-        let idle = reading.idle || std::mem::take(&mut self.may_be_old);
+        // Taken after a pause too: this key renews the answer for the next one.
+        let may_be_old = std::mem::take(&mut self.may_be_old);
+        let idle = reading.idle || may_be_old;
         let ends_word = trailing_word(ch.encode_utf8(&mut [0; 4])).is_none_or(str::is_empty);
         let shown = reading.before.and_then(trailing_word);
         let fresh_start = self.fresh_start.take();

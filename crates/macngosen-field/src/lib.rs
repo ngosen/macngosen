@@ -6,6 +6,7 @@
 
 pub mod bar;
 mod behind;
+pub mod bundle;
 pub mod docs;
 pub mod console;
 pub mod electron;

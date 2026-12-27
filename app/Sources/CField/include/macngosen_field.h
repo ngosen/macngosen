@@ -256,6 +256,11 @@ uint8_t mnf_composed_can_take_back(const MnfConsole *console);
 int32_t mnf_composed_take_back(MnfConsole *console, const uint16_t *before, size_t before_len, size_t *del, MnfText *out);
 // A letter or digit that goes into a composed word: the capital to compose in its place, or 0.
 uint32_t mnf_composed_letter(MnfField *field, uint32_t key);
+// 1 when the application bundle at path is built on Electron. Quick.
+uint8_t mnf_is_electron(const char *path);
+// 1 when it is typed into by the rules of Chrome. Reads the whole bundle: not for the thread that
+// handles keys.
+uint8_t mnf_types_like_chrome(const char *path);
 // 1 when every word in the application is composed as marked text.
 uint8_t mnf_composes_everywhere(uint8_t chromium, uint8_t accessibility);
 // After a key typed as it is; starts_word for a letter after a non-letter.

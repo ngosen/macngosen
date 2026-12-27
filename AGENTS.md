@@ -163,8 +163,9 @@ Chrome with the real table (not reproduced with the test table), and a word the 
 again with the next one. `omnibox … --composed` judges it; the missing permission is stood in for
 by the fault `no-accessibility`. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
-key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
-edits bans the session. VS Code's terminal answers like its editor but takes an edit as added
+key goes through, so the edit's own result stands in meanwhile. A slow VS Code shows the next key before the edit: keys
+are waited for as in Chrome, and only an answer still without the edit after a dozen keys bans the session
+(the ban lasts for the whole window: measured, it left every later word plain). VS Code's terminal answers like its editor but takes an edit as added
 text, so which box has the focus is asked through Accessibility (the element's class names, on a
 thread of its own, from the moment VS Code is in front): the editor is edited; in the terminal the
 old end of the word is removed with pressed Backspace keys, one more than in Warp because that

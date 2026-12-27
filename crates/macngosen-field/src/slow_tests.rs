@@ -18,6 +18,9 @@ struct Slow {
     most: usize,
     /// Answers as Chrome does while it is busy, measured on an Intel Mac.
     muddled: bool,
+    /// Answers as VS Code does: after an edit with the text before it, until a key shows.
+    keeps_old: bool,
+    old: Option<String>,
 }
 
 fn utf16(s: &str) -> usize {
@@ -26,16 +29,22 @@ fn utf16(s: &str) -> usize {
 
 impl Slow {
     fn new(lagging: bool) -> Self {
-        Self { field: Field::new(), text: String::new(), queue: VecDeque::new(), lagging, most: usize::MAX, muddled: false }
+        Self { field: Field::new(), text: String::new(), queue: VecDeque::new(), lagging, most: usize::MAX, muddled: false, keeps_old: false, old: None }
     }
 
     fn show(&mut self, left: usize) {
         while self.queue.len() > left {
             match self.queue.pop_front().unwrap() {
-                Op::Type(ch) => self.text.push(ch),
+                Op::Type(ch) => {
+                    self.text.push(ch);
+                    self.old = None;
+                }
                 Op::Edit(at, delete, insert) => {
                     let all: Vec<u16> = self.text.encode_utf16().collect();
-                    assert_eq!(at as usize, all.len(), "an edit decided on text that was not shown");
+                    assert_eq!(at as usize, all.len(), "an edit whose place is not where the text ends");
+                    if self.keeps_old && self.old.is_none() {
+                        self.old = Some(self.text.clone());
+                    }
                     self.text = String::from_utf16(&all[..all.len() - delete]).unwrap() + &insert;
                 }
             }
@@ -44,7 +53,7 @@ impl Slow {
 
     /// The last `units` before the caret, nothing when that is more than the application gives.
     fn read(&self, units: usize) -> (Option<String>, u64) {
-        let mut shown = self.text.clone();
+        let mut shown = self.old.as_ref().unwrap_or(&self.text).clone();
         match self.queue.front() {
             // The newest key stands before the last letter, the caret where it was.
             Some(Op::Type(_)) if self.muddled && shown.pop().is_some() => {
@@ -85,7 +94,7 @@ impl Slow {
             browser: self.lagging,
             lagging: self.lagging,
             idle: false,
-            keeps_old_answer: false,
+            keeps_old_answer: self.keeps_old,
             address_bar: false,
         };
         let typed = if let Key::Char(ch) = key { ch } else { '\n' };
@@ -129,6 +138,43 @@ fn an_application_some_keys_behind_gets_every_mark_once_it_caught_up() {
             }
         }
     }
+}
+
+#[test]
+fn an_application_that_keeps_its_old_answer_gets_every_mark_too() {
+    for muddled in [false, true] {
+        for every in 1..12 {
+            for left in 0..=every.min(6) {
+                let mut slow = Slow::new(true);
+                slow.keeps_old = true;
+                slow.muddled = muddled;
+                // An English word can lose a letter to answers this muddled, by Chrome's rule too.
+                let of = |all: &str| if muddled { all.replace("issue ", "") } else { all.to_owned() };
+                for (i, ch) in of(KEYS).chars().enumerate() {
+                    slow.key(Key::Char(ch), if i % every == 0 { 0 } else { left });
+                }
+                slow.keys("a", 0);
+                slow.show(0);
+                assert_eq!(slow.text, format!("{}a", of(TEXT)), "muddled {muddled}, {left} behind, caught up every {every}");
+                assert!(!slow.field.banned());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_late_edit_is_no_ban_where_the_old_answer_is_kept() {
+    // Measured in VS Code: the n is there before the edit that made ò.
+    let mut slow = Slow::new(true);
+    slow.keeps_old = true;
+    slow.muddled = true;
+    slow.keys("dof", 0);
+    slow.key(Key::Char('n'), 1);
+    slow.key(Key::Char('g'), 2);
+    assert!(!slow.field.banned());
+    slow.keys(" ddaay ", 0);
+    slow.show(0);
+    assert_eq!(slow.text, "dòng đây ");
 }
 
 #[test]

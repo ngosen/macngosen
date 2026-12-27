@@ -14,10 +14,10 @@
 // Backspace, asked only when mnf_can_take_back says 1: an edit that brings back
 // what the last word end changed, or MNF_PASS for one that erases as usual.
 #define MNF_KEY_BACKSPACE 2
-// UTF-16 units to read before the caret.
-#define MNF_READ_UTF16 128
-// How long an application gets to show an edit before it counts as lost.
-#define MNF_SETTLE_MS 200
+// UTF-16 units to read before the caret. Chromium answers nothing to a question for more than 100.
+#define MNF_READ_UTF16 96
+// How long an application gets to show an edit before it counts as lost: a busy one takes long.
+#define MNF_SETTLE_MS 2000
 
 typedef struct MnfField MnfField;
 

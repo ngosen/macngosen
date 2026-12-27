@@ -203,7 +203,7 @@ struct CheckPage: View {
             Section("Gửi lỗi") {
                 SettingRow(
                     title: "Lưu nhật ký gõ",
-                    help: "Bấm ngay sau khi gõ bị lỗi, rồi gửi tệp đó. Tệp ghi việc bộ gõ làm trong 5 phút vừa qua, không có chữ đã gõ."
+                    help: "Bấm ngay sau khi gõ bị lỗi, rồi gửi tệp đó. Tệp ghi việc bộ gõ làm trong 15 phút vừa qua kèm thông tin máy, không có chữ đã gõ."
                 ) {
                     Button("Lưu nhật ký gõ…", action: saveLog)
                 }

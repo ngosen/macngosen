@@ -18,7 +18,7 @@
 
 **Ngó Sen cho macOS** là bộ gõ tiếng Việt miễn phí, mã nguồn mở, dành cho macOS 13 trở lên. Đây là một bộ gõ thật của macOS: chọn từ menu nhập liệu như bàn phím có sẵn của hệ thống, không móc bàn phím. Ngó Sen dùng chung lõi gõ với [bản Linux](https://github.com/ngosen/ngosen) và [bản Windows](https://github.com/ngosen/wingosen).
 
-> **Tình trạng:** 0.1.12 là bản phát hành thử, chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có. Trình cài mới chỉ được dùng trên máy của người duy trì (macOS 27.3, Apple silicon), vốn đã có các bản cũ; chưa thử trên máy chưa từng có Ngó Sen và chưa chạy trên máy Mac Intel.
+> **Tình trạng:** 0.1.13 là bản phát hành thử, chưa được Apple công chứng vì việc đó cần tài khoản Apple Developer trả phí 99 USD mỗi năm mà dự án chưa có. Trình cài của một bản trước đã được dùng trên máy của người duy trì (macOS 27.3, Apple silicon), vốn đã có các bản cũ. Bản 0.1.13 đã được cài và gõ thử trên máy ảo macOS 26.7.5 dùng chip Intel. Trình cài vẫn chưa được thử trên máy chưa từng có Ngó Sen, và Ngó Sen chưa chạy trên máy Mac Intel thật.
 
 ### Điểm khác biệt
 
@@ -70,9 +70,9 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 ### Tải bản dựng sẵn
 
-> Các tệp 0.1.0 và 0.1.1 đã được gỡ vì cài xong Ngó Sen không hiện trong danh sách bộ gõ của macOS. Bản 0.1.12 đã sửa trình cài; hãy đăng xuất rồi đăng nhập lại sau khi cài.
+> Các tệp 0.1.0 và 0.1.1 đã được gỡ vì cài xong Ngó Sen không hiện trong danh sách bộ gõ của macOS. Bản 0.1.13 đã sửa trình cài; hãy đăng xuất rồi đăng nhập lại sau khi cài.
 
-1. Tải `NgoSen-0.1.12.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
+1. Tải `NgoSen-0.1.13.dmg` từ [trang Releases](https://github.com/ngosen/macngosen/releases).
 2. Mở tệp rồi nhấp đúp **Cài Ngó Sen.pkg**.
 3. Khi macOS từ chối, vào **System Settings > Privacy & Security**, cuộn xuống và bấm **Open Anyway** (**Vẫn mở**) bên cạnh tên trình cài đặt. Chạy trình cài đặt lần nữa rồi nhập mật khẩu quản trị viên.
 4. Đăng xuất rồi đăng nhập lại.
@@ -83,7 +83,7 @@ Bản cài đặt có tên **Ngó Sen**; bản build từ mã nguồn có tên *
 
 Ngó Sen chưa tự động cập nhật. Khi có bản mới, tải về và cài đè lên bản cũ. Sau mỗi lần cập nhật, nếu dùng quyền Accessibility, hãy xóa Ngó Sen khỏi danh sách Accessibility rồi thêm lại. Không có quyền này vẫn gõ được tiếng Việt; ở một số nơi, từ đang gõ có gạch chân.
 
-Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp nhưng chưa từng được chạy trên máy Mac Intel.
+Bản dựng chạy trên Apple silicon. Phần dành cho Intel có trong tệp, mới được chạy trong máy ảo macOS 26.7.5 và chưa chạy trên máy Mac Intel thật.
 
 ### Tự build từ mã nguồn
 
@@ -115,7 +115,7 @@ UNIVERSAL=1 tools/build.sh
 tools/install.sh
 ```
 
-Bản này chưa từng được chạy trên phần cứng Intel. Ngó Sen được phát triển và đo trên Apple silicon.
+Phần dành cho Intel của bản này mới được chạy trong máy ảo macOS 26.7.5 và chưa chạy trên máy Mac Intel thật. Ngó Sen được phát triển và đo chủ yếu trên Apple silicon.
 
 ### Cập nhật
 
@@ -134,11 +134,11 @@ Bản build theo cách này được ký *ad hoc*, nên macOS quên quyền Acce
 Repository đã tạo được trình cài đặt thật. Ví dụ:
 
 ```sh
-RELEASE=1 VERSION=0.1.12 tools/build.sh
-VERSION=0.1.12 tools/package.sh
+RELEASE=1 VERSION=0.1.13 tools/build.sh
+VERSION=0.1.13 tools/package.sh
 ```
 
-Hai lệnh này tạo `build/NgoSen-0.1.12.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
+Hai lệnh này tạo `build/NgoSen-0.1.13.dmg`, bên trong có trình cài Ngó Sen vào `/Library/Input Methods` cho mọi người dùng. Trình cài đặt chưa được thử rộng rãi.
 
 <a id="thiet-lap-sau-khi-cai"></a>
 
@@ -207,6 +207,7 @@ Ngó Sen tự chọn cách xử lý chữ cho từng nhóm ứng dụng:
 | **Vivaldi và Arc** | Thiếu quyền Accessibility: chữ đang gõ có gạch chân. Có quyền: gõ trực tiếp. Arc chưa được đo. |
 | **Google Docs** *(trong trình duyệt họ Chrome và Firefox)* | Có quyền Accessibility: gõ thẳng, không gạch chân. Thiếu quyền: gạch chân chữ đang gõ; trong Firefox, chữ đầu tiên sau khi mở tài liệu có thể chưa có dấu. |
 | **VS Code** | Thiếu quyền Accessibility: trình soạn thảo và terminal gạch chân chữ đang gõ. Có quyền: gõ trực tiếp; cửa sổ mới gạch chân khoảng hai giây rồi chuyển sang gõ trực tiếp. Các biến thể của VS Code và Cursor dùng cùng quy tắc. |
+| **Ứng dụng Electron khác (Zalo, Discord, Antigravity, ô tìm kiếm của Obsidian)** | Gõ trực tiếp như trong Chrome, không cần quyền Accessibility. Zalo và Discord mới được thử ở màn hình đăng nhập. Ứng dụng Electron có terminal bên trong mà không phải VS Code hay biến thể của nó thì chưa được hỗ trợ đầy đủ. |
 | **Terminal** | Ghostty, kitty, WezTerm, Hyper, Tabby, cmux, iTerm2 và Terminal của Apple gõ trực tiếp, không gạch chân và không cần quyền Accessibility. Warp, Alacritty, Rio và terminal của VS Code gạch chân chữ đang gõ khi thiếu quyền, và gõ trực tiếp khi có quyền. Trong terminal, gõ tắt chỉ bung khi bấm `Space` (`Enter` chạy dòng lệnh như đã gõ); sửa chữ và đoán dấu không chạy. |
 | **Ứng dụng điều khiển máy từ xa** | Để nguyên các phím cho máy bên kia xử lý. |
 | **Trường mật khẩu** | Chuyển phím qua nguyên trạng. |
@@ -219,6 +220,8 @@ Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệ
 - Trên Chrome và Edge, nếu một trang xóa sạch ô nhập giữa lúc đang gõ một từ, từ đó được giữ nguyên không dấu.
 - Trong terminal, Ngó Sen không nhận ra mật khẩu do máy từ xa hỏi hoặc do một chương trình tự vẽ. Riêng iTerm2, khi có quyền Accessibility thì nhận ra nếu câu hỏi kết thúc bằng dấu hai chấm. Ở các trường hợp còn lại, hãy chuyển sang bàn phím ABC khi nhập những mật khẩu này. Mật khẩu được hỏi trên máy Mac này, như `sudo`, vẫn được nhận ra.
 - Khi phím đến cực nhanh, cách nhau 20 ms, trong lúc VS Code đang bận, dấu có thể lệch một chữ.
+- Trong terminal của VS Code, khi thiếu quyền Accessibility, gõ nhanh trên máy chậm có thể mất chữ. Lỗi ở xterm.js, thành phần VS Code dùng ([bản sửa đang mở](https://github.com/xtermjs/xterm.js/pull/6275)). Có quyền thì không mất chữ.
+- Trong terminal của VS Code, khi có quyền Accessibility, bấm `Enter` ngay sau phím dấu có thể gửi dòng lệnh trước khi chữ kịp sửa.
 
 <a id="go-cai-dat"></a>
 
@@ -257,4 +260,4 @@ Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng
 
 ## English
 
-Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt `NgoSen-0.1.12.dmg` from [Releases](https://github.com/ngosen/macngosen/releases) is a pre-release, so far installed only on the maintainer's Mac. After installing, log out and back in, then add **Ngó Sen** under Vietnamese input sources. It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.
+Ngó Sen for macOS is a free, open-source Vietnamese input method built with InputMethodKit and sharing its Rust typing core with [Ngó Sen for Linux](https://github.com/ngosen/ngosen) and [Windows](https://github.com/ngosen/wingosen). The prebuilt `NgoSen-0.1.13.dmg` from [Releases](https://github.com/ngosen/macngosen/releases) is a pre-release. The installer for an earlier release was used on the maintainer's Mac (macOS 27.3, Apple silicon), which already had an older version of Ngó Sen. Version 0.1.13 was installed and tested by typing in an Intel macOS 26.7.5 virtual machine. The installer has yet to be tested on a machine that has never had Ngó Sen, and Ngó Sen has yet to run on a physical Intel Mac. After installing, log out and back in, then add **Ngó Sen** under Vietnamese input sources. It is not notarized because the project does not yet have a paid Apple Developer account, so you must allow the installer in **System Settings > Privacy & Security**. Building from source is also possible. It requires macOS 13 or later and is licensed under GPL-3.0-only. The rest of this page is in Vietnamese.

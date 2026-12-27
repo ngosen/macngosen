@@ -4,8 +4,8 @@
 //! answers as Chrome's does, with nothing when there is no text after the caret. A terminal drawn
 //! in such an application answers alike, but takes an edit as added text (measured in VS Code).
 //! Nothing it answers tells the two apart, so the bundle is searched for a terminal. An application
-//! that has one is left as any unknown application: composing its words instead lost characters in
-//! VS Code's terminal on a slow machine (measured), and a mark missing is better than a letter.
+//! that has one is left as any unknown application: composing its words lost characters in VS Code's
+//! terminal on a slow machine (measured), and a missing mark is better than a missing letter.
 
 use std::fs::{self, File};
 use std::io::{self, Read};

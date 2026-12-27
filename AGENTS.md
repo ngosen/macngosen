@@ -187,7 +187,14 @@ empty its field in between and a busy machine shows an edit late. Google Docs in
 permission is missing (four runs lost no letter; the first word of a document stays plain). Applications on the same engine as a measured one take its rule without having been measured
 themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, and VS Code's variants
 and Cursor VS Code's (the names
-follow XKey's lists). On macOS 27.3 the
+follow XKey's lists). An Electron application without a rule of its own
+is typed into as Chrome is, unless its bundle holds a terminal (`bundle.rs` in `macngosen-field`; the running
+bundle, as Discord's in /Applications only starts another): a plain field gives no answer about the text after
+the caret (measured on an Intel Mac, 27/12/2026, in Zalo, Discord and Obsidian's search field, sign-in pages only for the first two). One with a
+terminal is left as any unknown application: with either rule its terminal gets one added letter when the focus
+comes to it (`dđdaay`), then no marks (measured in VS Code under another identifier), and composing is no way
+out, as in VS Code's terminal it lost characters at 90 ms a key on that machine (not at 200 ms, one run). Both
+faults are open. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository

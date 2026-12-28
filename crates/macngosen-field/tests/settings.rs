@@ -23,11 +23,12 @@ struct Box {
     address_bar: bool,
     password: bool,
     terminal: bool,
+    shift: bool,
 }
 
 impl Box {
     fn new() -> Self {
-        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false }
+        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false, shift: false }
     }
 
     fn keys(&mut self, keys: &str) -> &str {
@@ -49,6 +50,7 @@ impl Box {
                 idle: false,
                 keeps_old_answer: false,
                 address_bar: self.address_bar,
+                shift: self.shift,
             };
             match self.field.key(if ch == '\n' { Key::Enter } else { Key::Char(ch) }, &reading) {
                 Outcome::Pass => self.text.push(ch),
@@ -87,6 +89,7 @@ impl Box {
             idle: false,
             keeps_old_answer: false,
             address_bar: self.address_bar,
+            shift: false,
         };
         match self.field.take_back(&reading) {
             Some(edit) => {
@@ -712,6 +715,67 @@ fn where_answers_lag_a_chat_abbreviation_typed_here_is_written_out_and_taken_bac
     assert_eq!(field.keys(" vieejt "), "a ko việt ");
 }
 
+/// Keys, what a plain space makes of them, and what is there after a Backspace.
+const SPACE_FIXES: [(&str, &str, &str); 3] =
+    [("ok dduowjcd", "ok được ", "ok đượcd"), ("ok coongty", "ok công ty ", "ok côngty"), ("ok choor", "ok chỗ ", "ok chổ")];
+
+#[test]
+fn a_space_drops_extra_keys_splits_a_word_and_puts_hoi_and_nga_right() {
+    let _one = with("Telex", false);
+    for lagging in [false, true] {
+        for (keys, want, back) in SPACE_FIXES {
+            let mut field = Box::new();
+            field.lagging = lagging;
+            assert_eq!(field.keys(&format!("{keys} ")), want, "lagging {lagging}");
+            assert_eq!(field.backspace(), back, "lagging {lagging}");
+            // Brought back, it stays.
+            assert_eq!(field.keys(" "), format!("{back} "), "lagging {lagging}");
+        }
+    }
+    assert_eq!(typed("choor, "), "chổ, ");
+}
+
+#[test]
+fn a_space_fixes_nothing_where_it_cannot_be_taken_back_or_comes_with_shift() {
+    let _one = with("Telex", false);
+    for (keys, _, as_shown) in SPACE_FIXES {
+        for place in 0..3 {
+            let mut field = Box::new();
+            match place {
+                0 => field.terminal = true,
+                1 => (field.lagging, field.address_bar) = (true, true),
+                _ => field.shift = true,
+            }
+            assert_eq!(field.keys(&format!("{keys} ")), format!("{as_shown} "), "place {place}");
+        }
+        assert_eq!(in_terminal(&format!("{keys} "), Answer::No), format!("{as_shown} "));
+    }
+}
+
+#[test]
+fn putting_hoi_and_nga_right_can_be_switched_off() {
+    let one = with_stored("InputMethod\tTelex\nFixMisspellings\t0\n");
+    let shown = typed("choor dduowjcd ");
+    settings::apply_stored("InputMethod\tTelex\n");
+    drop(one);
+    assert_eq!(shown, "chổ được ");
+}
+
+#[test]
+fn a_composed_word_is_fixed_by_a_plain_space_only() {
+    let _one = with("Telex", false);
+    for (keys, want, back) in SPACE_FIXES {
+        let (word, want, back) = (&keys[3..], &want[3..], &back[3..]);
+        let mut console = Console::new();
+        assert_eq!(composed(&mut console, &format!("{word} ")), want);
+        assert_eq!(console.take_back(want).map(|(_, text)| text.ends_with(' ')), Some(true), "{back}");
+        // Enter and arrow keys end the word as a space would, but fix nothing.
+        let mut console = Console::new();
+        assert_eq!(composed(&mut console, word), back);
+        assert_eq!(console.composed_key(' ', false), Sent::Pass);
+    }
+}
+
 #[test]
 fn chat_abbreviations_switched_off_stay_as_typed() {
     let _chat = with_chat(false);
@@ -917,10 +981,10 @@ fn guessing(switches: (Option<u32>, Option<u32>)) -> Guessing {
 fn a_mistyped_word_is_fixed_only_with_the_switch_on() {
     {
         let _g = guessing((None, None));
-        assert_eq!(typed("tooii "), "tôii ");
+        assert_eq!(typed("otoi "), "otoi ");
     }
     let _g = guessing(FIX);
-    assert_eq!(typed("tooii "), "tôi ");
+    assert_eq!(typed("otoi "), "tôi ");
     // Fixing alone adds no marks to words typed without them.
     assert_eq!(typed("khong co "), "khong co ");
 }
@@ -946,7 +1010,7 @@ fn where_answers_lag_words_typed_here_are_fixed_guessed_and_taken_back() {
     let _g = guessing((Some(1), Some(1)));
     let mut field = Box::new();
     field.lagging = true;
-    assert_eq!(field.keys("khong co tooii "), "khong có tôi ");
+    assert_eq!(field.keys("khong co otoi "), "khong có tôi ");
     let mut field = Box::new();
     field.lagging = true;
     assert_eq!(field.keys("khong co "), "khong có ");
@@ -964,10 +1028,10 @@ fn nothing_is_guessed_in_an_address_bar_or_a_terminal() {
     };
     let plain = {
         let _g = guessing((None, None));
-        (typed_in(true, "khong co gi tooii "), typed_in(false, "khong co gi tooii "))
+        (typed_in(true, "khong co gi otoi "), typed_in(false, "khong co gi otoi "))
     };
     let _g = guessing((Some(1), Some(1)));
-    assert_eq!((typed_in(true, "khong co gi tooii "), typed_in(false, "khong co gi tooii ")), plain);
+    assert_eq!((typed_in(true, "khong co gi otoi "), typed_in(false, "khong co gi otoi ")), plain);
 }
 
 #[test]
@@ -1125,7 +1189,7 @@ fn a_word_remembered_for_a_terminal_is_unicode_whatever_the_charset() {
 fn composed(console: &mut Console, keys: &str) -> String {
     let mut shown = String::new();
     for ch in keys.chars() {
-        match console.composed_key(ch) {
+        match console.composed_key(ch, ch == ' ') {
             Sent::Pass => shown.push(ch),
             Sent::Text(text) => {
                 for c in text.chars() {
@@ -1201,7 +1265,7 @@ fn a_composed_word_gets_no_capital_where_capitals_are_off() {
 #[test]
 fn a_composed_word_is_fixed_but_gets_no_guessed_marks() {
     let _g = guessing((Some(1), Some(1)));
-    assert_eq!(composed(&mut Console::new(), "tooii "), "tôi ");
+    assert_eq!(composed(&mut Console::new(), "otoi "), "tôi ");
     // The usual route guesses "có" here: it knows the sentence.
     assert_eq!(composed(&mut Console::new(), "khong co "), "khong co ");
 }

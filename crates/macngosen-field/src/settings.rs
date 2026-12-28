@@ -33,6 +33,7 @@ pub fn apply_stored(stored: &str) -> usize {
         output_charset: value("OutputCharset").to_owned(),
         ..defaults
     };
+    FIX_MISSPELLINGS.store(value("FixMisspellings") != "0", Ordering::Relaxed);
     wingosen_typing::set_raw_after_slash(value("RawWordAfterSlash") != "0");
     let quick = QuickOptions {
         double_space: value("DoubleSpaceToPeriod") == "1",
@@ -97,6 +98,13 @@ pub fn apply(method: &str, modern_tone: bool) -> usize {
 /// Counts the changes: a word built before the last one types by old rules.
 pub(crate) fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
+}
+
+/// Whether Space puts mixed-up hỏi and ngã right: on unless stored as 0.
+static FIX_MISSPELLINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub(crate) fn fixes_misspellings() -> bool {
+    FIX_MISSPELLINGS.load(Ordering::Relaxed)
 }
 
 /// Whether two spaces make a period and two hyphens a long dash.

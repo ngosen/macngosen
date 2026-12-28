@@ -129,9 +129,13 @@ impl Console {
     /// everywhere. The input method writes the word end itself there and asks
     /// [`Console::take_back`] at the Backspace right after, so the word end may write a chat
     /// abbreviation out and take the store's changes.
-    pub fn composed_key(&mut self, ch: char) -> Sent {
+    /// `plain_space`: a space typed without Shift, which may also drop extra keys, split a word
+    /// and put hỏi and ngã right. Not the space that stands in for Enter or an arrow key.
+    pub fn composed_key(&mut self, ch: char, plain_space: bool) -> Sent {
         crate::settings::type_unicode(false);
         self.quick(true);
+        self.word.set_drop_tail(plain_space);
+        self.word.set_fix_misspellings(crate::settings::fixes_misspellings());
         crate::abbreviations_for(&mut self.word, Key::Char(ch), false);
         self.typed(ch, || Answer::No)
     }
@@ -145,6 +149,7 @@ impl Console {
         self.word.set_guess_options(wingosen_typing::GuessOptions { marks: false, ..options });
         self.word.set_guess_writes(on);
         self.word.set_gives_back(on);
+        self.word.set_drop_tail(false);
     }
 
     /// Whether [`Console::take_back`] may have something to bring back.

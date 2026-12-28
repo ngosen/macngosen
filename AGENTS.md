@@ -17,7 +17,7 @@ input method's preferences and offers to undo it. Its pages, rows and words are 
 Windows window: `crates/macngosen-settings` builds them from the `ngosen-settings` crate of
 ngosen/wingosen (pinned by commit) and keeps the rows of settings macOS acts on, named in
 `OFFERED`. A setting goes on that list only when the input method follows it. So far: the input
-method, w and brackets for ư ơ, one-key finals and onsets, restoring a word that is not Vietnamese,
+method, w and brackets for ư ơ, one-key finals and onsets, restoring a word that is not Vietnamese, English words first (`PreferEnglish`),
 where the tone mark goes, and two spaces for a period and two hyphens for a long dash (not in
 a terminal, not in the address bar; the first of the pair must be right before the caret, which
 where answers lag is believed only when the answer shows it), on the pages "Gõ chữ", "Gõ nhanh" and "Nâng cao", with "Giới thiệu".
@@ -55,9 +55,9 @@ terminal, not in the address bar. Those kept as typed
 are counted in `chat-shorthand.tsv` in the input method's Application Support folder, shared
 with the settings window, which lists them in a sheet (fifty rows put into the page's form leave
 its rows drawn over each other). The capital that starts a
-sentence or a line (`AutoCapitalizeAfterPunctuation`, off by default) is an edit that types the
+sentence (`AutoCapitalizeAfterPunctuation`) or a line (`CapitalizeLineStart`), both off by default, is an edit that types the
 letter as a capital, by the shared rules. Where answers lag (Chromium browsers, VS Code) only the
-keys typed tell where a sentence starts, never the start of a line or field; the capital is
+keys typed tell where a sentence or a line starts, never the start of a field; the capital is
 followed as the key typed and written in its place, erasing nothing. Not in a terminal, not in
 the address bar. The user's own words
 (`DictionaryWords`, used while `EnableDictionary` is on) count as Vietnamese for the engine: never

@@ -143,7 +143,18 @@ func runDocument(bundle: String, marks: Bool) -> Int32 {
         usleep(1_500_000)
         let vniCases = vniLines.map { line in DocumentCase(name: "vni \(line.0)", steps: { try $0.line(line.1) }, marks: line.2, abc: line.1) }
         let optionCases = optionLines()?.map { line in DocumentCase(name: line.0, steps: { try $0.option(line.1) }, marks: line.2, abc: line.1) }
-        for test in Plain.mode == "switched" ? [switchedCase(bundle)] : optionCases ?? (Method.vni ? vniCases : documentCases) {
+        // Switched off in the application: the key is the application's and nothing switches.
+        let offCase = DocumentCase(
+            name: "language key where switched off",
+            steps: {
+                Plain.on(bundle)
+                try $0.language("vieejt ~")
+                Plain.off()
+                try $0.line(" vieejt")
+            // VS Code wraps lines with it.
+            }, marks: bundle == "com.microsoft.VSCode" ? "vieejt  việt" : "vieejt Ω việt", abc: "vieejt Ω vieejt")
+        let extra = Language.on && !languageTap ? [offCase] : []
+        for test in Plain.mode == "switched" ? [switchedCase(bundle)] : optionCases.map({ $0 + extra }) ?? (Method.vni ? vniCases : documentCases) {
             guard currentSource() == wanted else { throw Failure("input source changed to \(currentSource())") }
             // Empty the document: select all, erase. Both go only to the
             // window carrying this run's mark.

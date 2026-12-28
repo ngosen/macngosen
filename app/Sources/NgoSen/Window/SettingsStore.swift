@@ -58,6 +58,8 @@ final class SettingsStore: NSObject, ObservableObject {
     private var settings = ""
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
+    /// What the undo just made has to say.
+    private var undone: String?
     /// Counts the reloads that found something changed.
     @Published private(set) var stamp = 0
 
@@ -258,6 +260,7 @@ final class SettingsStore: NSObject, ObservableObject {
         return [
             "listed\t\(listed ? 1 : 0)", "others\t\(others)",
             "table\t\(Stored.shipped("diacritics.timsen") == nil ? 0 : 1)",
+            "vietnamese\t\(Settings.vietnamese ? 1 : 0)",
             "accessibility\t\(granted.map { $0 ? "1" : "0" } ?? "")",
             "secure\t\(IsSecureEventInputEnabled() ? 1 : 0)",
             "version\t\(version)", "macos\t\(ProcessInfo.processInfo.operatingSystemVersionString), \(Self.chip)",
@@ -403,7 +406,19 @@ final class SettingsStore: NSObject, ObservableObject {
         guard parts.count == 3, parts[0] == "ok" else { return say(parts.count > 1 ? parts[1] : "Không khôi phục được.") }
         if parts[2] == before { return say(parts[1]) }
         Stored.write(state: parts[2])
-        say(parts[1], stays: nil) { Stored.write(state: before) }
+        say(parts[1], stays: nil) { [weak self] in self?.undoRestore(before: before, restored: parts[2]) }
+    }
+
+    /// Settings changed since the restore stay as they are.
+    private func undoRestore(before: String, restored: String) {
+        guard let raw = mnf_undo_restore(before, restored, Stored.state()) else {
+            return undone = "Chưa hoàn tác được. Mọi thứ vẫn như trước."
+        }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else { return }
+        Stored.write(state: parts[1])
+        undone = parts[0]
     }
 
     private func item(_ name: String) -> PageItem? {
@@ -424,6 +439,8 @@ final class SettingsStore: NSObject, ObservableObject {
         undoLast = nil
         reload()
         saved = nil
+        if let text = undone { say(text, stays: 5) }
+        undone = nil
     }
 
     /// The message leaves by itself; a newer one is not taken away by an older timer.

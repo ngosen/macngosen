@@ -18,6 +18,7 @@ pub mod pressed;
 mod reopen;
 mod screen;
 pub mod settings;
+mod switch;
 pub mod tty;
 
 use behind::{Behind, Caught};
@@ -1181,8 +1182,11 @@ impl Field {
 
     fn decide(&mut self, key: Key, reading: &Reading) -> Outcome {
         self.offer_guesses(reading);
-        let caught = self.catching.take();
+        let mut caught = self.catching.take();
         self.refusal = None;
+        for word in std::iter::once(&mut self.word).chain(caught.as_mut().map(|(word, _)| word)) {
+            abbreviations_for(word, key, reading.terminal);
+        }
         if let Some(pending) = self.pending.take() {
             let shown = reading.selection.map(|s| s.0) == Some(pending.caret)
                 && reading.before.is_some_and(|b| b.ends_with(&pending.expect) || pending.expect.ends_with(b));
@@ -1230,7 +1234,7 @@ impl Field {
             }
             Key::Enter if caught.is_some() => {
                 let (mut word, was) = caught.unwrap_or_default();
-                let new = if word.line_end_changes() { word.end_line() } else { was };
+                let new = if ends_line(&mut word, reading.terminal) { word.end_line() } else { was };
                 self.word.reset();
                 if new == before {
                     return Outcome::Pass;
@@ -1282,7 +1286,7 @@ impl Field {
                     return Outcome::Pass;
                 }
                 self.word.sync_text(text);
-                if !self.word.line_end_changes() {
+                if !ends_line(&mut self.word, reading.terminal) {
                     return Outcome::Pass;
                 }
                 (self.word.end_line(), Some(before.to_owned()))
@@ -1517,6 +1521,18 @@ pub enum Refusal {
     Distrusted = 13,
     HiddenInput = 14,
     Mismatch = 15,
+}
+
+/// In a terminal only Space writes an abbreviation out: anywhere else on the line it may be part of
+/// a command, and Enter runs the line as shown.
+pub(crate) fn abbreviations_for(word: &mut Word, key: Key, terminal: bool) {
+    word.set_line_macros(!terminal);
+    word.set_macros_here(!terminal || matches!(key, Key::Char(ch) if ch == ' ' || is_word_char(ch)));
+}
+
+/// Whether Enter changes the word. In a terminal it only brings an English word back.
+fn ends_line(word: &mut Word, terminal: bool) -> bool {
+    if terminal { word.line_end_restores() } else { word.line_end_changes() }
 }
 
 fn is_combining(c: char) -> bool {

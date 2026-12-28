@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 38
+#define MNF_ABI_VERSION 39
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -77,6 +77,11 @@ void mnf_moved(MnfField *field);
    the lock key alone keeps the word as it is shown. */
 void mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
 void mnf_erased(MnfField *field);
+/* mnf_switch_key: whether Z with these modifiers switches the language, `stored` as for the pages.
+   mnf_switch_tap: the modifiers held now (other: Control or Command) and how many key presses, clicks and scrolls
+   there have been. 1 when this completes a tap of Option and Shift together. */
+uint8_t mnf_switch_key(const char *stored, uint8_t option, uint8_t other);
+uint8_t mnf_switch_tap(uint8_t option, uint8_t shift, uint8_t other, uint64_t inputs, uint64_t now_ms);
 void mnf_password_seen(MnfField *field);
 // The row of the decision table that refused the last key, 0 for none.
 uint32_t mnf_refusal(const MnfField *field);
@@ -133,7 +138,8 @@ void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 uint8_t mnf_console_kept(const MnfConsole *console);
 // The same for a word composed as marked text: the erase characters in
 // `out` shorten the composed word, not the field.
-int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
+// `terminal`: 1 where the application is a terminal, with the rules of mnf_console_key.
+int32_t mnf_word_key(MnfConsole *console, uint32_t key, uint8_t terminal, MnfText *out);
 // 1 when rewriting is banned for the session.
 uint8_t mnf_banned(const MnfField *field);
 
@@ -174,6 +180,9 @@ char *mnf_backup(const char *state, const char *made);
 // A backup file restored over `state`: "ok", what to say and the new state on
 // lines of their own, or "no" and why. Give it to mnf_string_free.
 char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const char *name);
+// A restore taken back, from the states before it, after it and now: what to
+// say and the new state on lines of their own, or null. Give it to mnf_string_free.
+char *mnf_undo_restore(const char *before, const char *restored, const char *now);
 
 // Takes up the table of abbreviations (a line each: abbreviation, tab, text)
 // as the stored settings switch it.

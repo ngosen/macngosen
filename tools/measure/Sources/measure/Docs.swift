@@ -212,6 +212,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         original = start
         try select(marks || Plain.active ? inputMethod : "com.apple.keylayout.ABC")
         Plain.begin(bundle)
+        Language.begin()
         if bundle.hasPrefix("org.mozilla.") {
             let made = try firefoxProfile()
             profile = made
@@ -246,7 +247,10 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
                 try target.line("i")
                 try target.key(enter)
             })
-        for step in Plain.mode == "switched" ? [listed] : docsSteps {
+        let languageSteps = languageLines.map { line in
+            DocsStep(name: line.0, run: { target in try target.language(line.1); try target.key(enter) })
+        }
+        for step in Plain.mode == "switched" ? [listed] : Language.on ? languageSteps : docsSteps {
             sleep(2)
             try step.run(target)
         }
@@ -266,7 +270,7 @@ func runDocs(bundle: String, url: String, marks: Bool) -> Int32 {
         }
         let added = typed.split(separator: "\n", omittingEmptySubsequences: false)
         let rows = added.map { $0.replacingOccurrences(of: "\t", with: "") }.filter { !$0.isEmpty }
-        let want = Plain.mode == "switched" ? ["moi"] : marks ? docsMarks : docsPlain
+        let want = Plain.mode == "switched" ? ["moi"] : Language.on ? languageLines.map { $0.2 } : marks ? docsMarks : docsPlain
         for (number, row) in rows.enumerated() {
             let wanted = number < want.count ? want[number] : "nothing"
             if row == wanted {

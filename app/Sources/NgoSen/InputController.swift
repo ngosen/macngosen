@@ -58,6 +58,7 @@ final class InputController: IMKInputController {
         // Keys must arrive as Latin letters whatever layout was in use.
         (sender as? IMKTextInput)?.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.ABC")
         log.notice("session activated")
+        LanguageSwitch.shared.sourceChanged()
         watchForPassword()
     }
 
@@ -152,7 +153,36 @@ final class InputController: IMKInputController {
             if key == 0, !now.contains(flag) { continue }
             mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms)
         }
+        // With Option or Command held first, a tap of Control or Shift is not that key alone.
+        if !now.subtracting(heldModifiers).isEmpty, !now.isDisjoint(with: [.option, .command]) { mnf_modifier(field, 0, 1, ms) }
         heldModifiers = now
+        // Clicks and shortcuts the application took are not seen here, only counted by the system.
+        let inputs = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            .reduce(UInt64(0)) { $0 + UInt64(CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)) }
+        let tapped = mnf_switch_tap(
+            now.contains(.option) ? 1 : 0, now.contains(.shift) ? 1 : 0, now.isDisjoint(with: [.control, .command]) ? 0 : 1, inputs, ms)
+        if tapped == 1, Stored.meaning(Settings.switchKey) == "option+shift", !Settings.isOff(in: client()?.bundleIdentifier() ?? "") {
+            LanguageSwitch.shared.toggle()
+        }
+    }
+
+    /// iTerm2 sends a key on to the shell although it was taken, unless text came of it (measured,
+    /// and read in its source). An invisible character held as marked text for that moment counts
+    /// as text and never reaches the shell.
+    private func hideKey(from client: IMKTextInput) {
+        let bundle = client.bundleIdentifier() ?? ""
+        guard Self.consoles.contains(bundle) || Self.erasing.contains(bundle) || Self.leaking.contains(bundle) else { return }
+        let nowhere = NSRange(location: NSNotFound, length: 0)
+        client.setMarkedText("\u{200B}", selectionRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+        // Once this key has been answered, and long before a hand presses the next.
+        DispatchQueue.main.async { client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: nowhere) }
+    }
+
+    /// Z with Option alone, when that is the key chosen. Caps Lock does not matter.
+    private func isSwitchKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        return mnf_switch_key(
+            Stored.lines(), flags.contains(.option) ? 1 : 0, flags.isDisjoint(with: [.shift, .control, .command]) ? 0 : 1) == 1
     }
 
     /// Control+F9 as chosen: the selection converted in place. Read and written through the
@@ -214,7 +244,15 @@ final class InputController: IMKInputController {
             if shapes { log.notice("own key") }
             return false
         }
-        let lineKey = LineKey(event, typed: typedKey(event))
+        // Before the line: keys that wait there keep the language they were typed in.
+        if event.keyCode == 6, isSwitchKey(event), !Settings.isOff(in: client.bundleIdentifier() ?? "") {
+            // Held down it does not flicker between the two.
+            if !event.isARepeat { LanguageSwitch.shared.toggle() }
+            hideKey(from: client)
+            return true
+        }
+        var lineKey = LineKey(event, typed: typedKey(event))
+        lineKey.english = !Settings.vietnamese
         if !Self.line.idle {
             let answer = Self.line.meet(lineKey) { step($0) }
             if shapes { log.notice("line: \(Self.name(answer), privacy: .public) held \(Self.line.waiting, privacy: .public) idle \(Self.line.idle, privacy: .public)") }
@@ -229,7 +267,7 @@ final class InputController: IMKInputController {
         }
         let bundle = client.bundleIdentifier() ?? ""
         Settings.refresh(for: bundle)
-        let listed = isPlain(bundle)
+        let listed = isPlain(bundle) || !Settings.vietnamese
         if listed != plain {
             // Keys typed while the application was listed were not followed.
             plain = listed
@@ -268,8 +306,9 @@ final class InputController: IMKInputController {
         #endif
         if untold {
             // Editor or terminal cannot be told apart: only a composed word is right in both.
+            // It follows the rules of a terminal, where a command line may be at stake.
             // No edit in place follows, which the terminal would take as added text.
-            return typeInStandIn(event, client: client, always: true) ?? false
+            return typeInStandIn(event, client: client, always: true, terminal: true) ?? false
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
@@ -294,7 +333,7 @@ final class InputController: IMKInputController {
                 midWord = false
             }
             // A word begun as marked text ends as marked text, whatever becomes known meanwhile.
-            if !composing.isEmpty, plain { return typeInStandIn(event, client: client, always: true) ?? false }
+            if !composing.isEmpty, plain { return typeInStandIn(event, client: client, always: true, terminal: true) ?? false }
             if kind != box {
                 // Another box: nothing remembered describes it.
                 commitComposing(in: client)
@@ -315,7 +354,7 @@ final class InputController: IMKInputController {
                     if faulted("erase-text") { return typeInConsole(event, client: client, helper: true) }
                 #endif
                 // Not known which box it is: composed, as without the permission.
-                return typeInStandIn(event, client: client, always: true) ?? false
+                return typeInStandIn(event, client: client, always: true, terminal: true) ?? false
             }
         }
         #if FAULTS
@@ -450,6 +489,10 @@ final class InputController: IMKInputController {
         let bundle = client()?.bundleIdentifier() ?? ""
         Settings.refresh(for: bundle)
         let menu = NSMenu()
+        let vietnamese = NSMenuItem(title: "Gõ tiếng Việt", action: #selector(toggleVietnamese(_:)), keyEquivalent: "")
+        vietnamese.state = Settings.vietnamese ? .on : .off
+        menu.addItem(vietnamese)
+        menu.addItem(.separator())
         for (index, name) in Settings.methods.enumerated() {
             let item = NSMenuItem(title: name, action: #selector(chooseMethod(_:)), keyEquivalent: "")
             item.tag = index
@@ -488,6 +531,10 @@ final class InputController: IMKInputController {
         log.notice("settings: modern tone \(Settings.modernTone ? 1 : 0, privacy: .public)")
     }
 
+    @objc private func toggleVietnamese(_ sender: Any?) {
+        LanguageSwitch.shared.toggle()
+    }
+
     @objc private func openSettings(_ sender: Any?) {
         SettingsWindow.open()
     }
@@ -496,6 +543,7 @@ final class InputController: IMKInputController {
         guard let bundle = client()?.bundleIdentifier() else { return }
         Settings.toggleOff(in: bundle)
         log.notice("settings: off here \(Settings.isOff(in: bundle) ? 1 : 0, privacy: .public)")
+        LanguageSwitch.shared.update()
     }
 
     override func commitComposition(_ sender: Any!) {
@@ -633,11 +681,11 @@ final class InputController: IMKInputController {
             // The first letter is in the document already: the marked text
             // takes its place.
             mnf_console_forget(console)
-            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, &out)
+            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, terminal ? 1 : 0, &out)
             composing = String(Character(first))
             takeOver = true
         }
-        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, &out)
+        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, terminal ? 1 : 0, &out)
         if verdict == MNF_REPLACE {
             defer { mnf_edit_free(out.text, out.len) }
             for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
@@ -982,6 +1030,12 @@ final class InputController: IMKInputController {
         let flags: UInt
         /// What it types, for the engine.
         let char: UInt32?
+        /// Pressed after the switch to English, perhaps while keys before it still wait.
+        var english = false
+
+        static func == (one: LineKey, other: LineKey) -> Bool {
+            one.code == other.code && one.flags == other.flags && one.char == other.char
+        }
 
         init(code: UInt16, flags: UInt = 0) {
             self.code = code
@@ -1033,6 +1087,12 @@ final class InputController: IMKInputController {
         }
     }
 
+    /// The word in progress ends as it is shown. Keys that wait were pressed before the switch
+    /// and keep their memory; the key after them finds the state changed by itself.
+    static func languageChanged() {
+        if line.idle { KeyboardSwitches.interrupt() }
+    }
+
     /// What a key that waited does to the text.
     private func step(_ key: LineKey) -> KeyLine<LineKey>.Step {
         if key == .erase {
@@ -1043,13 +1103,15 @@ final class InputController: IMKInputController {
             mnf_console_forget(console)
             return .send
         }
-        if let edit = edit(char) { return .replace(erase: edit.erase, text: edit.text) }
+        if key.english {
+            mnf_console_forget(console)
+        } else if let edit = edit(char) { return .replace(erase: edit.erase, text: edit.text) }
         return .add(Unicode.Scalar(char).map { String(Character($0)) } ?? "")
     }
 
     private func edit(_ char: UInt32) -> (erase: Int, text: String)? {
         var out = MnfText()
-        guard mnf_word_key(console, char, &out) == MNF_REPLACE else { return nil }
+        guard mnf_word_key(console, char, 0, &out) == MNF_REPLACE else { return nil }
         defer { mnf_edit_free(out.text, out.len) }
         let text = String(utf16CodeUnits: out.text, count: out.len)
         let erase = text.utf16.prefix { $0 == 0x7F }.count
@@ -1401,9 +1463,14 @@ enum KeyboardSwitches {
                 Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
             }
             if !(id ?? "").hasPrefix(Bundle.main.bundleIdentifier ?? "\u{0}") {
-                count += 1
-                left?()
+                interrupt()
             }
         }
+    }
+
+    /// Whatever is remembered of the text no longer holds, in every session.
+    static func interrupt() {
+        count += 1
+        left?()
     }
 }

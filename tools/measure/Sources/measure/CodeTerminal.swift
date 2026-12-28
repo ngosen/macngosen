@@ -80,6 +80,7 @@ func runCodeTerminal(bundle: String, mode: String) -> Int32 {
         try select(mode == "abc" ? "com.apple.keylayout.ABC" : inputMethod)
         let wanted = currentSource()
         Plain.begin(bundle)
+        Language.begin()
         editor.activate(options: [])
         sleep(2)
         guard focusedApplication()?.pid == pid else { throw Failure("the editor did not come to the front") }
@@ -141,7 +142,10 @@ func runCodeTerminal(bundle: String, mode: String) -> Int32 {
                     try $0.key(enter)
                 }, marks: "98765", passive: "98765"),
         ]
-        for test in Plain.mode == "switched" ? [listed] : cases.filter({ !$0.known && $0.name != reopened.name }) + after {
+        let languageCases = zip(["la", "lb", "lc", "ld"], languageLines).map { file, line in
+            Case(name: file, steps: { try $0.language("echo \(line.1) > \(file)"); try $0.key(enter) }, marks: line.2, passive: "")
+        }
+        for test in Plain.mode == "switched" ? [listed] : Language.on ? languageCases : cases.filter({ !$0.known && $0.name != reopened.name }) + after {
             try test.steps(target)
             usleep(700_000)
             let path = folder.appendingPathComponent(test.name).path

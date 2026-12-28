@@ -75,6 +75,10 @@ for f in diacritics.timsen diacritics.names; do
   cp "$data/$f" "$data/$f.license" "$app/Contents/Resources/"
   [ -s "$app/Contents/Resources/$f" ] || { echo "$f is missing from the bundle" >&2; exit 1; }
 done
+# Lists compiled into the library: their notices go with it.
+for f in english-common.txt keep-words.txt kept-misspellings.txt misspellings.tsv chat-words.txt chat-shorthand.tsv; do
+  cp "$data/$f.license" "$app/Contents/Resources/"
+done
 # The settings window is an application of its own inside the bundle. Under the input method's
 # identifier macOS would take the open window for the input method and not start the real one.
 helper="$app/Contents/Helpers/NgoSenSettings.app"

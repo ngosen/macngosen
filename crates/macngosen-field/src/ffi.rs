@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 38;
+pub const ABI_VERSION: u32 = 39;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -500,19 +500,20 @@ pub unsafe extern "C" fn mnf_console_kept(console: *const Console) -> u8 {
 }
 
 /// `mnf_console_key` for a word composed as marked text: the erase
-/// characters in `out` shorten the composed word, not the field.
+/// characters in `out` shorten the composed word, not the field. `terminal`: 1 in a terminal.
 ///
 /// # Safety
 /// As [`mnf_console_key`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, terminal: u8, out: *mut MnfText) -> i32 {
     let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
     if out.is_null() {
         return ERROR;
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.key(ch, || Answer::No) {
+        let no = || Answer::No;
+        match if terminal != 0 { console.terminal_key(ch, no) } else { console.key(ch, no) } {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
@@ -794,6 +795,26 @@ pub unsafe extern "C" fn mnf_restore(
     })
 }
 
+/// A restore taken back (`macngosen_settings::undo_restore`): what to tell the user, a line break
+/// and the new state. Null when it failed. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_undo_restore(
+    before: *const std::ffi::c_char,
+    restored: *const std::ffi::c_char,
+    now: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (Some(before), Some(restored), Some(now)) = (unsafe { (c_text(before), c_text(restored), c_text(now)) }) else {
+        return std::ptr::null_mut();
+    };
+    match catch_unwind(|| macngosen_settings::undo_restore(before, restored, now)) {
+        Ok((state, said)) => owned(format!("{said}\n{state}")),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 /// Takes up the table of abbreviations (a line each: the abbreviation, a tab, its text) as the
 /// stored settings switch it.
 ///
@@ -1060,6 +1081,26 @@ pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_
         _ => wingosen_typing::TapKey::Other,
     };
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
+}
+
+/// 1 when Z with these modifiers (1 or 0 each; `other`: any but Option) is the key that switches
+/// between Vietnamese and English.
+///
+/// # Safety
+/// `stored` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_switch_key(stored: *const std::ffi::c_char, option: u8, other: u8) -> u8 {
+    let stored = unsafe { c_text(stored) }.unwrap_or("");
+    u8::from(catch_unwind(|| macngosen_settings::is_switch_key(stored, option == 1, other == 1)).unwrap_or(false))
+}
+
+/// The modifiers held now (1 or 0 each; `other`: Control or Command), with how many key presses,
+/// clicks and scrolls there have been. 1 when this completes a tap of Option and Shift together.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_switch_tap(option: u8, shift: u8, other: u8, inputs: u64, now_ms: u64) -> u8 {
+    static TAP: std::sync::Mutex<Option<crate::switch::SwitchTap>> = std::sync::Mutex::new(None);
+    let mut tap = TAP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    u8::from(tap.get_or_insert_default().changed(option == 1, shift == 1, other == 1, inputs, now_ms))
 }
 
 /// The machine check as JSON for the window (`macngosen_settings::checks_json`), from the facts

@@ -361,6 +361,9 @@ func usage() -> Never {
                                      marks, with learning off for the run
                  --macros            the same for abbreviations, with a table of the
                                      run's own (the stored one is put back)
+                 --language          the same for the key that switches between Vietnamese
+                                     and English; also docs and VS Code's terminal
+                 --language-tap      the same with Option and Shift tapped together
                  --vni               with marks in terminal, web and document: the
                                      input method types VNI and VNI cases are typed
         modes: marks: the input method, marks expected; passive: the input
@@ -517,6 +520,7 @@ do {
     Plain.begin(bundle)
     Method.begin()
     Macros.begin()
+    Language.begin()
 
     if bundle == "com.googlecode.iterm2" {
         // iTerm2 asks before running a .command file; its own scripting does not.
@@ -564,7 +568,10 @@ do {
     ].map { file, keys, want in
         Case(name: file, steps: { try $0.line("echo \(keys) > \(file)"); try $0.key(enter) }, marks: want, passive: keys)
     }
-    for test in Plain.mode == "switched" ? [listed] : Macros.on ? macroCases : Method.vni ? vniCases : cases {
+    let languageCases = zip(["la", "lb", "lc", "ld"], languageLines).map { file, line in
+        Case(name: file, steps: { try $0.language("echo \(line.1) > \(file)"); try $0.key(enter) }, marks: line.2, passive: "")
+    }
+    for test in Plain.mode == "switched" ? [listed] : Language.on ? languageCases : Macros.on ? macroCases : Method.vni ? vniCases : cases {
         try test.steps(target)
         usleep(700_000)
         let path = folder.appendingPathComponent(test.name).path

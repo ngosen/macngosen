@@ -29,16 +29,21 @@ an application gives no selection to an input method the key does nothing and th
 step failed, never the text. The settings window has a main menu so that Command+A, C, V, X and Z
 work in its fields. The page "Sao lưu" writes everything
 stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
-Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
+Sen on Windows or Linux is read too (rules of Windows programs are left out,
+and a file with no other rules leaves the ones here alone unless a Mac wrote it) and lists macOS does
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
-handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
+handed to the engine when it changes, not at every key. The shared code takes more than the table
+holds here (several lines, over 500 characters, a key that starts with `#` or `;`): 0.1.13 would drop
+such lines when it saves the table, so they are refused and counted (`holds`), and a restore that
+leaves some out adds to the table instead of replacing it. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is
 believed only when the answer shows it. Not in the address bar. In a terminal only Space
-writes it (Enter runs the line as typed) and never where input is hidden: a terminal read in
+writes it (Enter runs the line as typed; measured on macOS 26.7.5: Terminal never hands Enter to an
+input method, so an English word right before it stays as shown there) and never where input is hidden: a terminal read in
 place goes through the field, one that is not (iTerm2) follows the keys beside the remembered
 word and writes only over keys the typing left unchanged. Punctuation does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out
@@ -171,7 +176,8 @@ thread of its own, from the moment VS Code is in front): the editor is edited; i
 old end of the word is removed with pressed Backspace keys, one more than in Warp because that
 terminal lets the key that caused the edit through; any other box types as it is. Without
 the permission the boxes cannot be told apart, and all of VS Code is composed as marked text
-(measured 25/12/2026, editor and terminal): nothing is edited in place there, so chat
+(measured 25/12/2026, editor and terminal) by the rules of a terminal, so only Space writes an
+abbreviation out and an old charset is put aside: nothing is edited in place there, so chat
 abbreviations, fixes, capitals, two spaces and two hyphens do not work, and nothing is composed
 while a terminal of VS Code hides input, since marked text would show a password; a prompt drawn
 by the program itself is not recognised. A shortcut pressed while a word is marked text is lost

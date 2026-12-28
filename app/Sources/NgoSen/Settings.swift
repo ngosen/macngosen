@@ -8,7 +8,14 @@ enum Settings {
     private static let methodKey = "InputMethod"
     // The names of the table shared with Linux and Windows.
     private static let toneKey = "ModernStyle"
-    private static let plainKey = "PlainApps"
+    static let plainKey = "PlainApps"
+    static let vietnameseKey = "Vietnamese"
+    static let switchKey = "SwitchKey"
+
+    /// Whether Vietnamese is typed; if not, keys go through as they are.
+    static var vietnamese: Bool { Stored.meaning(vietnameseKey) == "1" }
+
+    static func toggleVietnamese() { Stored.write(vietnameseKey, vietnamese ? "0" : "1") }
 
     /// The input method in use, as Rust answered.
     private(set) static var method = 0
@@ -197,7 +204,7 @@ enum Stored {
         return String(cString: raw)
     }
     /// What is the Mac's own and no part of a backup.
-    private static let own: Set<String> = ["AskedAccessibility", "PlainApps", accessibilityKey]
+    private static let own: Set<String> = ["AskedAccessibility", "PlainApps", accessibilityKey, Settings.vietnameseKey, Settings.switchKey]
 
     /// Whether the input method may control other applications, as it last saw: the settings
     /// window is another program and cannot ask for it.
@@ -216,38 +223,12 @@ enum Stored {
     }
 
     /// Everything stored, as the backup code in Rust takes it.
-    static func state() -> String {
-        var all = ""
-        let plain = { (text: String) in !text.contains(where: { $0 == "\n" || $0 == "\t" }) }
-        for (name, value) in domain.sorted(by: { $0.key < $1.key }) {
-            switch value {
-            case let items as [String]:
-                for item in items where !item.contains("\n") { all += "l\t\(name)\t\(item)\n" }
-            case let text as String where plain(text):
-                all += "v\t\(name)\ttext\t\(text)\n"
-            case let number as NSNumber:
-                all += "v\t\(name)\tnumber\t\(number.intValue)\n"
-            default: break
-            }
-        }
-        for key in kept().split(separator: "\n") { all += "k\t\(key)\n" }
-        return all
-    }
+    static func state() -> String { StateText.write(domain, kept: kept()) }
 
     /// Stores `state` in place of what is stored now.
     static func write(state: String) {
-        var values: [String: Any] = [:], lists: [String: [String]] = [:], kept = ""
-        for line in state.split(separator: "\n") {
-            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            if parts.count == 2, parts[0] == "k" { kept += parts[1] + "\n" }
-            guard parts.count == 3 else { continue }
-            if parts[0] == "l" { lists[parts[1], default: []].append(parts[2]) }
-            let value = parts[2].split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            guard parts[0] == "v", value.count == 2 else { continue }
-            values[parts[1]] = value[0] == "number" ? (Int(value[1]) ?? 0) as Any : value[1] as Any
-        }
-        values.merge(lists) { _, list in list }
-        for name in domain.keys where values[name] == nil { defaults.removeObject(forKey: name) }
+        let (values, kept) = StateText.read(state)
+        for name in StateText.gone(from: domain, in: values) { defaults.removeObject(forKey: name) }
         for (name, value) in values where !own.contains(name) { defaults.set(value, forKey: name) }
         _ = mnf_chat_set_kept(chatFile, kept)
     }

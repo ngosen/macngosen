@@ -740,8 +740,8 @@ fn lagging_an_application_that_shows_edits_late_still_gets_marks() {
 #[test]
 fn lagging_the_english_word_comes_back_at_the_space() {
     let (mut field, mut fake) = lagging("");
-    fake.keys(&mut field, "issue as");
-    assert_eq!(fake.text, "issue á");
+    fake.keys(&mut field, "issue baf");
+    assert_eq!(fake.text, "issue bà");
 }
 
 #[test]
@@ -1085,7 +1085,7 @@ fn old_answer_an_application_that_drops_edits_is_banned_after_some_keys() {
     fake.takes = Takes::Nothing;
     // Two edits are dropped; b goes through and renews the answer. The edits may still be on
     // their way: keys are typed as they are for a while, then nothing is edited any more.
-    fake.keys(&mut field, "asabc");
+    fake.keys(&mut field, "asfbc");
     assert!(!field.banned());
     fake.keys(&mut field, "defghijklmno");
     assert!(field.banned());

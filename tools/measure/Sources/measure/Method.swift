@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // `--vni`: the input method types VNI for the run, and the modes that know
@@ -74,11 +75,48 @@ let Chat = Switched("--chat", ["ChatShorthand"])
 let Guess = Switched(
     "--guess", ["FixTypos", "GuessDiacritics", "LearnDiacritics"],
     values: [1 as CFNumber, 1 as CFNumber, 0 as CFNumber])
-let allSwitched = [Capitals, Pairs, Macros, Chat, Guess]
+// The run starts in Vietnamese whatever the user left it in; `--language-tap` switches with
+// Option and Shift instead of Option+Z.
+let languageTap = CommandLine.arguments.contains("--language-tap")
+let Language = Switched(
+    languageTap ? "--language-tap" : "--language", ["Vietnamese", "SwitchKey"],
+    values: [1 as CFNumber, (languageTap ? "option+shift" : "option+z") as CFString])
+let allSwitched = [Capitals, Pairs, Macros, Chat, Guess, Language]
 
 extension Target {
+    /// Types `keys`; a `~` in them switches between Vietnamese and English.
+    func language(_ keys: String) throws {
+        for (at, part) in keys.split(separator: "~", omittingEmptySubsequences: false).enumerated() {
+            if at > 0 { try switchLanguage() }
+            try line(String(part))
+        }
+    }
+
+    func switchLanguage() throws {
+        try check()
+        modifier(58, .maskAlternate, down: true)
+        if languageTap {
+            modifier(56, [.maskAlternate, .maskShift], down: true)
+            guard let up = CGEvent(keyboardEventSource: nil, virtualKey: 56, keyDown: false) else { throw Failure("a key event could not be made") }
+            up.type = .flagsChanged
+            up.flags = .maskAlternate
+            up.post(tap: .cghidEventTap)
+            usleep(20_000)
+        } else {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: 6, keyDown: down)
+                event?.flags = .maskAlternate
+                event?.post(tap: .cghidEventTap)
+                usleep(8_000)
+            }
+        }
+        modifier(58, .maskAlternate, down: false)
+        usleep(keyGap)
+    }
+
     /// Types `keys`; a `<` in them is Backspace.
     func option(_ keys: String) throws {
+        if Language.on { return try language(keys) }
         for (at, part) in keys.split(separator: "<", omittingEmptySubsequences: false).enumerated() {
             if at > 0 {
                 usleep(150_000)
@@ -97,6 +135,7 @@ func optionLines(_ field: Int = 0) -> [(String, String, String)]? {
     if Pairs.on { return pairLines.map { ("pair \($0.0)", $0.1, $0.2) } }
     if Macros.on { return macroLines.map { ("abbreviation \($0.0)", $0.1, $0.2) } }
     if Chat.on { return chatLines(field).map { ("chat \($0.0)", $0.1, $0.2) } }
+    if Language.on { return languageLines.map { ("language \($0.0)", $0.1, $0.2) } }
     if Guess.on { return guessLines.map { ("guess \($0.0)", $0.1, $0.2) } }
     return nil
 }
@@ -121,6 +160,14 @@ let guessLines = [
     ("fix taken back", "xem phmi <", "xem phmi"),
     ("typed marks stay", "vieejt nam ", "việt nam "),
     ("english stays", "issue ", "issue "),
+]
+
+/// `~` switches. Each line ends in Vietnamese, as it began.
+let languageLines = [
+    ("there and back", "vieejt ~vieejt ~vieejt", "việt vieejt việt"),
+    ("in mid-word", "tieengs vie~ejt ~ddaay", "tiếng vieejt đây"),
+    ("twice in mid-word", "tieengs ~~nhaf", "tiếng nhà"),
+    ("english words", "ddaay ~issue as window ~laf", "đây issue as window là"),
 ]
 
 let macroLines = [

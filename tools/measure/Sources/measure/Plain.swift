@@ -22,6 +22,7 @@ enum Plain {
         if !touched {
             before = CFPreferencesCopyAppValue(key, domain)
             touched = true
+            began = Date()
         }
         CFPreferencesSetAppValue(key, list, domain)
         CFPreferencesAppSynchronize(domain)

@@ -633,11 +633,11 @@ final class InputController: IMKInputController {
             // The first letter is in the document already: the marked text
             // takes its place.
             mnf_console_forget(console)
-            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, &out)
+            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, terminal ? 1 : 0, &out)
             composing = String(Character(first))
             takeOver = true
         }
-        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, &out)
+        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, terminal ? 1 : 0, &out)
         if verdict == MNF_REPLACE {
             defer { mnf_edit_free(out.text, out.len) }
             for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
@@ -1049,7 +1049,7 @@ final class InputController: IMKInputController {
 
     private func edit(_ char: UInt32) -> (erase: Int, text: String)? {
         var out = MnfText()
-        guard mnf_word_key(console, char, &out) == MNF_REPLACE else { return nil }
+        guard mnf_word_key(console, char, 0, &out) == MNF_REPLACE else { return nil }
         defer { mnf_edit_free(out.text, out.len) }
         let text = String(utf16CodeUnits: out.text, count: out.len)
         let erase = text.utf16.prefix { $0 == 0x7F }.count

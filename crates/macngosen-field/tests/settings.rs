@@ -50,7 +50,7 @@ impl Box {
                 keeps_old_answer: false,
                 address_bar: self.address_bar,
             };
-            match self.field.key(Key::Char(ch), &reading) {
+            match self.field.key(if ch == '\n' { Key::Enter } else { Key::Char(ch) }, &reading) {
                 Outcome::Pass => self.text.push(ch),
                 Outcome::Replace(edit) => {
                     self.text = String::from_utf16(&units[..units.len() - edit.delete_utf16]).unwrap();
@@ -473,6 +473,28 @@ fn in_a_terminal_read_in_place_an_abbreviation_with_a_symbol_is_replaced_at_a_sp
     let mut field = Box::new();
     field.terminal = true;
     assert_eq!(field.keys("echo a1 x >= y "), "echo một x ≥ y ");
+}
+
+#[test]
+fn in_a_terminal_only_a_space_replaces_an_abbreviation() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\n");
+    assert_eq!(in_terminal("vn, vn. vn/ vn ", Answer::No), "vn, vn. vn/ Việt Nam ");
+    let mut field = Box::new();
+    field.terminal = true;
+    assert_eq!(field.keys("vn, vn. vn/ vn "), "vn, vn. vn/ Việt Nam ");
+    assert_eq!(typed("vn, "), "Việt Nam, ");
+}
+
+#[test]
+fn in_a_terminal_read_in_place_enter_runs_the_line_shown() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\n");
+    // The tone of `peks` moves at a word end elsewhere. An English word still comes back.
+    for (keys, line) in [("echo vn", "echo vn"), ("echo peks", "echo peks"), ("echo tuyets", "echo tuyét"), ("less", "less")] {
+        let mut field = Box::new();
+        field.terminal = true;
+        assert_eq!(field.keys(&format!("{keys}\n")), format!("{line}\n"));
+    }
+    assert_eq!(typed("vn\n"), "Việt Nam\n");
 }
 
 #[test]

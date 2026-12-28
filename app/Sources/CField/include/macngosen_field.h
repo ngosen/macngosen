@@ -133,7 +133,8 @@ void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 uint8_t mnf_console_kept(const MnfConsole *console);
 // The same for a word composed as marked text: the erase characters in
 // `out` shorten the composed word, not the field.
-int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
+// `terminal`: 1 where the application is a terminal, with the rules of mnf_console_key.
+int32_t mnf_word_key(MnfConsole *console, uint32_t key, uint8_t terminal, MnfText *out);
 // 1 when rewriting is banned for the session.
 uint8_t mnf_banned(const MnfField *field);
 

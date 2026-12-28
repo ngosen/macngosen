@@ -42,7 +42,8 @@ leaves some out adds to the table instead of replacing it. An abbreviation with 
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is
 believed only when the answer shows it. Not in the address bar. In a terminal only Space
-writes it (Enter runs the line as typed) and never where input is hidden: a terminal read in
+writes it (Enter runs the line as typed; measured on macOS 26.7.5: Terminal never hands Enter to an
+input method, so an English word right before it stays as shown there) and never where input is hidden: a terminal read in
 place goes through the field, one that is not (iTerm2) follows the keys beside the remembered
 word and writes only over keys the typing left unchanged. Punctuation does not end one yet. The chat
 abbreviations the core ships ("ko" for "không", `ChatShorthand`, off by default) are written out

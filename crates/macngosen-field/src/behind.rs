@@ -63,6 +63,12 @@ impl Behind {
         None
     }
 
+    /// The word stays as it is shown: the text with every key in it, none of them left to decide.
+    pub fn keep(&mut self) -> String {
+        self.missed = None;
+        format!("{}{}", self.base, self.keys)
+    }
+
     /// `key` starts a word behind `text`, which nothing is on its way to change.
     pub fn starting(text: &str, caret: u64, key: char) -> Option<Self> {
         let fresh = trailing_word(text).is_some_and(str::is_empty);

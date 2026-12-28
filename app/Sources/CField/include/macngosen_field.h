@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 41
+#define MNF_ABI_VERSION 42
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -113,6 +113,9 @@ typedef struct {
 MnfConsole *mnf_console_new(void);
 void mnf_console_free(MnfConsole *console);
 void mnf_console_forget(MnfConsole *console);
+// A key that typed this character (a line feed for Enter) went to the application, not to the
+// composed words: only whether a word starts with `/` is followed on.
+void mnf_console_passed(MnfConsole *console, uint32_t scalar);
 // The word stays as it is shown.
 void mnf_lock(MnfField *field, MnfConsole *console);
 

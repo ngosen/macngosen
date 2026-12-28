@@ -85,7 +85,7 @@ pub fn value(stored: &str, name: &str) -> Option<&'static str> {
     if [keys::CAPITALS, keys::LINE_START].contains(&name) {
         return store::try_get(&Held::from_lines(stored), name).ok();
     }
-    meaning(name, find(stored, name))
+    meaning(name, find(stored, name).map(str::trim))
 }
 
 /// What to store so that `name` means `value` and no other setting changes: a line each of a name,
@@ -318,8 +318,14 @@ pub fn machine_info(facts: &str, stored: &str) -> String {
     out += &format!("abbreviations: {}, own words: {}, app rules: {}\n", fact("macros"), fact("words"), fact("rules"));
     out += "settings:\n";
     for name in OFFERED.into_iter().chain(OWN.map(|(name, _)| name)) {
-        if let Some(value) = meaning(name, find(stored, name).map(str::trim)) {
-            out += &format!("  {name} = {value}{}\n", if find(stored, name).is_some() { "" } else { " (default)" });
+        if let Some(value) = value(stored, name) {
+            // Not stored, yet not the default either: one stored switch for capitals covers both.
+            let note = match find(stored, name) {
+                Some(_) => "",
+                None if meaning(name, None) == Some(value) => " (default)",
+                None => " (not stored)",
+            };
+            out += &format!("  {name} = {value}{note}\n");
         }
     }
     out
@@ -1591,6 +1597,8 @@ mod tests {
         assert!(info.contains("  InputMethod = VNI\n") && info.contains("  ModernStyle = 1 (default)\n"), "{info}");
         assert!(info.contains("abbreviations: 3, own words: 2, app rules: 1\n"), "{info}");
         assert!(info.contains("accessibility: granted\n"), "{info}");
+        let info = machine_info("", "AutoCapitalizeAfterPunctuation\t1\n");
+        assert!(info.contains("  CapitalizeLineStart = 1 (not stored)\n"), "{info}");
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

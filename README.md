@@ -53,17 +53,20 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 
 - **Kiểu gõ:** Telex, VNI hoặc Telex + VNI; đặt dấu thanh kiểu cũ (`hòa`) hoặc kiểu mới (`hoà`).
 - **Chuyển Anh/Việt:** bấm `Option+Z`, hoặc bấm chữ **V**/**E** trên thanh menu. Có thể đổi sang `Option+Shift` hoặc tắt phím này trong cài đặt.
-- **Giữ đúng từ không phải tiếng Việt:** một từ như `issue` được trả lại đúng như đã gõ.
-- **Sửa chữ gõ sai và đoán dấu** *(đều tắt sẵn):* `xem phmi` → `xem phim`, `toi di hoc` → `toi đi học`. Bấm `Backspace` ngay sau khi Ngó Sen đổi chữ để lấy lại dạng đã gõ. Ngó Sen có thể học từ có dấu bạn gõ, chỉ lưu trên máy này; bạn có thể tắt việc học, quên một từ hoặc quên hết.
-- **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey; dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`.
+- **Giữ đúng từ không phải tiếng Việt:** một từ như `issue` được trả lại đúng như đã gõ. Từ bắt đầu bằng `/`, như lệnh hay đường dẫn, cũng được giữ nguyên. Bạn có thể bật **Ưu tiên từ tiếng Anh trùng phím**.
+- **Sửa lỗi khi bấm `Space`:** Ngó Sen tự bỏ phím gõ dư sau một từ (`dduowjcd` → `được`) và tách hai từ gõ liền (`coongty` → `công ty`). Hai cách sửa này không có công tắc riêng. **Sửa lỗi hỏi, ngã** bật sẵn và có thể tắt. Bấm `Backspace` ngay sau đó để lấy lại chữ trước khi sửa. Các cách sửa này không chạy trong terminal và thanh địa chỉ.
+- **Sửa chữ gõ sai và đoán dấu** *(đều tắt sẵn):* `xem phmi` → `xem phim`, `toi di hoc` → `toi đi học`. Khi bật **Sửa chữ gõ sai**, Ngó Sen còn đưa phím gõ nhầm qua dấu cách về đúng từ (`truowc s` → `trước`). Cách sửa qua dấu cách không chạy trong trình duyệt họ Chrome, VS Code, terminal và thanh địa chỉ. Bấm `Backspace` ngay sau khi Ngó Sen đổi chữ để lấy lại dạng đã gõ. Ngó Sen có thể học từ có dấu bạn gõ và chỉ lưu trên máy này. Bạn có thể tắt việc học, quên một từ hoặc quên hết.
+- **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey và dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`. Chữ tắt có thể bung khi gõ dấu câu ngay sau, như `a1,`. Trong terminal, chữ tắt vẫn chỉ bung khi bấm `Space`.
 - **Chữ viết tắt khi chat** *(tắt sẵn):* `ko` → `không`, `dc` → `được`. Bấm `Backspace` ngay sau khi bung để lấy lại chữ viết tắt.
-- **Gõ nhanh** *(tắt sẵn):* viết hoa chữ đầu câu, hai lần `Space` thành dấu chấm và `--` thành gạch dài.
+- **Gõ nhanh:** có thể bật **Tự viết hoa đầu câu**, **Tự viết hoa đầu dòng**, đổi hai lần `Space` thành dấu chấm hoặc đổi `--` thành gạch dài. Các mục này đều tắt sẵn.
 - **Chuyển mã:** đổi chữ giữa `TCVN3`, `VNI Windows` và `Unicode` trong cửa sổ cài đặt, hoặc đổi thẳng đoạn đang chọn bằng `Control+Shift+F9` hay `Control+Option+F9`. Phím tắt này tắt cho tới khi bạn chọn một tổ hợp.
 - **Theo từng ứng dụng:** tắt Ngó Sen trong một ứng dụng, hoặc dùng kiểu gõ khác riêng cho ứng dụng đó.
 - **Sao lưu:** tệp sao lưu đọc được trên Ngó Sen cho macOS, Windows và Linux.
 - **Chữ của tôi:** những từ tự thêm vào danh sách này luôn được tính là tiếng Việt và không bị đổi lại.
-- **Phím chốt chữ:** nhấp riêng `Control` để giữ từ đúng như đang hiện.
+- **Phím chốt chữ:** nhấp riêng `Control` lần đầu để giữ từ như đang hiện. Trong TextEdit, Safari và Terminal của Apple, nhấp tiếp để đổi qua lại giữa chữ có dấu và các phím đã gõ (`việt` ↔ `vieejt`). Trong Chrome và iTerm2, phím này chỉ giữ từ.
+- **Đổi dấu thanh giữa từ:** trong TextEdit và Notes, đặt con trỏ giữa từ rồi gõ phím dấu để đổi dấu mà con trỏ vẫn đứng yên (`nh|anh` + `s` → `nh|ánh`). Bấm lại phím đó để bỏ dấu.
 - **Bảng mã đầu ra:** Unicode, TCVN3 hoặc VNI Windows.
+- **Báo khi có bản mới** *(bật sẵn):* Ngó Sen hỏi GitHub mỗi ngày một lần. Khi có bản mới, thông báo hiện trong menu nhập liệu và trang **Giới thiệu**. Bạn có thể tắt ở trang này. Muốn cập nhật, bạn tự tải và cài bản mới. Phần xử lý phím không dùng mạng.
 
 <a id="cai-dat"></a>
 
@@ -161,14 +164,14 @@ Khi Ngó Sen là bàn phím đang dùng, mở biểu tượng bàn phím trên t
 
 Ngay trong menu nhập liệu có các lựa chọn **Gõ tiếng Việt**, **Telex**, **VNI**, **Telex + VNI**, cách đặt dấu thanh và **Tắt trong \<tên ứng dụng\>**.
 
-- **Gõ chữ:** bật tắt gõ tiếng Việt, chọn phím chuyển Anh/Việt, chọn kiểu gõ, bật Sửa chữ gõ sai và việc học từ.
-- **Gõ nhanh:** quản lý bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat và viết hoa đầu câu.
+- **Gõ chữ:** công tắc gõ tiếng Việt, mục chọn phím chuyển Anh/Việt và kiểu gõ, cùng các mục **Sửa chữ gõ sai** và học từ.
+- **Gõ nhanh:** bảng gõ tắt, mục nhập tệp UniKey, chữ viết tắt khi chat và hai công tắc **Tự viết hoa đầu câu**, **Tự viết hoa đầu dòng**.
 - **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng. Ứng dụng điều khiển máy từ xa và máy ảo (AnyDesk, TeamViewer, Parallels…) tắt sẵn, vì máy bên kia có bộ gõ riêng; bạn có thể bật lại.
 - **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.
 - **Sao lưu:** lưu và khôi phục cài đặt bằng tệp dùng chung với Ngó Sen trên Windows và Linux.
-- **Nâng cao:** Đoán dấu, cách đặt dấu thanh, Chữ của tôi, phím chốt chữ, bảng mã đầu ra và các tuỳ chọn ít dùng khác.
+- **Nâng cao:** **Sửa lỗi hỏi, ngã**, **Đoán dấu**, **Ưu tiên từ tiếng Anh trùng phím**, **Phím chốt chữ**, cách đặt dấu thanh, Chữ của tôi, bảng mã đầu ra và các tuỳ chọn ít dùng khác.
 - **Kiểm tra máy:** kiểm tra những gì Ngó Sen cần trên máy này, lưu nhật ký 15 phút gần nhất kèm thông tin máy vào một tệp và sao chép báo cáo. Nhật ký và báo cáo không chứa chữ đã gõ.
-- **Giới thiệu:** thông tin về Ngó Sen.
+- **Giới thiệu:** thông tin về Ngó Sen và công tắc **Báo khi có bản mới**.
 
 <details>
 <summary><b>Cấu hình dành cho người rành kỹ thuật</b></summary>
@@ -223,6 +226,8 @@ Các ứng dụng chỉ được ghi là dùng chung quy tắc — trình duyệ
 - Khi phím đến cực nhanh, cách nhau 20 ms, trong lúc VS Code đang bận, dấu có thể lệch một chữ.
 - Trong terminal của VS Code, khi thiếu quyền Accessibility, gõ nhanh trên máy chậm có thể mất chữ. Lỗi ở xterm.js, thành phần VS Code dùng ([bản sửa đang mở](https://github.com/xtermjs/xterm.js/pull/6275)). Có quyền thì không mất chữ.
 - Trong terminal của VS Code, khi có quyền Accessibility, bấm `Enter` ngay sau phím dấu có thể gửi dòng lệnh trước khi chữ kịp sửa.
+- Trong Terminal của Apple, nếu Ngó Sen nhận nhầm một từ tiếng Anh là tiếng Việt, bấm `Enter` ngay sau từ đó sẽ chạy lệnh đúng như đang hiện. Chẳng hạn, gõ `less` mà thấy `les` thì lệnh chạy là `les`. Bấm `Space` trước `Enter` để lấy lại từ đã gõ. iTerm2 không gặp lỗi này.
+- Tự sửa chính tả của macOS có thể đổi chữ sau khi Ngó Sen gõ xong, như `đi` thành `dì` trong TextEdit và Safari. Bạn có thể tắt **Correct spelling automatically** trong **System Settings > Keyboard > Text Input > Edit**.
 
 <a id="go-cai-dat"></a>
 

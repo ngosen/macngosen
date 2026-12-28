@@ -252,6 +252,17 @@ const char *mnf_setting_meaning(const char *name, const char *stored);
 // mnf_string_free.
 char *mnf_setting_change(const char *stored, const char *name, const char *value);
 
+// Whether a newer version is out. The address that lists the releases, and the newest one its
+// answer offers: empty for none, null when the answer is no list of releases.
+const char *mnf_update_list(void);
+char *mnf_update_newest(const char *list);
+// `latest` when it is newer than `running`, else null; the page of a version. Free the strings
+// with mnf_string_free.
+char *mnf_update_offered(const char *latest, const char *running);
+char *mnf_update_page(const char *version);
+// 1 when it is time to ask again; seconds since 1970, `last` 0 for never.
+uint8_t mnf_update_due(uint64_t now, uint64_t last);
+
 // The kind of box whose class list (white-space separated) this is, that
 // holds this many characters and has its caret there (negative: not said):
 // 0 other, 1 editor, 2 terminal, 3 terminal mirroring the screen.

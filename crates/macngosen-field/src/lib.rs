@@ -79,6 +79,8 @@ pub struct Reading<'a> {
     /// The box is a browser's address bar, where no page changes the text
     /// between two keys.
     pub address_bar: bool,
+    /// Shift is down. A space typed with it leaves the word as typed.
+    pub shift: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1293,7 +1295,11 @@ impl Field {
                 }
                 // A chat abbreviation is written out only where Backspace can bring it back
                 // (`take_back`): the text must be read as it is.
-                self.word.set_gives_back(!reading.terminal && !reading.address_bar);
+                let here = !reading.terminal && !reading.address_bar && !(reading.shift && ch == ' ');
+                self.word.set_gives_back(here);
+                self.word.set_guess_writes(here);
+                self.word.set_drop_tail(here);
+                self.word.set_fix_misspellings(settings::fixes_misspellings());
                 self.word.sync_text(text);
                 if !self.word.end_changes(ch) {
                     self.reopen.ended_as_typed(before);

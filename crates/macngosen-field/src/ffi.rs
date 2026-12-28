@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 39;
+pub const ABI_VERSION: u32 = 40;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -58,6 +58,8 @@ pub struct MnfReading {
     pub keeps_old_answer: u8,
     /// Not 0 when the focused box is known to be a browser's address bar.
     pub address_bar: u8,
+    /// Not 0 when Shift is down.
+    pub shift: u8,
 }
 
 #[repr(C)]
@@ -218,6 +220,7 @@ pub unsafe extern "C" fn mnf_key(
             idle: r.idle != 0,
             keeps_old_answer: r.keeps_old_answer != 0,
             address_bar: r.address_bar != 0,
+            shift: r.shift != 0,
         };
         let outcome = match key {
             Some(key) => field.key(key, &reading),
@@ -1303,19 +1306,20 @@ pub unsafe extern "C" fn mnf_standin_look(standin: *mut StandIn, has_caret: u8, 
 }
 
 /// `mnf_word_key` where the application is composed everywhere: the word end may also write a
-/// chat abbreviation out and take the store's changes.
+/// chat abbreviation out and take the store's changes. `plain_space`: 1 for a space typed without
+/// Shift, 0 for any other key and for a space that only stands in for the end of the word.
 ///
 /// # Safety
 /// As [`mnf_console_key`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_composed_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+pub unsafe extern "C" fn mnf_composed_key(console: *mut Console, key: u32, plain_space: u8, out: *mut MnfText) -> i32 {
     let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
     if out.is_null() {
         return ERROR;
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.composed_key(ch) {
+        match console.composed_key(ch, plain_space != 0) {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
@@ -1523,7 +1527,7 @@ mod tests {
             lagging: 0,
             idle: 0,
             keeps_old_answer: 0,
-            address_bar: 0,
+            address_bar: 0, shift: 0,
         };
         let mut edit = std::mem::MaybeUninit::<MnfEdit>::uninit();
         unsafe {

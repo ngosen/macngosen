@@ -425,7 +425,7 @@ final class InputController: IMKInputController {
             AddressBar.forget()
             return false
         }
-        let edited = type(key, in: client)
+        let edited = type(key, shift: event.modifierFlags.contains(.shift), in: client)
         if case .char(let scalar) = key, !edited {
             // Typed as it is: perhaps the first letter of a word in a
             // field that turns out to be a stand-in.
@@ -469,7 +469,7 @@ final class InputController: IMKInputController {
     /// Vietnamese goes back to its keys) without typing the space.
     private func endComposedWord() {
         var out = MnfText()
-        guard !composing.isEmpty, mnf_composed_key(console, 0x20, &out) == MNF_REPLACE else { return }
+        guard !composing.isEmpty, mnf_composed_key(console, 0x20, 0, &out) == MNF_REPLACE else { return }
         defer { mnf_edit_free(out.text, out.len) }
         for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
             if unit.value == 0x7F { if !composing.isEmpty { composing.removeLast() } } else { composing.unicodeScalars.append(unit) }
@@ -684,11 +684,12 @@ final class InputController: IMKInputController {
             // The first letter is in the document already: the marked text
             // takes its place.
             mnf_console_forget(console)
-            _ = everywhere ? mnf_composed_key(console, first.value, &out) : mnf_word_key(console, first.value, terminal ? 1 : 0, &out)
+            _ = everywhere ? mnf_composed_key(console, first.value, 0, &out) : mnf_word_key(console, first.value, terminal ? 1 : 0, &out)
             composing = String(Character(first))
             takeOver = true
         }
-        let verdict = everywhere ? mnf_composed_key(console, scalar.value, &out) : mnf_word_key(console, scalar.value, terminal ? 1 : 0, &out)
+        let plainSpace: UInt8 = scalar == " " && !event.modifierFlags.contains(.shift) ? 1 : 0
+        let verdict = everywhere ? mnf_composed_key(console, scalar.value, plainSpace, &out) : mnf_word_key(console, scalar.value, terminal ? 1 : 0, &out)
         if verdict == MNF_REPLACE {
             defer { mnf_edit_free(out.text, out.len) }
             for unit in String(utf16CodeUnits: out.text, count: out.len).unicodeScalars {
@@ -1209,7 +1210,7 @@ final class InputController: IMKInputController {
         return .char(scalar)
     }
 
-    private func type(_ key: TypedKey, in client: IMKTextInput) -> Bool {
+    private func type(_ key: TypedKey, shift: Bool = false, in client: IMKTextInput) -> Bool {
         let selection = client.selectedRange()
         let hasCaret = selection.location != NSNotFound
         let caret = hasCaret ? selection.location : 0
@@ -1278,7 +1279,8 @@ final class InputController: IMKInputController {
                 lagging: electron || Self.lagging.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 idle: idle ? 1 : 0,
                 keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
-                address_bar: bar ? 1 : 0)
+                address_bar: bar ? 1 : 0,
+                shift: shift ? 1 : 0)
             return mnf_key(field, kind, value, &reading, &edit)
         }
         // A key that met a selection: a suggestion, if this is the address bar.

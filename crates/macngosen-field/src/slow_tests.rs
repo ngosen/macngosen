@@ -96,6 +96,7 @@ impl Slow {
             idle: false,
             keeps_old_answer: self.keeps_old,
             address_bar: false,
+            shift: false,
         };
         let typed = if let Key::Char(ch) = key { ch } else { '\n' };
         match self.field.key(key, &reading) {
@@ -368,4 +369,16 @@ fn a_key_out_of_place_is_not_taken_for_the_start_of_a_word() {
     }
     slow.show(0);
     assert_eq!(slow.text, "xin bij looxi, mình ");
+}
+
+#[test]
+fn a_word_written_late_is_not_fixed_as_nothing_brings_it_back() {
+    let mut slow = Slow::new(false);
+    slow.keys("choor ", 0);
+    slow.show(0);
+    assert_eq!(slow.text, "chỗ ");
+    slow.keys("choor", 5);
+    slow.keys(" ", 0);
+    slow.show(0);
+    assert_eq!(slow.text, "chỗ chổ ");
 }

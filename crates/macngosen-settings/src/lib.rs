@@ -15,7 +15,7 @@ use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 26] = [
+pub const OFFERED: [&str; 27] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
@@ -31,6 +31,7 @@ pub const OFFERED: [&str; 26] = [
     keys::CAPITALS,
     keys::LINE_START,
     "EnableDictionary",
+    "FixMisspellings",
     "FixTypos",
     "GuessDiacritics",
     "LearnDiacritics",
@@ -866,7 +867,7 @@ fn help_here(name: &str, help: &str) -> String {
         // Written out only where Backspace can bring the abbreviation back: where the text is read as it is.
         "ChatShorthand" => "Bung theo danh sách có sẵn. Bung bằng dấu cách rồi xoá ngay thì ra lại chữ vừa gõ; chữ muốn luôn để nguyên thì chọn trong danh sách. Không bung trong thanh địa chỉ và cửa sổ dòng lệnh.".into(),
         // The Windows text names the Windows programs it does not run in.
-        "FixTypos" | "GuessDiacritics" => {
+        "FixMisspellings" | "FixTypos" | "GuessDiacritics" => {
             let own = help.split(" Chưa chạy trong ").next().unwrap_or(help);
             format!("{own} Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
         }
@@ -1521,6 +1522,14 @@ mod tests {
         // Switched off, the words wait.
         let view = mine_view("pắk\n", "", false);
         assert!(view.contains("đang tắt"), "{view}");
+    }
+
+    #[test]
+    fn mixed_up_marks_are_put_right_unless_switched_off() {
+        assert_eq!(row("", 2, "FixMisspellings").value, "1");
+        assert_eq!(row("FixMisspellings\t0\n", 2, "FixMisspellings").value, "0");
+        assert!(row("", 2, "FixMisspellings").help.ends_with("Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh."));
+        assert!(kinds().contains("FixMisspellings\tnumber\n"));
     }
 
     #[test]

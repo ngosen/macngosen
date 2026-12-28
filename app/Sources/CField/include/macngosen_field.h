@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 39
+#define MNF_ABI_VERSION 40
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -56,6 +56,8 @@ typedef struct {
     uint8_t keeps_old_answer;
     // Not 0 when the focused box is known to be a browser's address bar.
     uint8_t address_bar;
+    // Not 0 when Shift is down: a space typed with it leaves the word as typed.
+    uint8_t shift;
 } MnfReading;
 
 typedef struct {
@@ -278,7 +280,9 @@ void mnf_standin_free(MnfStandIn *standin);
 uint8_t mnf_standin_look(MnfStandIn *standin, uint8_t has_caret, uint64_t caret, uint64_t selected, size_t before_chars);
 // mnf_word_key where the application is composed everywhere: the word end may also write a chat
 // abbreviation out and take the word store's changes.
-int32_t mnf_composed_key(MnfConsole *console, uint32_t key, MnfText *out);
+// `plain_space`: 1 for a space typed without Shift, which may also fix the word; 0 for any other key
+// and for a space that only stands in for the end of the word.
+int32_t mnf_composed_key(MnfConsole *console, uint32_t key, uint8_t plain_space, MnfText *out);
 // 1 when a Backspace now may bring back what the last composed word's end changed.
 uint8_t mnf_composed_can_take_back(const MnfConsole *console);
 // The edit for that Backspace: MNF_REPLACE with the units to remove before the caret in *del and

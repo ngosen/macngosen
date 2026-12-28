@@ -109,6 +109,7 @@ impl Fake {
             idle: std::mem::take(&mut self.paused),
             keeps_old_answer: self.keeps_old_answer && !self.not_told,
             address_bar: self.address_bar,
+            shift: false,
         };
         let outcome = field.key(key, &reading);
         let typed = match key {
@@ -295,6 +296,7 @@ fn unreadable_field_passes_keys() {
         idle: false,
         keeps_old_answer: false,
         address_bar: false,
+        shift: false,
     };
     assert!(matches!(field.key(Key::Char('s'), &base), Outcome::Replace(_)));
     for reading in [

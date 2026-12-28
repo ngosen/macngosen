@@ -66,7 +66,10 @@ by the shared code, and handed to the engine when they change. The word store of
 mistyped words (`FixTypos`) and adds marks to words typed without them (`GuessDiacritics`), both
 off by default; Backspace right after takes the change back. Where answers lag the word is one
 typed here from its start, and the take-back lets the key through as for a chat abbreviation.
-Not in a terminal, not in the address bar. Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
+Not in a terminal, not in the address bar. A space also drops keys typed after a finished word (`dduowjcd`), splits two words typed
+as one (`coongty`), without a switch, and puts hỏi and ngã right (`FixMisspellings`, on by default). Only a space
+without Shift, only where Backspace right after takes the change back, so not in a terminal, not in the address bar
+and not in a word written late (`Behind`). Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
 `tools/build.sh` copies them with their notices from the core's checkout into the bundle. The
 store is opened only once a switch is on. While it is, it learns the marked words typed
 (`LearnDiacritics`, on by default) into `learned-diacritics` beside the chat abbreviations' file:

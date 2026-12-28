@@ -632,8 +632,8 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
 pub fn undo_restore(before: &str, restored: &str, now: &str) -> (String, String) {
     let (before, restored, mut now) = (Held::from(before), Held::from(restored), Held::from(now));
     let mut left = 0;
-    // These two mean something only together.
-    let capitals = [keys::CAPITALS, keys::OLD_LINE_START].map(|name| (Area::Main, name.to_string()));
+    // These mean something only together.
+    let capitals = [keys::CAPITALS, keys::LINE_START, keys::OLD_LINE_START].map(|name| (Area::Main, name.to_string()));
     let names: BTreeSet<_> = before.values.keys().chain(restored.values.keys()).filter(|n| !capitals.contains(n)).cloned().collect();
     for group in names.into_iter().map(|name| vec![name]).chain([capitals.to_vec()]) {
         if group.iter().all(|n| before.values.get(n) == restored.values.get(n)) {
@@ -1212,26 +1212,26 @@ mod tests {
         all.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect()
     }
 
-    const OWN: &str = "l\tMacroTable\tvn\tViệt Nam\nl\tMacroTable\thn\tHà Nội\n";
+    const MINE: &str = "l\tMacroTable\tvn\tViệt Nam\nl\tMacroTable\thn\tHà Nội\n";
 
     #[test]
     fn a_restore_that_leaves_abbreviations_out_takes_none_away() {
-        let (state, said) = restore_text(OWN, windows_macros(&mixed()).as_bytes(), "a.json").unwrap();
+        let (state, said) = restore_text(MINE, windows_macros(&mixed()).as_bytes(), "a.json").unwrap();
         assert_eq!(entries(&state), pairs(&[("vn", "Việt Nam"), ("hn", "Hà Nội"), ("sg", "Sài Gòn")]));
         assert!(said.contains("3 gõ tắt trong tệp chưa dùng được") && said.contains("Giữ lại tệp gốc"), "{said}");
         // None it can hold: the table stays as it is.
-        let (state, said) = restore_text(OWN, windows_macros(&mixed()[2..]).as_bytes(), "a.json").unwrap();
-        assert_eq!(entries(&state), entries(OWN));
+        let (state, said) = restore_text(MINE, windows_macros(&mixed()[2..]).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), entries(MINE));
         assert!(said.contains("3 gõ tắt trong tệp chưa dùng được"), "{said}");
         assert!(!state.contains("Templates"), "{state}");
     }
 
     #[test]
     fn a_restore_that_leaves_none_out_replaces_the_table() {
-        let (state, said) = restore_text(OWN, windows_macros(&mixed()[..2]).as_bytes(), "a.json").unwrap();
+        let (state, said) = restore_text(MINE, windows_macros(&mixed()[..2]).as_bytes(), "a.json").unwrap();
         assert_eq!(entries(&state), pairs(&[("hn", "Ha Noi"), ("sg", "Sài Gòn")]));
         assert!(!said.contains("chưa dùng được"), "{said}");
-        let (state, _) = restore_text(OWN, windows_macros(&[]).as_bytes(), "a.json").unwrap();
+        let (state, _) = restore_text(MINE, windows_macros(&[]).as_bytes(), "a.json").unwrap();
         assert_eq!(entries(&state), []);
     }
 

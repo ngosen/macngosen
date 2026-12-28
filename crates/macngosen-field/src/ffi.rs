@@ -794,6 +794,26 @@ pub unsafe extern "C" fn mnf_restore(
     })
 }
 
+/// A restore taken back (`macngosen_settings::undo_restore`): what to tell the user, a line break
+/// and the new state. Null when it failed. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_undo_restore(
+    before: *const std::ffi::c_char,
+    restored: *const std::ffi::c_char,
+    now: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (Some(before), Some(restored), Some(now)) = (unsafe { (c_text(before), c_text(restored), c_text(now)) }) else {
+        return std::ptr::null_mut();
+    };
+    match catch_unwind(|| macngosen_settings::undo_restore(before, restored, now)) {
+        Ok((state, said)) => owned(format!("{said}\n{state}")),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 /// Takes up the table of abbreviations (a line each: the abbreviation, a tab, its text) as the
 /// stored settings switch it.
 ///

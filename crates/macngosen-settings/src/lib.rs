@@ -571,6 +571,37 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
     Ok((after, said))
 }
 
+/// Takes a restore back: `before` and `restored` are the states around it, `now` the state at the
+/// undo. Returns the new state and what to tell the user. What was changed again since stays, as
+/// with the shared `backup::undo`, whose steps would not outlive the call that restored.
+pub fn undo_restore(before: &str, restored: &str, now: &str) -> (String, String) {
+    let (before, restored, mut now) = (Held::from(before), Held::from(restored), Held::from(now));
+    let mut left = 0;
+    // These two mean something only together.
+    let capitals = [keys::CAPITALS, keys::OLD_LINE_START].map(|name| (Area::Main, name.to_string()));
+    let names: BTreeSet<_> = before.values.keys().chain(restored.values.keys()).filter(|n| !capitals.contains(n)).cloned().collect();
+    for group in names.into_iter().map(|name| vec![name]).chain([capitals.to_vec()]) {
+        if group.iter().all(|n| before.values.get(n) == restored.values.get(n)) {
+            continue;
+        }
+        if group.iter().any(|n| now.values.get(n) != restored.values.get(n)) {
+            left += 1;
+            continue;
+        }
+        for name in group {
+            match before.values.get(&name) {
+                Some(value) => drop(now.values.insert(name, value.clone())),
+                None => drop(now.values.remove(&name)),
+            }
+        }
+    }
+    for key in before.kept.symmetric_difference(&restored.kept) {
+        if before.kept.contains(key) { now.kept.insert(key.clone()) } else { now.kept.remove(key) };
+    }
+    let kept = if left > 0 { format!(" Giữ {left} mục bạn đã đổi sau đó.") } else { String::new() };
+    (now.state(), format!("Đã hoàn tác khôi phục.{kept}"))
+}
+
 /// How one application types.
 pub struct ForApp {
     /// Its keys go through as typed.
@@ -1051,6 +1082,46 @@ mod tests {
         assert!(said.contains("đã học"), "{said}");
         let (_, said) = restore_text("", windows_file(r#""apps":[]"#).as_bytes(), "a.json").unwrap();
         assert!(!said.contains("đã học"), "{said}");
+    }
+
+    const RESTORED: &str = "v\tInputMethod\ttext\tVNI\nv\tShortOnsets\tnumber\t1\nl\tMacroTable\thn\tHà Nội\n";
+    const BEFORE: &str = "v\tInputMethod\ttext\tTelex\nl\tAppRules\ta.b\toff\t\t\tA\nk\tko\n";
+
+    fn same(a: &str, b: &str) {
+        let sorted = |s: &str| s.lines().map(String::from).collect::<BTreeSet<_>>();
+        assert_eq!(sorted(a), sorted(b));
+    }
+
+    #[test]
+    fn an_undone_restore_leaves_everything_as_before() {
+        let (state, said) = undo_restore(BEFORE, RESTORED, RESTORED);
+        same(&state, BEFORE);
+        assert_eq!(said, "Đã hoàn tác khôi phục.");
+    }
+
+    #[test]
+    fn undo_keeps_what_was_changed_since_the_restore() {
+        // Another tone placement, not touched by the restore, and another abbreviation in the list it wrote.
+        let now = RESTORED.replace("Hà Nội", "Hải Ngoại") + "v\tModernStyle\tnumber\t1\n";
+        let (state, said) = undo_restore(BEFORE, RESTORED, &now);
+        same(&state, &(BEFORE.to_owned() + "l\tMacroTable\thn\tHải Ngoại\nv\tModernStyle\tnumber\t1\n"));
+        assert_eq!(said, "Đã hoàn tác khôi phục. Giữ 1 mục bạn đã đổi sau đó.");
+    }
+
+    #[test]
+    fn undo_does_not_bring_back_a_list_taken_away_and_written_anew() {
+        let now = RESTORED.to_owned() + "l\tAppRules\tc.d\toff\t\t\tC\n";
+        let (state, said) = undo_restore(BEFORE, RESTORED, &now);
+        assert!(state.contains("c.d") && !state.contains("a.b"), "{state}");
+        assert!(said.contains("Giữ 1 mục"), "{said}");
+    }
+
+    #[test]
+    fn undo_treats_the_two_settings_of_capitals_as_one() {
+        let line = |name: &str, n| format!("v\t{name}\tnumber\t{n}\n");
+        let now = line(keys::CAPITALS, 0);
+        let (state, _) = undo_restore(&line(keys::OLD_LINE_START, 1), &line(keys::CAPITALS, 1), &now);
+        same(&state, &now);
     }
 
     #[test]

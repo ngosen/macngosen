@@ -174,6 +174,9 @@ char *mnf_backup(const char *state, const char *made);
 // A backup file restored over `state`: "ok", what to say and the new state on
 // lines of their own, or "no" and why. Give it to mnf_string_free.
 char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const char *name);
+// A restore taken back, from the states before it, after it and now: what to
+// say and the new state on lines of their own, or null. Give it to mnf_string_free.
+char *mnf_undo_restore(const char *before, const char *restored, const char *now);
 
 // Takes up the table of abbreviations (a line each: abbreviation, tab, text)
 // as the stored settings switch it.

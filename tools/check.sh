@@ -14,6 +14,9 @@ mkdir -p build
 swiftc -O -o build/keyline tools/keyline/main.swift app/Sources/NgoSen/KeyLine.swift
 build/keyline
 rm build/keyline
+swiftc -O -o build/state tools/state/main.swift app/Sources/NgoSen/StateText.swift
+build/state
+rm build/state
 tools/build.sh
 app=build/$([ "${RELEASE:-}" = 1 ] && echo NgoSen || echo NgoSenDev).app
 plist=$app/Contents/Info.plist

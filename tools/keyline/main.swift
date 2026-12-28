@@ -111,60 +111,6 @@ let results = (
     control: wrong(all, overtaking: false, waits: false)
 )
 print("wrong of 20000: in order \(results.inOrder), letters overtaking \(results.letters), any key overtaking \(results.all), without waiting \(results.control)")
-
-/// A text put in with the caret left in it, then keys pressed that bring the caret behind it, with
-/// `tail` after it; keys typed meanwhile.
-func placed(_ keys: [Character], tail: Int, _ random: inout Random) -> String {
-    let (end, back): (Character, Character) = ("v", "{")
-    var queue: [Character] = []
-    var text = Array("12345" + String(repeating: ".", count: tail)), caret = 2, word = "", left = keys[...]
-    func add(_ more: String) {
-        text.insert(contentsOf: more, at: caret)
-        caret += more.count
-    }
-    let line = KeyLine<Character>(erase: erase, carrier: "C") { queue.append($0) }
-    line.hold()
-    while !left.isEmpty, Bool.random(using: &random) {
-        guard line.meet(left.removeFirst(), step: { work($0, &word) }) == .taken else { return "not held" }
-    }
-    line.press([(end, 1)] + (tail > 0 ? [(back, tail)] : []))
-    while !left.isEmpty || !queue.isEmpty {
-        if !left.isEmpty, queue.isEmpty || Bool.random(using: &random) {
-            queue.append(left.removeFirst())
-            continue
-        }
-        let key = queue.removeFirst()
-        func pass() {
-            switch key {
-            case end: caret = text.count
-            case back: caret -= 1
-            case erase: caret -= 1; text.remove(at: caret)
-            default: add(String(key))
-            }
-        }
-        switch line.meet(key, step: { work($0, &word) }) {
-        case .pass: pass()
-        case .taken: break
-        case .insert(let more): add(more)
-        case .user:
-            switch work(key, &word) {
-            case .add(let more): add(more)
-            case .send: pass()
-            case .replace(let count, let more): if key == erase { pass() } else { line.replace(erase: count, text: more) }
-            }
-        }
-    }
-    return line.idle ? String(text) : "still waiting"
-}
-var random = Random(state: 88_172_645_463_325_252)
-var astray = 0
-for _ in 0..<20_000 {
-    let keys = (0..<Int.random(in: 0...8, using: &random)).map { _ in (letters + [enter]).randomElement(using: &random)! }
-    let tail = Int.random(in: 0...3, using: &random)
-    if placed(keys, tail: tail, &random) != "12345" + oneByOne(keys) + String(repeating: ".", count: tail) { astray += 1 }
-}
-print("caret brought behind a text: wrong \(astray) of 20000")
-guard astray == 0 else { fatalError("typed in the wrong place") }
 // A Backspace or Enter of the user's that lands among the posted ones cannot be told from them:
 // a known limit. The control shows that the simulation sees keys out of order.
 guard results.inOrder == 0, results.letters == 0, results.all < 300, results.control > 5_000 else { fatalError("keys out of order") }

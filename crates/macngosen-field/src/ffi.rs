@@ -147,6 +147,14 @@ pub unsafe extern "C" fn mnf_moved(field: *mut Field) {
 /// # Safety
 /// As [`mnf_free`].
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_template_due(field: *const Field) -> u8 {
+    let Some(field) = (unsafe { field.as_ref() }) else { return 0 };
+    (guard(|| i32::from(field.template_due())) == 1) as u8
+}
+
+/// # Safety
+/// As [`mnf_free`].
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mnf_erased(field: *mut Field) {
     if let Some(field) = unsafe { field.as_mut() } {
         guard(|| {

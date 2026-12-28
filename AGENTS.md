@@ -44,9 +44,16 @@ asks role and class names through Accessibility, so all three need the permissio
 Zalo's message box (class `rich-input`). Anywhere else the abbreviation stays as typed, since a terminal would
 run each line and a chat box may send the first. Return is never pressed and the clipboard is not used. In Zalo
 (26.12.20, measured 28/12/2026) the text goes in at once and the caret stays in its first line; Zalo draws the box
-anew some 0.1 s later and puts back a caret moved before that. So the keys typed are held (`KeyLine.hold`)
-until that is seen (`LinesBox.settled`, at most 0.5 s), then Command+Down is pressed, and the left arrow for the
-characters that stood after the caret. Shift+Return line by line lost text: the box ends the session at each new
+anew some 0.1 s later and puts back a caret moved before that. In between it ends the session, and for up to 90 ms keys reach the
+box without the input method, at the old caret. So the keys typed are held by an event tap (`HeldKeys`; made at the first
+template, on only around one, at most 1.2 s, nothing kept or logged) until that is seen (`LinesBox.wait`, at most 0.5 s), then
+Command+Down is pressed, and the left arrow for the characters that stood after the caret, and the keys held are typed again.
+The tap must not be switched off while an event is with it, nor a release be held whose press was not: Zalo then takes the key
+for still pressed and drops the next one. A key pressed before the tap was on is with Zalo already and lands in the text, so
+the keyboard's own count of keys is compared with the keys that arrived, and the abbreviation stays as typed when one is on its
+way (the time stamp of an event tells when it was handed over, not pressed). On a busy machine that is often. An abbreviation
+also stays right after the box was emptied, until Zalo has described it. Zalo at times calls no input method after a change of
+keyboard, with or without templates, until the next change. Shift+Return line by line lost text: the box ends the session at each new
 line. Setting the caret through Accessibility reports success and does nothing. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text

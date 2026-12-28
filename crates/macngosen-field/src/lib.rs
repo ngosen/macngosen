@@ -679,7 +679,14 @@ impl Field {
             self.word.reset();
             return None;
         };
+        // The first key after a pause was followed, and `wait` forgets a run that missed one.
+        let followed = !self.symbols.is_empty();
+        let symbols = std::mem::take(&mut self.symbols);
         self.forget_pairs();
+        if followed {
+            self.symbols = symbols;
+            self.symbol_run(key, reading);
+        }
         self.reopen.forget();
         self.refusal = None;
         if reading.lagging {
@@ -921,6 +928,14 @@ impl Field {
             self.unknown_word = false;
         }
         Some(Template { delete_utf16: gone, lines: insert })
+    }
+
+    /// Whether the keys typed end in the abbreviation of a template, by what is remembered alone:
+    /// the shell asks before it reads the text.
+    pub fn template_due(&self) -> bool {
+        let lines = |key: &str| wingosen_typing::paste_text(key).is_some_and(|t| t.contains('\n'));
+        lines(&self.typed)
+            || self.symbols.clone().key(RunKey::Space, raw_after_slash_on()).is_some_and(|run| wingosen_typing::symbol_candidates(&run).any(lines))
     }
 
     fn template_of_word(&mut self, text: &str, word: &str) -> Option<(usize, String)> {

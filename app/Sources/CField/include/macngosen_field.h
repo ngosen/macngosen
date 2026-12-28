@@ -77,6 +77,8 @@ MnfField *mnf_new(void);
 void mnf_free(MnfField *field);
 void mnf_activated(MnfField *field);
 void mnf_moved(MnfField *field);
+/* 1 when the keys typed end in the abbreviation of a template. Reads no text. */
+uint8_t mnf_template_due(const MnfField *field);
 /* A modifier went down (1) or up (0): key 1 Control, 2 Shift, else another modifier. A tap of
    the lock key alone keeps the word as it is shown. */
 // 1 when this completes a tap of the lock key: then mnf_key with MNF_KEY_LOCK where the field is

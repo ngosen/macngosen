@@ -33,6 +33,30 @@ impl Box {
         Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false, shift: false, drops_edits: false }
     }
 
+    /// The first key after a pause.
+    fn idle_key(&mut self, ch: char) {
+        let before = self.text.clone();
+        let reading = Reading {
+            secure_input: Answer::No,
+            password: Answer::No,
+            document_access: Answer::Yes,
+            selection: Some((before.encode_utf16().count() as u64, 0)),
+            before: Some(&before),
+            after: Some(None),
+            distrusted: false,
+            terminal: false,
+            hidden_input: Answer::No,
+            browser: self.lagging,
+            lagging: self.lagging,
+            idle: true,
+            keeps_old_answer: false,
+            address_bar: false,
+            shift: false,
+        };
+        assert!(matches!(self.field.key(Key::Char(ch), &reading), Outcome::Pass));
+        self.text.push(ch);
+    }
+
     fn keys(&mut self, keys: &str) -> &str {
         for ch in keys.chars() {
             let units: Vec<u16> = self.text.encode_utf16().collect();
@@ -1705,4 +1729,27 @@ fn a_template_nobody_asked_for_stays_as_typed() {
     let mut field = Box::new();
     field.keys("stk");
     assert_eq!(field.template(|_| {}), None);
+}
+
+#[test]
+fn a_template_is_offered_after_a_pause_too() {
+    let _table = with_macros(true, true, STK);
+    for lagging in [false, true] {
+        for (keys, gone) in [("stk", 3), ("a1", 2), ("ddc", 2)] {
+            let mut field = Box { lagging, ..Box::new() };
+            field.field.moved();
+            field.idle_key(keys.chars().next().unwrap());
+            field.keys(&keys[1..]);
+            assert!(!lagging || field.field.template_due(), "{keys}");
+            assert_eq!(field.template(|_| {}).map(|t| t.0), Some(gone), "{keys} {lagging}");
+        }
+        // In the middle of a word it is no abbreviation.
+        let mut field = Box { lagging, text: "x".into(), ..Box::new() };
+        field.field.moved();
+        field.idle_key('a');
+        field.keys("1");
+        assert_eq!(field.template(|_| {}), None, "{lagging}");
+        field.keys(" vn");
+        assert!(!field.field.template_due(), "one line only");
+    }
 }

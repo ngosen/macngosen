@@ -40,11 +40,14 @@ enum LinesBox {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { _ in moved() }
-        timer = Timer.scheduledTimer(withTimeInterval: lasts / 3, repeats: true) { _ in ask() }
+        timer = Timer.scheduledTimer(withTimeInterval: lasts / 3, repeats: true) { _ in
+            ask()
+            if wanted { HeldKeys.compare() }
+        }
     }
 
-    static func place(in pid: pid_t) -> Place {
-        guard application == pid, clicks == DocsPage.clicks, Date().timeIntervalSince(answered) < lasts else { return .none }
+    static func place(in front: NSRunningApplication?, for bundle: String?) -> Place {
+        guard let front, front.bundleIdentifier == bundle, application == front.processIdentifier, clicks == DocsPage.clicks, Date().timeIntervalSince(answered) < lasts else { return .none }
         return answer
     }
 
@@ -111,14 +114,21 @@ enum LinesBox {
         }
     }
 
-    /// Calls `then` once the box has moved its caret away from the end of the text just written.
+    /// Calls `then` once the box shows the text just written with its caret away from the end of
+    /// it, or with `behind` once the caret has come to rest behind it, `tail` characters before the
+    /// end. With several lines the count is one more than where the caret stands at the end (measured).
     /// Measured in Zalo: it draws itself anew some 0.1 s after the text went in and puts the caret in
     /// the first line; a caret moved before that is moved back. `length`: of the text without its
     /// line ends, some of which the answer leaves out.
-    static func settled(length: Int, tail: Int, then: @escaping () -> Void) {
+    static func wait(length: Int, tail: Int, behind: Bool, then: @escaping () -> Void) {
         let (pid, start) = (application, Date())
+        var before = -1
         func look() {
-            let done = read(pid).map { count, caret in count >= length + tail && count - caret != tail } ?? false
+            let done = read(pid).map { count, caret in
+                defer { before = caret }
+                guard count >= length + tail else { return false }
+                return behind ? caret >= length && count - caret >= tail && caret == before : count - caret != tail
+            } ?? false
             // A box that leaves the caret where it belongs is not harmed by the keys either.
             if done || Date().timeIntervalSince(start) > 0.5 { return DispatchQueue.main.async(execute: then) }
             queue.asyncAfter(deadline: .now() + 0.015, execute: look)

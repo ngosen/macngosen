@@ -486,7 +486,7 @@ pub unsafe extern "C" fn mnf_console_screen(console: *mut Console, line: *const 
 }
 
 /// Enter goes to a terminal: its line is gone, and the next key starts one. [`REPLACE`], only with
-/// an `out`: an English word comes back when `out` is handed over before the key goes through.
+/// an `out`: an English word comes back when `out` is handed over with the Enter.
 ///
 /// # Safety
 /// As [`mnf_console_key`], but `out` may be null.

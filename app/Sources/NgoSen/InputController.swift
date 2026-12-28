@@ -913,12 +913,14 @@ final class InputController: IMKInputController {
                 mnf_pressed_forget(pressed)
                 var back = MnfText()
                 let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-                // Only where text handed over was measured to arrive before the key.
                 let restores = Self.consoles.contains(client.bundleIdentifier() ?? "")
                 if (restores ? mnf_console_enter(console, front, &back) : mnf_console_enter(console, front, nil)) == MNF_REPLACE {
                     defer { mnf_edit_free(back.text, back.len) }
+                    // Measured in iTerm2: a key that text came of does not reach the shell, so Enter
+                    // is sent with the text.
                     client.insertText(
-                        String(utf16CodeUnits: back.text, count: back.len), replacementRange: NSRange(location: NSNotFound, length: 0))
+                        String(utf16CodeUnits: back.text, count: back.len) + "\r", replacementRange: NSRange(location: NSNotFound, length: 0))
+                    return true
                 }
             } else {
                 mnf_console_forget(console)

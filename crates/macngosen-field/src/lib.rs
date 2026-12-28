@@ -700,6 +700,10 @@ impl Field {
         self.word.set_guess(if here { store } else { None });
         self.word.set_guess_options(options);
         self.word.set_guess_writes(here);
+        // A key typed on the wrong side of a space changes the word before it, too: only where
+        // the text is read as it is.
+        let moves = here && !reading.lagging;
+        self.word.set_moves(moves, moves);
     }
 
     fn shown_key(&mut self, key: Key, reading: &Reading) -> Outcome {
@@ -1401,11 +1405,20 @@ impl Field {
                 (self.word.end_line(), Some(before.to_owned()))
             }
         };
-        if self.word.take_reach() > 0 {
-            // A key moved back across a space: not offered on macOS yet.
-            self.word.reset();
-            return Outcome::Pass;
-        }
+        let before = match self.word.take_reach() {
+            0 => before,
+            reach => {
+                // A key moved back across a space: the word before is written with it.
+                self.reopen.forget();
+                match lead.char_indices().rev().nth(reach - 1) {
+                    Some((at, _)) => &text[at..],
+                    None => {
+                        self.word.field_edit_failed();
+                        return Outcome::Pass;
+                    }
+                }
+            }
+        };
         let (mut del_chars, mut insert) = suffix_edit(before, &new);
         if del_chars == 0 && insert.is_empty() {
             // The key is taken and the word stays as it is (a mark taken
@@ -1542,6 +1555,8 @@ impl Field {
         self.edit_ban = true;
         self.reopen.forget();
         self.erased = None;
+        // A key moved back that the field did not show moved nothing, and is not learned.
+        self.word.field_edit_failed();
         self.word.reset();
     }
 

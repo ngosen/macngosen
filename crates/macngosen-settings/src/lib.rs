@@ -7,6 +7,7 @@ use std::path::Path;
 
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
+use ngosen_settings::json::Json;
 use ngosen_settings::store::{Area, Registry, Value};
 use ngosen_settings::macros::{self, Pair};
 use ngosen_settings::{apps, chat, keys, mine, words};
@@ -519,10 +520,19 @@ impl Place for Held {
     }
 }
 
+/// After the version in the "program" of a backup file: written on a Mac.
+const MADE_HERE: &str = " (macOS)";
+
 /// The backup file of everything in `state`. `made`: the local time, as 2026-12-20T09:05:07.
 pub fn backup_text(state: &str, made: &str) -> Option<String> {
     let data = Backup::take(&Held::from(state), &chat::keys()).ok()?;
-    Some(data.write(env!("CARGO_PKG_VERSION"), made))
+    Some(data.write(&format!("{}{MADE_HERE}", env!("CARGO_PKG_VERSION")), made))
+}
+
+fn made_on_a_mac(bytes: &[u8]) -> bool {
+    let root = std::str::from_utf8(bytes).ok().and_then(Json::read);
+    let program = root.as_ref().and_then(|r| r.get("meta")?.get("program")?.scalar());
+    program.is_some_and(|p| p.ends_with(MADE_HERE))
 }
 
 /// What is stored once the backup file `bytes` is restored over `state`, and what to tell the
@@ -534,6 +544,10 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
         let before = rules.len();
         rules.retain(|rule| !rule.exe.ends_with(".exe"));
         data.skipped += before - rules.len();
+        // An empty list clears what is stored: only a file from a Mac knows of no rules here.
+        if rules.is_empty() && !made_on_a_mac(bytes) {
+            data.apps = None;
+        }
     }
     let mut held = Held::from(state);
     let steps = backup::restore(&mut held, &mut data, &chat::keys())
@@ -547,6 +561,9 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
     };
     if data.skipped > 0 {
         said += &format!(" Bỏ qua {} mục bản này không dùng được.", data.skipped);
+    }
+    if data.learned.is_some() {
+        said += " Những chữ Ngó Sen đã học trong tệp chưa lấy sang được.";
     }
     if data.from_linux {
         said += " Chế độ từng app, emoji, cách gõ tự đặt và phím tắt của Linux không chuyển sang được.";
@@ -997,6 +1014,43 @@ mod tests {
         let (state, said) = restore_text("", file.as_bytes(), "a.json").unwrap();
         assert!(!state.contains("chrome.exe") && state.contains("com.apple.textedit"), "{state}");
         assert!(said.contains("Bỏ qua 1 mục"), "{said}");
+    }
+
+    const HERE: &str = "l\tAppRules\tcom.apple.textedit\toff\t\t\tTextEdit\n";
+
+    /// A backup file as Ngó Sen on Windows writes it, with `inside` next to its settings.
+    fn windows_file(inside: &str) -> String {
+        format!(r#"{{"meta":{{"app":"ngosen","edition":"windows","version":1,"program":"1.8.4"}},"windows":{{"settings":{{"InputMethod":"VNI"}},{inside}}}}}"#)
+    }
+
+    #[test]
+    fn a_windows_file_leaves_the_rules_of_mac_applications() {
+        let chrome = r#""apps":[{"exe":"chrome.exe","name":"Chrome","vietnamese":"off","inputMethod":null,"charset":null}]"#;
+        for inside in [chrome, r#""apps":[]"#] {
+            let (state, _) = restore_text(HERE, windows_file(inside).as_bytes(), "a.json").unwrap();
+            assert!(state.contains(HERE) && state.contains("VNI"), "{inside}: {state}");
+        }
+    }
+
+    #[test]
+    fn a_mac_file_without_rules_clears_them() {
+        let file = backup_text("", "2026-12-24T14:30:00").unwrap();
+        let (state, _) = restore_text(HERE, file.as_bytes(), "a.json").unwrap();
+        assert!(!state.contains("AppRules"), "{state}");
+        // One written before the mark says nothing about where its empty list is from.
+        let old = file.replace(MADE_HERE, "");
+        assert_ne!(old, file);
+        let (state, _) = restore_text(HERE, old.as_bytes(), "a.json").unwrap();
+        assert!(state.contains(HERE), "{state}");
+    }
+
+    #[test]
+    fn learned_words_in_a_file_are_said_to_stay_out() {
+        let file = windows_file(r#""learned":"timsen-personal 1\n1\t3\tđược\n""#);
+        let (_, said) = restore_text("", file.as_bytes(), "a.json").unwrap();
+        assert!(said.contains("đã học"), "{said}");
+        let (_, said) = restore_text("", windows_file(r#""apps":[]"#).as_bytes(), "a.json").unwrap();
+        assert!(!said.contains("đã học"), "{said}");
     }
 
     #[test]

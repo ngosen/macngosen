@@ -29,7 +29,8 @@ an application gives no selection to an input method the key does nothing and th
 step failed, never the text. The settings window has a main menu so that Command+A, C, V, X and Z
 work in its fields. The page "Sao lưu" writes everything
 stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
-Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
+Sen on Windows or Linux is read too (rules of Windows programs are left out,
+and a file with no other rules leaves the ones here alone unless a Mac wrote it) and lists macOS does
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and

@@ -82,8 +82,6 @@ void mnf_moved(MnfField *field);
 // 1 when this completes a tap of the lock key: then mnf_key with MNF_KEY_LOCK where the field is
 // edited in place, else mnf_lock.
 uint8_t mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
-// The word stays as it is shown.
-void mnf_lock(MnfField *field, MnfConsole *console);
 void mnf_erased(MnfField *field);
 /* mnf_switch_key: whether Z with these modifiers switches the language, `stored` as for the pages.
    mnf_switch_tap: the modifiers held now (other: Control or Command) and how many key presses, clicks and scrolls
@@ -115,6 +113,8 @@ typedef struct {
 MnfConsole *mnf_console_new(void);
 void mnf_console_free(MnfConsole *console);
 void mnf_console_forget(MnfConsole *console);
+// The word stays as it is shown.
+void mnf_lock(MnfField *field, MnfConsole *console);
 
 // Diagnostics: how many of the terminals held by process `app` gave each
 // answer (not ours, shows, hides, unreadable). `out` holds four counters.

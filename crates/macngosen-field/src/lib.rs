@@ -235,8 +235,6 @@ pub struct Field {
     recent: String,
     /// The text since the last space: a word that starts with `/` is typed as it is.
     slash: SlashRun,
-    /// Where the caret was after the last tap of the lock key.
-    lock_at: Option<u64>,
     /// The settings changes this field has taken up.
     settings_seen: u64,
 }
@@ -280,7 +278,6 @@ impl Field {
             unseen: None,
             recent: String::new(),
             slash: SlashRun::default(),
-            lock_at: None,
         }
     }
 
@@ -478,7 +475,6 @@ impl Field {
             self.word.reload();
             self.moved();
         }
-        self.lock_at = None;
         // A key typed while a modifier is held makes its release no tap.
         self.tap.down(wingosen_typing::TapKey::Other, 0);
         let mut outcome = match self.behind_key(key, reading) {
@@ -515,7 +511,6 @@ impl Field {
     }
 
     fn stop_following(&mut self) {
-        self.lock_at = None;
         self.behind = None;
         self.unseen = None;
         self.recent.clear();
@@ -755,7 +750,6 @@ impl Field {
     /// Keeps the word as it is shown: ending it changes nothing, and the next key starts a new
     /// word after it.
     pub fn lock(&mut self) {
-        self.lock_at = None;
         self.word.lock();
     }
 
@@ -763,22 +757,18 @@ impl Field {
     /// one at the same place swaps it between its marks and the keys typed. Where the answer may
     /// be behind the text the word is only kept.
     pub fn lock_tap(&mut self, reading: &Reading) -> Outcome {
-        let at = self.lock_at.take();
+        // The text and the caret are where the last key left them: not the same word elsewhere.
         let shown = |b: &Behind| reading.before.zip(reading.selection).is_some_and(|(text, (caret, _))| b.shows(text, caret) == Some(true));
         let current = !reading.lagging
             && self.pending.is_none()
             && self.settings_seen == settings::changes()
-            && self.behind.as_ref().is_none_or(|b| !b.missed() && shown(b));
+            && self.behind.as_ref().is_some_and(|b| !b.missed() && shown(b));
         let read = if current { self.may_edit(reading, false).ok() } else { None };
         let Some((text, caret)) = read else {
             self.word.lock();
             return Outcome::Pass;
         };
         settings::type_unicode(reading.terminal);
-        if at != Some(caret) {
-            // The same word at another place was not the one kept.
-            self.word.forget_lock();
-        }
         let raw = self.after_slash(text, caret);
         self.word.set_raw(raw);
         self.word.sync_text(text);
@@ -787,10 +777,7 @@ impl Field {
         }
         self.symbols.forget();
         self.reopen.forget();
-        let Some((del_chars, insert)) = self.word.tap_lock() else {
-            self.lock_at = Some(caret);
-            return Outcome::Pass;
-        };
+        let Some((del_chars, insert)) = self.word.tap_lock() else { return Outcome::Pass };
         let kept = &text[..text.len() - text.chars().rev().take(del_chars).map(char::len_utf8).sum::<usize>()];
         let delete_utf16 = text[kept.len()..].encode_utf16().count();
         let expect = format!("{kept}{insert}");
@@ -799,7 +786,6 @@ impl Field {
         self.stop_following();
         self.behind = Some(Behind::new(&expect, after, None));
         self.quick_caret = None;
-        self.lock_at = Some(after);
         self.edits += 1;
         self.pending = Some(Pending {
             serial: self.edits,

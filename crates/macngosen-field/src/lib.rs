@@ -197,6 +197,8 @@ pub struct Field {
     /// word as it is if the text was changed during the pause, the key
     /// being its first letter. The next answer tells which holds.
     fresh_start: Option<String>,
+    /// The word was kept as shown right after that letter.
+    kept_start: bool,
     /// Where the caret was at the last key, with nothing selected and no pause before it.
     last_caret: Option<u64>,
     edits: u64,
@@ -273,6 +275,7 @@ impl Field {
             typed: String::new(),
             unknown_word: false,
             fresh_start: None,
+            kept_start: false,
             last_caret: None,
             edits: 0,
             may_be_old: false,
@@ -784,10 +787,11 @@ impl Field {
     /// word after it.
     pub fn lock(&mut self) {
         // The letters that only followed the word are not in the engine's yet.
-        if let Some(text) = self.behind.as_ref().and_then(Behind::whole) {
+        if let Some(text) = self.behind.as_mut().map(Behind::keep) {
             self.word.sync_text(&text);
         }
         self.word.lock();
+        self.kept_start = self.fresh_start.is_some();
     }
 
     /// A tap of the lock key where the field can be read: the first keeps the word, each further
@@ -1195,6 +1199,7 @@ impl Field {
         let ends_word = trailing_word(ch.encode_utf8(&mut [0; 4])).is_none_or(str::is_empty);
         let shown = reading.before.and_then(trailing_word);
         let fresh_start = self.fresh_start.take();
+        let kept_start = std::mem::take(&mut self.kept_start);
         let continues = !self.unknown_word && shown == Some(self.typed.as_str());
         // A busy Chrome has the newest key at the caret of an older one, where it looks like the
         // start of a word. It is one when the caret moved and the key before it is there too.
@@ -1214,6 +1219,10 @@ impl Field {
             self.unknown_word = false;
             self.pending = None;
             self.word.reset();
+            if kept_start && let Some(text) = reading.before {
+                self.word.sync_text(text);
+                self.word.lock();
+            }
             let alone = reading.before == Some(self.typed.as_str()) && reading.selection == Some((1, 0));
             if alone && reading.password == Answer::No && reading.secure_input == Answer::No && reading.after.unwrap_or(None).is_none() {
                 // That key was typed into an empty field: the same end to a

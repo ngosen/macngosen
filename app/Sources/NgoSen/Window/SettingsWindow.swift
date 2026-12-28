@@ -282,6 +282,8 @@ struct BackupPage: View {
 }
 
 struct AboutPage: View {
+    @EnvironmentObject private var store: SettingsStore
+
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
@@ -299,9 +301,21 @@ struct AboutPage: View {
                 }
                 .padding(.vertical, 6)
             }
+            if let version = store.newer {
+                Section {
+                    SettingRow(title: "Đã có Ngó Sen \(version)", help: "Cài đè lên bản đang dùng, cài đặt của bạn vẫn giữ nguyên.") {
+                        Button("Tải về") { if let page = UpdateCheck.page(of: version) { NSWorkspace.shared.open(page) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
             Section {
                 SettingRow(title: "Website", help: "ngosen.github.io: hướng dẫn và bản mới.") {
                     Button("Mở website") { open("https://ngosen.github.io") }
+                }
+                SettingRow(title: "Báo khi có bản mới", help: updateHelp) {
+                    Toggle("Báo khi có bản mới", isOn: Binding(get: { store.tellsNewer }, set: { store.tellNewer($0) }))
+                        .labelsHidden().toggleStyle(.switch)
                 }
                 SettingRow(title: "Báo lỗi hoặc góp ý", help: "Báo trên GitHub để lỗi được tìm và sửa.") {
                     Button("Báo lỗi trên GitHub") { open("https://github.com/ngosen/macngosen/issues") }
@@ -316,6 +330,9 @@ struct AboutPage: View {
         }
         .formStyle(.grouped)
     }
+
+    private let updateHelp =
+        "Mỗi ngày Ngó Sen hỏi GitHub một lần xem có bản mới không. GitHub chỉ thấy địa chỉ IP, như khi bạn mở trang đó bằng trình duyệt. Không gửi chữ bạn gõ."
 
     private func open(_ address: String) {
         if let url = URL(string: address) { NSWorkspace.shared.open(url) }

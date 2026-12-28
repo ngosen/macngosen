@@ -747,6 +747,53 @@ pub unsafe extern "C" fn mnf_rules_json(rules: *const std::ffi::c_char) -> *mut 
     owned(catch_unwind(|| macngosen_settings::rules_json(rules.unwrap_or(""))).unwrap_or_else(|_| "[]".into()))
 }
 
+/// The address that lists the releases.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_update_list() -> *const std::ffi::c_char {
+    static LIST: std::sync::OnceLock<std::ffi::CString> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| std::ffi::CString::new(macngosen_settings::update::LIST).unwrap_or_default()).as_ptr()
+}
+
+/// The newest version in `list`, the answer of that address; empty when it offers none, null when
+/// it is no list of releases. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `list` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_update_newest(list: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let Some(list) = (unsafe { c_text(list) }) else { return std::ptr::null_mut() };
+    match catch_unwind(|| macngosen_settings::update::newest(list)).unwrap_or(None) {
+        Some(version) => owned(version.map(|[a, b, c]| format!("{a}.{b}.{c}")).unwrap_or_default()),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `latest` when it is newer than `running`, else null. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_update_offered(latest: *const std::ffi::c_char, running: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let (latest, running) = unsafe { (c_text(latest).unwrap_or(""), c_text(running).unwrap_or("")) };
+    catch_unwind(|| macngosen_settings::update::offered(latest, running)).unwrap_or(None).map_or(std::ptr::null_mut(), owned)
+}
+
+/// The page of a version, null when it is none. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// `version` is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_update_page(version: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    let version = unsafe { c_text(version) }.unwrap_or("");
+    catch_unwind(|| macngosen_settings::update::page(version)).unwrap_or(None).map_or(std::ptr::null_mut(), owned)
+}
+
+/// 1 when it is time to ask again; both in seconds since 1970, `last` 0 for never.
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_update_due(now: u64, last: u64) -> u8 {
+    macngosen_settings::update::due(now, last) as u8
+}
+
 /// What to store for `name` to mean `value`: a line each of a name, a tab and the value, or of a
 /// name alone to remove it. Give the string back to `mnf_string_free`.
 ///

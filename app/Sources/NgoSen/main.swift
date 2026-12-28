@@ -4,6 +4,7 @@ import os
 
 // The same executable is the settings window when it runs from the helper bundle.
 if Bundle.main.bundleIdentifier?.hasSuffix(SettingsWindow.suffix) == true {
+    if CommandLine.arguments.dropFirst().first == UpdateCheck.command { UpdateCheck.run() }
     SettingsWindow.run()
 }
 
@@ -55,4 +56,5 @@ KeyboardSwitches.watch()
 FocusedBox.watch(InputController.boxes)
 LanguageSwitch.shared.start()
 ElectronApp.watch()
+UpdateCheck.start()
 NSApplication.shared.run()

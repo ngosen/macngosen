@@ -5,6 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+pub mod update;
+
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
 use ngosen_settings::json::Json;
@@ -46,8 +48,9 @@ pub const OFFERED: [&str; 27] = [
     "ConvertHotkey",
 ];
 
-/// Followed without a row of their own, as in the Windows window.
-const ROWLESS: [&str; 2] = ["CapitalizeMacros", "RawWordAfterSlash"];
+/// Followed without a row on these pages: the first two have none, as in the Windows window, and the
+/// last is on the page about Ngó Sen, which the window draws itself.
+const ROWLESS: [&str; 3] = ["CapitalizeMacros", "RawWordAfterSlash", "UpdateCheck"];
 
 /// Settings of macOS alone, not in the shared table: each with its values, the default first.
 const OWN: [(&str, &[&str]); 2] = [("Vietnamese", &["1", "0"]), ("SwitchKey", &["option+z", "option+shift", "off"])];

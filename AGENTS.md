@@ -83,7 +83,11 @@ brings an English word back (`end_line`), sent with it as one text, since a key 
 modifier events for that, and the shared tap rule decides what a tap is. The charset typed
 (`OutputCharset`: Unicode, TCVN3 or VNI Windows, also per application in its rule) is the
 engine's; a terminal is typed in Unicode whatever is stored, so the one set of settings the
-process has is switched as keys go to a terminal and back. The page "Kiểm tra máy" checks
+process has is switched as keys go to a terminal and back. The input method never uses the network. Once a day
+(`UpdateCheck`, on by default, its switch on "Giới thiệu") it starts the settings program with `--check-update`,
+which reads GitHub's list of releases without a window and stores the newest version that still has its disk
+image (`UpdateLatest`, `UpdateAsked`: this Mac's own, in no backup). A newer one is a line in the menu and on
+"Giới thiệu". The rules are in `crates/macngosen-settings/src/update.rs`. The page "Kiểm tra máy" checks
 what the input method needs on the Mac: the window gathers the facts, Rust judges and words them
 (a fault is counted, a note is not). The input method writes whether it holds the Accessibility
 permission to `StatusAccessibility`, since the window is another program. The page saves the

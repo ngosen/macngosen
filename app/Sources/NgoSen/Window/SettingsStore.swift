@@ -55,6 +55,9 @@ final class SettingsStore: NSObject, ObservableObject {
     @Published private(set) var macros = ""
     /// The user's own words, a line each, and the stored settings they were read with.
     @Published private(set) var words = ""
+    /// The newer version that is out, if any, and whether the user wants to know.
+    @Published private(set) var newer: String?
+    @Published private(set) var tellsNewer = true
     private var settings = ""
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
@@ -76,7 +79,7 @@ final class SettingsStore: NSObject, ObservableObject {
         for name in watched { defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
     }
 
-    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey, Stored.macrosKey] }
+    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey, Stored.macrosKey, UpdateCheck.latestKey] }
 
     deinit {
         for name in watched { defaults.removeObserver(self, forKeyPath: name) }
@@ -89,6 +92,8 @@ final class SettingsStore: NSObject, ObservableObject {
     }
 
     func reload() {
+        newer = UpdateCheck.offered
+        tellsNewer = UpdateCheck.on
         let lines = Stored.lines(), rules = Stored.rules(), table = Stored.macros(), mine = Stored.words()
         let all = [lines, rules, table, mine].joined(separator: "\u{0}")
         if all == shown { return }
@@ -436,6 +441,15 @@ final class SettingsStore: NSObject, ObservableObject {
         let before = changes.map { ($0[0], Stored.text($0[0])) }
         for change in changes { Stored.write(change[0], change.count > 1 ? change[1] : nil) }
         made(item.label ?? name) { for (name, value) in before { Stored.write(name, value) } }
+    }
+
+    /// Switched off, what was found is forgotten too.
+    func tellNewer(_ on: Bool) {
+        guard on != UpdateCheck.on else { return }
+        let before = Stored.text(UpdateCheck.key)
+        Stored.write(UpdateCheck.key, on ? "1" : "0")
+        if !on { UpdateCheck.forget() }
+        made("Báo khi có bản mới") { Stored.write(UpdateCheck.key, before) }
     }
 
     func undo() {

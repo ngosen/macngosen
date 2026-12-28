@@ -513,6 +513,9 @@ final class InputController: IMKInputController {
         menu.addItem(off)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Cài đặt…", action: #selector(openSettings(_:)), keyEquivalent: ""))
+        if let version = UpdateCheck.offered {
+            menu.addItem(NSMenuItem(title: "Đã có Ngó Sen \(version)…", action: #selector(openRelease(_:)), keyEquivalent: ""))
+        }
         return menu
     }
 
@@ -539,6 +542,10 @@ final class InputController: IMKInputController {
 
     @objc private func openSettings(_ sender: Any?) {
         SettingsWindow.open()
+    }
+
+    @objc private func openRelease(_ sender: Any?) {
+        if let version = UpdateCheck.offered, let page = UpdateCheck.page(of: version) { NSWorkspace.shared.open(page) }
     }
 
     @objc private func toggleOff(_ sender: Any?) {

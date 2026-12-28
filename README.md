@@ -9,6 +9,7 @@
 [![Release](https://img.shields.io/github/v/release/ngosen/macngosen?include_prereleases&label=version&color=1f6e5c)](https://github.com/ngosen/macngosen/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-1f6e5c)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-13%2B-c9a96e)](#cai-dat)
+[![Stars](https://img.shields.io/github/stars/ngosen/macngosen?style=flat&label=stars&color=c9a96e)](https://github.com/ngosen/macngosen/stargazers)
 
 [Tính năng](#tinh-nang) · [Cài đặt](#cai-dat) · [Cửa sổ cài đặt](#cua-so-cai-dat) · [Ứng dụng đã thử](#ung-dung-da-thu) · [Gỡ cài đặt](#go-cai-dat) · [English](#english)
 

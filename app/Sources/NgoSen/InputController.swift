@@ -1462,16 +1462,14 @@ final class InputController: IMKInputController {
     /// Clicks up to the last key typed into a field that is read.
     private var clicksTyped = DocsPage.clicks
 
-    /// Measured: these show marked text put before the text already there.
+    /// Measured. No browser: a page's code editor (Monaco) takes the change of the text after the
+    /// caret for typed text, and nothing tells it from an ordinary box.
     private static let marksInWord: Set<String> = ["com.apple.TextEdit", "com.apple.Notes"]
 
     /// A tone key typed inside a word (`nh|anh` and `s`): the word changed around the caret, which
     /// stays where it is. True when the key was used up.
     private func changeInWord(_ key: Unicode.Scalar, at caret: Int, _ reading: inout MnfReading, clicked: Bool, in client: IMKTextInput) -> Bool {
-        let bundle = client.bundleIdentifier() ?? ""
-        // Measured: a page gives no length, a browser's own field and an ordinary application do.
-        let page = Self.webkit.union(Self.browserFamilies).contains(bundle) && client.length() == 0
-        guard page || Self.marksInWord.contains(bundle) else { return false }
+        guard Self.marksInWord.contains(client.bundleIdentifier() ?? "") else { return false }
         let after = Array(wordAfter(caret, in: client).utf16)
         var edit = MnfInWord()
         guard mnf_in_word(field, key.value, &reading, after, after.count, clicked ? 1 : 0, &edit) == MNF_REPLACE else { return false }
@@ -1483,23 +1481,17 @@ final class InputController: IMKInputController {
         let tail = String(utf16CodeUnits: edit.after.text, count: edit.after.len)
         let start = caret - edit.before_utf16
         guard start >= 0 else { return false }
-        if page {
-            // The part before the caret is written last: the caret ends after it.
-            client.insertText(tail, replacementRange: NSRange(location: caret, length: edit.after_utf16))
-            client.insertText(head, replacementRange: NSRange(location: start, length: edit.before_utf16))
-        } else {
-            // Here the caret stays at the end of the first edit, but goes with marked text.
-            client.insertText(tail, replacementRange: NSRange(location: start, length: edit.before_utf16 + edit.after_utf16))
-            client.setMarkedText(
-                head, selectionRange: NSRange(location: head.utf16.count, length: 0), replacementRange: NSRange(location: start, length: 0))
-            client.insertText(head, replacementRange: NSRange(location: NSNotFound, length: 0))
-        }
+        // The caret stays at the end of the first edit, but goes with marked text.
+        client.insertText(tail, replacementRange: NSRange(location: start, length: edit.before_utf16 + edit.after_utf16))
+        client.setMarkedText(
+            head, selectionRange: NSRange(location: head.utf16.count, length: 0), replacementRange: NSRange(location: start, length: 0))
+        client.insertText(head, replacementRange: NSRange(location: NSNotFound, length: 0))
         log.notice("tone in mid-word")
         return true
     }
 
     /// The text from the caret to the end of the word at least. Asked for more than there is, a
-    /// browser answers nothing.
+    /// field may answer nothing.
     private func wordAfter(_ caret: Int, in client: IMKTextInput) -> String {
         func read(_ length: Int) -> String? {
             var actual = NSRange(location: NSNotFound, length: 0)

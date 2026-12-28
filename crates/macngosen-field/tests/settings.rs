@@ -1613,3 +1613,96 @@ fn a_tap_after_the_first_letter_keeps_it_in_a_field_just_emptied() {
         assert_eq!(field.text, want, "{typed}");
     }
 }
+
+const STK: &str = "vn\tViệt Nam\n\t1\tstk\tNgân hàng\\n\\nSố 0\n\t2\tđc\tmột\\nhai\n\t3\ta1\tba\\nbốn\n";
+
+impl Box {
+    /// What a Space now would write out where several lines may be written.
+    fn template(&mut self, change: impl Fn(&mut Reading)) -> Option<(usize, String)> {
+        let before = self.text.clone();
+        let mut reading = Reading {
+            secure_input: Answer::No,
+            password: if self.password { Answer::Yes } else { Answer::No },
+            document_access: Answer::Yes,
+            selection: Some((before.encode_utf16().count() as u64, 0)),
+            before: Some(&before),
+            after: Some(None),
+            distrusted: false,
+            terminal: self.terminal,
+            hidden_input: Answer::No,
+            browser: self.lagging,
+            lagging: self.lagging,
+            idle: false,
+            keeps_old_answer: false,
+            address_bar: self.address_bar,
+            shift: false,
+        };
+        change(&mut reading);
+        self.field.template(&reading).map(|t| (t.delete_utf16, t.lines))
+    }
+}
+
+#[test]
+fn a_template_is_offered_at_the_space() {
+    let _table = with_macros(true, true, STK);
+    for lagging in [false, true] {
+        let mut field = Box::new();
+        field.lagging = lagging;
+        field.keys("chaof stk");
+        assert_eq!(field.template(|_| {}), Some((3, "Ngân hàng\n\nSố 0".into())), "{lagging}");
+        // The shell wrote it: the text goes on after it.
+        field.text = "chào Ngân hàng\n\nSố 0 ".into();
+        assert!(field.keys("vieejt vn ").ends_with("Số 0 việt Việt Nam "), "{}", field.text);
+        let mut field = Box::new();
+        field.lagging = lagging;
+        field.keys("ddc");
+        assert_eq!(field.template(|_| {}), Some((2, "một\nhai".into())), "{lagging}");
+        let mut field = Box::new();
+        field.lagging = lagging;
+        field.keys("a1");
+        assert_eq!(field.template(|_| {}), Some((2, "ba\nbốn".into())), "{lagging}");
+    }
+}
+
+#[test]
+fn a_template_is_not_offered_where_it_could_do_harm() {
+    let _table = with_macros(true, true, STK);
+    let offered = |keys: &str, setup: fn(&mut Box), change: fn(&mut Reading)| {
+        let mut field = Box::new();
+        setup(&mut field);
+        field.keys(keys);
+        field.template(change).is_some()
+    };
+    assert!(offered("stk", |_| {}, |_| {}));
+    assert!(!offered("stk", |f| f.terminal = true, |_| {}));
+    assert!(!offered("stk", |f| f.address_bar = true, |_| {}));
+    assert!(!offered("stk", |f| f.password = true, |_| {}));
+    assert!(!offered("stk", |_| {}, |r| r.secure_input = Answer::Yes));
+    assert!(!offered("stk", |_| {}, |r| r.selection = Some((3, 2))));
+    assert!(!offered("stk", |_| {}, |r| r.after = Some(Some('a'))));
+    assert!(!offered("stk", |_| {}, |r| r.shift = true));
+    // Part of a word, a path, one kept as typed by a tap, one of a single line, none at all.
+    assert!(!offered("mstk", |_| {}, |_| {}));
+    assert!(!offered("/stk", |_| {}, |_| {}));
+    assert!(!offered("vn", |_| {}, |_| {}));
+    assert!(!offered("", |_| {}, |_| {}));
+    let mut field = Box::new();
+    field.keys("stk");
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.template(|_| {}), None);
+    // An answer from before the last key, or after a pause.
+    assert!(!offered("stkk", |f| f.lagging = true, |r| (r.before, r.selection) = (Some("stk"), Some((3, 0)))));
+    assert!(!offered("stk", |f| f.lagging = true, |r| r.idle = true));
+}
+
+#[test]
+fn a_template_nobody_asked_for_stays_as_typed() {
+    let _table = with_macros(true, true, STK);
+    assert_eq!(typed("stk vn "), "stk Việt Nam ");
+    assert_eq!(typed("a1 "), "a1 ");
+    drop(_table);
+    let _table = with_macros(false, true, STK);
+    let mut field = Box::new();
+    field.keys("stk");
+    assert_eq!(field.template(|_| {}), None);
+}

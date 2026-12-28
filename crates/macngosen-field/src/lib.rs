@@ -22,7 +22,7 @@ mod switch;
 pub mod tty;
 
 use behind::{Behind, Caught};
-use wingosen_typing::{RunKey, SymbolRun, CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, suffix_edit, trailing_word};
+use wingosen_typing::{RunKey, SlashRun, SymbolRun, CapitalKey, Capitalizer, LEAD_CHARS, QuickEdit, QuickPunct, Word, start_of_line, is_word_char, joins_word, raw_after_slash_on, suffix_edit, trailing_word};
 
 /// An answer the shell got from the system. `Unknown` covers a failed call,
 /// a missing permission and a value it does not understand.
@@ -231,6 +231,8 @@ pub struct Field {
     unseen: Option<(String, u64)>,
     /// The last keys that went through, one after the other with nothing in between.
     recent: String,
+    /// The text since the last space: a word that starts with `/` is typed as it is.
+    slash: SlashRun,
     /// The settings changes this field has taken up.
     settings_seen: u64,
 }
@@ -273,7 +275,15 @@ impl Field {
             behind: None,
             unseen: None,
             recent: String::new(),
+            slash: SlashRun::default(),
         }
+    }
+
+    /// Whether the word at the caret starts with `/`. Asked of the text, which also tells after a
+    /// click; the keys tell only where the text read is shorter than the word.
+    fn after_slash(&mut self, text: &str, caret: u64) -> bool {
+        self.slash.read(text, caret == text.encode_utf16().count() as u64);
+        self.slash.raw()
     }
 
     /// The keys of the word are no longer known.
@@ -326,6 +336,7 @@ impl Field {
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
         self.symbols.forget();
+        self.slash.moved();
         self.quick.forget();
         self.capital.forget();
         self.quick_caret = None;
@@ -349,6 +360,7 @@ impl Field {
         self.pending = None;
         self.stop_following();
         self.password_ban = true;
+        self.slash.moved();
         self.reopen.forget();
         self.erased = None;
         self.word.reset();
@@ -414,7 +426,8 @@ impl Field {
     /// the shorter word; an edit still pending can no longer be checked
     /// against the text it should have left.
     pub fn erased(&mut self) {
-        self.symbols.key(RunKey::Back, false);
+        self.symbols.key(RunKey::Back, raw_after_slash_on());
+        self.slash.back();
         self.capital.key(CapitalKey::Other, settings::capitals());
         self.pending = None;
         self.stop_following();
@@ -478,6 +491,10 @@ impl Field {
                 outcome
             }
         };
+        match key {
+            Key::Char(ch) => self.slash.key(ch),
+            Key::Enter => self.slash.moved(),
+        }
         match (key, &outcome) {
             (Key::Char(ch), Outcome::Pass) => {
                 self.recent.push(ch);
@@ -621,7 +638,7 @@ impl Field {
         let (text, caret) = self.may_edit(reading, false).ok()?;
         self.offer_guesses(reading);
         let ch = if let Key::Char(ch) = key { Some(ch) } else { None };
-        let caught = behind.catch_up(&mut self.word, ch).filter(|c| text.ends_with(&c.have));
+        let caught = behind.catch_up(&mut self.word, ch, self.slash.raw()).filter(|c| text.ends_with(&c.have));
         let Some(Caught { have, want, word }) = caught else {
             self.word.reset();
             return None;
@@ -684,6 +701,9 @@ impl Field {
     }
 
     fn shown_key(&mut self, key: Key, reading: &Reading) -> Outcome {
+        if let (Some(text), Some((caret, _))) = (reading.before, reading.selection) {
+            self.after_slash(text, caret);
+        }
         if let Some(outcome) = self.symbol_run(key, reading).and_then(|run| self.symbol_edit(&run, key, reading)) {
             self.quick.forget();
             self.capital.forget();
@@ -747,7 +767,7 @@ impl Field {
             let starts = reading.before.is_some_and(|before| before.chars().next_back().is_none_or(char::is_whitespace));
             self.symbols.set_starts_word(starts);
         }
-        self.symbols.key(typed, false)
+        self.symbols.key(typed, raw_after_slash_on())
     }
 
     /// The edit that writes an abbreviation's text over `run`, when the run holds one and is
@@ -808,6 +828,9 @@ impl Field {
             Key::Enter => (CapitalKey::Enter, None),
         };
         let sure = self.capital.key(typed, options)?;
+        if self.slash.raw() {
+            return None;
+        }
         let starts_line = || {
             // Where answers lag, the text read may be the one before the last key.
             if reading.lagging {
@@ -901,7 +924,8 @@ impl Field {
             return None;
         }
         let typed = if let Key::Char(ch) = key { Some(ch) } else { None };
-        self.quick.key(typed, options, false)
+        // A path keeps its hyphens.
+        self.quick.key(typed, options, typed == Some('-') && self.slash.raw())
     }
 
     /// The edit for the second key of a pair, when the first one is right before the caret.
@@ -1174,7 +1198,7 @@ impl Field {
     /// as it is. With the suggestion gone, the word is what its keys make,
     /// worked out again from the first one.
     fn catch_up(&self, reading: &Reading) -> Option<(Word, String)> {
-        if !self.owed || !(reading.address_bar || self.in_bar) || reading.keeps_old_answer {
+        if self.slash.raw() || !self.owed || !(reading.address_bar || self.in_bar) || reading.keeps_old_answer {
             return None;
         }
         Self::replay(self.keys.as_deref()?)
@@ -1214,6 +1238,8 @@ impl Field {
             // Longer than the engine holds.
             return self.refuse(Refusal::WordTooLong);
         };
+        let raw = self.after_slash(text, caret);
+        self.word.set_raw(raw);
         let lead = &text[..text.len() - before.len()];
         if lead.chars().next_back().is_some_and(is_combining) && !before.is_empty() {
             // A mark with no letter of the word under it.

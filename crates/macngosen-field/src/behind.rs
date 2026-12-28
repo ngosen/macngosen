@@ -5,7 +5,7 @@
 //! typed. Once the text shows every key, the word they belong to is written once as they make
 //! it.
 
-use wingosen_typing::{Word, is_word_char, trailing_word};
+use wingosen_typing::{Word, is_word_char, raw_after_slash_on, run_in, starts_with_slash, trailing_word};
 
 /// More than this is not written over any more: the user has long read on.
 const MOST_CHARS: usize = 40;
@@ -117,7 +117,8 @@ impl Behind {
     }
 
     /// Types the undecided keys and `key` into `word`. None when they cannot be followed.
-    pub fn catch_up(&self, word: &mut Word, key: Option<char>) -> Option<Caught> {
+    /// `raw`: whether the word starts with `/`, for a text that does not reach back to its start.
+    pub fn catch_up(&self, word: &mut Word, key: Option<char>, raw: bool) -> Option<Caught> {
         let (decided, undecided) = self.keys.split_at(self.missed?);
         let start = format!("{}{decided}", self.base);
         let first = trailing_word(&start)?;
@@ -128,9 +129,12 @@ impl Behind {
         }
         // Nothing written here is brought back by a Backspace.
         word.set_gives_back(false);
+        let whole = self.caret == self.base.encode_utf16().count() as u64;
         let (mut done, mut cur) = (String::new(), first.to_owned());
         for ch in undecided.chars().chain(key) {
-            word.sync_text(&format!("{lead}{done}{cur}"));
+            let text = format!("{lead}{done}{cur}");
+            word.set_raw(raw_after_slash_on() && run_in(&text, whole).map_or(raw, starts_with_slash));
+            word.sync_text(&text);
             if is_word_char(ch) || word.composes_with(ch) {
                 if word.would_change(ch) {
                     cur = word.type_key(ch, &cur).to_owned();

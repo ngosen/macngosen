@@ -6,7 +6,7 @@
 use crate::{Answer, Key};
 use crate::reopen::{Reopen, retype};
 use crate::screen::Screen;
-use wingosen_typing::{ConsoleErase, ConsoleTail, LEAD_CHARS, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
+use wingosen_typing::{ConsoleErase, ConsoleTail, LEAD_CHARS, RunKey, SlashRun, SymbolRun, Word, console_rewrite, is_word_char, raw_after_slash_on};
 
 /// What the engine looks at before a word, and as much again for Backspace.
 const MOST_LEAD: usize = 2 * LEAD_CHARS;
@@ -33,6 +33,8 @@ pub struct Console {
     settings_seen: u64,
     /// The keys of an abbreviation with a digit or a symbol, which the word ends at.
     symbols: SymbolRun,
+    /// The keys since the last space: a word that starts with `/` is typed as it is.
+    slash: SlashRun,
     /// What the line shows for those keys: the same, unless typing changed a letter.
     shown: String,
     /// The answer that kept the last key from rewriting its word.
@@ -53,7 +55,33 @@ impl Console {
         self.reopen.forget();
         self.screen.forget();
         self.symbols.forget();
+        self.slash.moved();
         self.shown.clear();
+    }
+
+    /// Enter in a terminal: nothing is remembered, and a line starts.
+    pub fn new_line(&mut self) {
+        self.forget();
+        self.slash.key('\n');
+    }
+
+    /// Enter in a terminal that takes text before the key: what to send so that an English word
+    /// comes back as typed. The line is gone after it.
+    pub fn end_line(&mut self, hides_input: impl FnOnce() -> Answer) -> Option<String> {
+        let before = self.tail.word().to_owned();
+        crate::settings::type_unicode(true);
+        let known = !before.is_empty() && self.settings_seen == crate::settings::changes();
+        let mut back = None;
+        if known {
+            crate::abbreviations_for(&mut self.word, Key::Enter, true);
+            self.word.set_raw(self.slash.raw());
+            self.word.sync_text(&format!("{}{before}", self.lead));
+            if self.word.line_end_restores() && self.screen.hides().unwrap_or_else(hides_input) == Answer::No {
+                back = Some(console_rewrite(&before, &self.word.end_line(), ConsoleErase::Del));
+            }
+        }
+        self.new_line();
+        back.filter(|text| !text.is_empty())
     }
 
     /// Why the last key left its word alone although it would have changed it: hidden input, or
@@ -82,7 +110,8 @@ impl Console {
             self.lead.truncate(keep);
         }
         self.reopen.erased();
-        self.symbols.key(RunKey::Back, false);
+        self.symbols.key(RunKey::Back, raw_after_slash_on());
+        self.slash.back();
         self.shown.pop();
     }
 
@@ -150,7 +179,9 @@ impl Console {
         let screen = self.screen.hides();
         let mut hidden = move || screen.unwrap_or_else(|| hides.take().map_or(Answer::Unknown, |ask| ask()));
         self.kept = None;
-        let run = self.symbols.key(if ch == ' ' { RunKey::Space } else { RunKey::Typed(ch) }, false);
+        let run = self.symbols.key(if ch == ' ' { RunKey::Space } else { RunKey::Typed(ch) }, raw_after_slash_on());
+        self.word.set_raw(self.slash.raw());
+        self.slash.key(ch);
         if let Some(run) = run {
             // Only keys the line shows as typed: nothing can be read here to tell otherwise.
             let found = (self.shown == run)
@@ -212,6 +243,7 @@ impl Console {
             if !letter {
                 self.reopen.ended_as_typed(&before);
                 if !before.is_empty() && hides_input() != Answer::No {
+                    self.slash.moved();
                     self.lead.clear();
                     self.tail.reset();
                     self.word.reset();

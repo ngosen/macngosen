@@ -485,6 +485,27 @@ pub unsafe extern "C" fn mnf_console_screen(console: *mut Console, line: *const 
     });
 }
 
+/// Enter goes to a terminal: its line is gone, and the next key starts one. [`REPLACE`], only with
+/// an `out`: an English word comes back when `out` is handed over with the Enter.
+///
+/// # Safety
+/// As [`mnf_console_key`], but `out` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_enter(console: *mut Console, app: i32, out: *mut MnfText) -> i32 {
+    let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
+    guard(|| {
+        if out.is_null() {
+            console.new_line();
+            return PASS;
+        }
+        let Some(text) = console.end_line(|| tty::app_hides_input(app)) else { return PASS };
+        let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+        let len = units.len();
+        unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+        REPLACE
+    })
+}
+
 /// What kept the last key from rewriting its word in a terminal: 0 nothing, 1 hidden input, 2 its
 /// terminals could not be asked.
 ///

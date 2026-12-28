@@ -666,6 +666,7 @@ final class InputController: IMKInputController {
             let bundle = client.bundleIdentifier() ?? ""
             commitComposing(in: client)
             mnf_console_forget(console)
+            if terminal, case .enter? = typedKey(event) { _ = mnf_console_enter(console, 0, nil) }
             if ended, Self.endsWhenCleared.contains(where: { bundle.hasPrefix($0) }) {
                 client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
             }
@@ -908,6 +909,19 @@ final class InputController: IMKInputController {
                 mnf_console_erased(console)
                 // With a modifier it takes more than one character.
                 if event.modifierFlags.intersection([.command, .control, .option]).isEmpty { mnf_pressed_typed(pressed, 0) } else { mnf_pressed_forget(pressed) }
+            } else if case .enter? = typedKey(event), open {
+                mnf_pressed_forget(pressed)
+                var back = MnfText()
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+                let restores = Self.consoles.contains(client.bundleIdentifier() ?? "")
+                if (restores ? mnf_console_enter(console, front, &back) : mnf_console_enter(console, front, nil)) == MNF_REPLACE {
+                    defer { mnf_edit_free(back.text, back.len) }
+                    // Measured in iTerm2: a key that text came of does not reach the shell, so Enter
+                    // is sent with the text.
+                    client.insertText(
+                        String(utf16CodeUnits: back.text, count: back.len) + "\r", replacementRange: NSRange(location: NSNotFound, length: 0))
+                    return true
+                }
             } else {
                 mnf_console_forget(console)
                 mnf_pressed_forget(pressed)

@@ -504,6 +504,81 @@ fn in_a_terminal_read_in_place_enter_runs_the_line_shown() {
     assert_eq!(typed("vn\n"), "Việt Nam\n");
 }
 
+/// Keys, and what a word that starts with `/` leaves of them.
+const SLASHES: [(&str, &str); 9] = [
+    ("x /help vieejt ", "x /help việt "),
+    ("x /cost ", "x /cost "),
+    ("x ./tieesng ", "x ./tieesng "),
+    ("x ~/aas/ddi ", "x ~/aas/ddi "),
+    ("x (/less) ", "x (/less) "),
+    ("km/h vaf/hoawcj ", "km/h và/hoặc "),
+    ("ddi/vieejt ", "đi/việt "),
+    ("x /aas--b  c ", "x /aas--b. c "),
+    ("x /a1 a1 ", "x /a1 một "),
+];
+
+#[test]
+fn a_word_that_starts_with_a_slash_is_typed_as_it_is() {
+    let _table = with_macros(true, true, "a1\tmột\n");
+    settings::apply_stored("InputMethod\tTelex\nDoubleSpaceToPeriod\t1\nDoubleHyphenToEmDash\t1\nCapitalizeLineStart\t0\n");
+    for lagging in [false, true] {
+        for (keys, want) in SLASHES {
+            let mut field = Box::new();
+            field.lagging = lagging;
+            assert_eq!(field.keys(keys), want, "lagging {lagging}");
+        }
+    }
+    for (keys, want) in SLASHES.into_iter().filter(|(keys, _)| !keys.contains("  ")) {
+        assert_eq!(in_terminal(keys, Answer::No), want);
+    }
+    // At the start of a field, and after a click into the word.
+    assert_eq!(typed("/aas"), "/aas");
+    let mut field = Box::new();
+    field.text = "xem /aa".into();
+    field.field.moved();
+    assert_eq!(field.keys("sf "), "xem /aasf ");
+    // A path longer than what is read before the caret.
+    let long = format!("/{}", "abc/".repeat(40));
+    assert_eq!(typed(&format!("x {long}aas ")), format!("x {long}aas "));
+}
+
+#[test]
+fn a_slash_at_the_start_of_a_terminal_line_is_known_after_enter_only() {
+    let _one = with("Telex", true);
+    let mut console = Console::new();
+    let keys = |console: &mut Console, keys: &str| -> Vec<Sent> { keys.chars().map(|c| console.terminal_key(c, || Answer::No)).collect() };
+    console.new_line();
+    assert!(keys(&mut console, "/aas ").iter().all(|s| *s == Sent::Pass));
+    console.new_line();
+    assert!(keys(&mut console, "aa").contains(&Sent::Text("\u{7f}â".into())));
+    // An arrow key: a slash may be anywhere.
+    console.forget();
+    assert!(keys(&mut console, "/aa").contains(&Sent::Text("\u{7f}â".into())));
+}
+
+#[test]
+fn enter_brings_an_english_word_back_in_a_terminal_followed_by_its_keys() {
+    let _table = with_macros(true, true, "vn\tViệt Nam\n");
+    for (keys, sent) in [("less", Some("s")), ("vn", None), ("peks", None), ("tieesng", None), ("x /less", None), ("less ", None)] {
+        let mut console = Console::new();
+        keys.chars().for_each(|c| drop(console.terminal_key(c, || Answer::No)));
+        let mut hidden = Console::new();
+        keys.chars().for_each(|c| drop(hidden.terminal_key(c, || Answer::No)));
+        assert_eq!(hidden.end_line(|| Answer::Yes), None);
+        assert_eq!(console.end_line(|| Answer::No).as_deref(), sent, "{keys}");
+        assert_eq!(console.end_line(|| Answer::No), None, "the line is gone");
+    }
+}
+
+#[test]
+fn the_slash_rule_can_be_off_in_the_stored_settings() {
+    let one = with_stored("InputMethod\tTelex\nRawWordAfterSlash\t0\n");
+    let shown = typed("x /vieejt ");
+    settings::apply_stored("InputMethod\tTelex\n");
+    drop(one);
+    assert_eq!(shown, "x /việt ");
+}
+
 /// Sentences whose words are spelt by the words before them.
 const SENTENCES: [&str; 5] = ["I think this ", "the test has ", "toi di hoc roi ", "it is easy to use ", "ban cos bieets khoong "];
 

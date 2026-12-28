@@ -6,7 +6,10 @@
 use crate::{Answer, Key};
 use crate::reopen::{Reopen, retype};
 use crate::screen::Screen;
-use wingosen_typing::{ConsoleErase, ConsoleTail, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
+use wingosen_typing::{ConsoleErase, ConsoleTail, LEAD_CHARS, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
+
+/// What the engine looks at before a word, and as much again for Backspace.
+const MOST_LEAD: usize = 2 * LEAD_CHARS;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Sent {
@@ -19,6 +22,10 @@ pub enum Sent {
 #[derive(Default)]
 pub struct Console {
     tail: ConsoleTail,
+    /// The text before the word in `tail`, by which the engine tells an English sentence. A word
+    /// joins it once the terminal said that nothing is hidden, so a password never does. Never
+    /// written anywhere.
+    lead: String,
     word: Word,
     reopen: Reopen,
     screen: Screen,
@@ -40,6 +47,7 @@ impl Console {
     /// Anything the memory cannot follow: Enter, Tab, an arrow key, a
     /// shortcut, a click, the session starting again.
     pub fn forget(&mut self) {
+        self.lead.clear();
         self.tail.reset();
         self.word.reset();
         self.reopen.forget();
@@ -65,15 +73,22 @@ impl Console {
 
     /// Backspace, typed by the terminal.
     pub fn erased(&mut self) {
+        let between = self.tail.word().is_empty();
         self.tail.back();
+        if between {
+            self.lead.pop();
+            // What is before the caret now is a word typed again, or one more space.
+            let keep = self.lead.strip_suffix(self.tail.word()).map_or(0, str::len);
+            self.lead.truncate(keep);
+        }
         self.reopen.erased();
         self.symbols.key(RunKey::Back, false);
         self.shown.pop();
     }
 
     /// One key that types a character. `hides_input` is asked only when the
-    /// key would rewrite the word: anything but a clear "no" forgets the
-    /// word and passes the key.
+    /// key would rewrite the word or ends it: anything but a clear "no"
+    /// forgets the word and passes the key.
     pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         crate::settings::type_unicode(false);
         self.quick(false);
@@ -142,6 +157,7 @@ impl Console {
                 .then(|| wingosen_typing::symbol_candidates(&run).find_map(|k| wingosen_typing::symbol_text(k).map(|t| (k.chars().count(), t))))
                 .flatten();
             if let Some((erase, text)) = found {
+                self.lead.clear();
                 self.tail.reset();
                 self.word.reset();
                 self.reopen.forget();
@@ -180,14 +196,11 @@ impl Console {
             self.settings_seen = crate::settings::changes();
             self.word.reload();
             self.reopen.forget();
+            self.lead.clear();
             self.tail.reset();
         }
         let before = self.tail.word().to_owned();
-        if before.is_empty() {
-            self.word.reset();
-        } else {
-            self.word.sync(&before);
-        }
+        self.word.sync_text(&format!("{}{before}", self.lead));
         let letter = is_word_char(ch) || self.word.composes_with(ch);
         let again = if letter { self.reopen.key(ch, &before) } else { None };
         let changes = if letter {
@@ -198,6 +211,13 @@ impl Console {
         if !changes {
             if !letter {
                 self.reopen.ended_as_typed(&before);
+                if !before.is_empty() && hides_input() != Answer::No {
+                    self.lead.clear();
+                    self.tail.reset();
+                    self.word.reset();
+                    return Sent::Pass;
+                }
+                self.follow(&format!("{before}{ch}"));
             }
             self.tail.push(ch);
             return Sent::Pass;
@@ -228,9 +248,19 @@ impl Console {
             self.reopen.forget();
         } else {
             self.reopen.ended(&before, &new);
+            self.follow(&new);
         }
         self.tail.replace_word(&new);
         Sent::Text(console_rewrite(&before, &new, ConsoleErase::Del))
+    }
+
+    /// `text`, a word and what ended it, is before the next word.
+    fn follow(&mut self, text: &str) {
+        self.lead.push_str(text);
+        let extra = self.lead.chars().count().saturating_sub(MOST_LEAD);
+        if let Some((cut, _)) = self.lead.char_indices().nth(extra) {
+            self.lead.drain(..cut);
+        }
     }
 }
 
@@ -307,11 +337,32 @@ mod tests {
     }
 
     #[test]
-    fn terminal_is_not_asked_for_keys_that_only_append() {
+    fn terminal_is_asked_once_a_word_and_not_for_keys_that_only_append() {
         let mut console = Console::new();
-        for c in "ab ".chars() {
-            assert_eq!(console.key(c, || panic!("asked")), Sent::Pass);
+        let mut asked = 0;
+        for c in "ab  12, ab".chars() {
+            let sent = console.key(c, || {
+                asked += 1;
+                Answer::No
+            });
+            assert_eq!(sent, Sent::Pass);
         }
+        assert_eq!(asked, 1);
+    }
+
+    #[test]
+    fn backspace_into_the_word_before_takes_it_out_of_the_sentence() {
+        let mut console = Console::new();
+        for c in "I think it".chars() {
+            console.key(c, || Answer::No);
+        }
+        assert_eq!((console.lead.as_str(), console.tail.word()), ("I think ", "it"));
+        for _ in 0..4 {
+            console.erased();
+        }
+        assert_eq!((console.lead.as_str(), console.tail.word()), ("I ", "thin"));
+        console.forget();
+        assert_eq!(console.lead, "");
     }
 
     #[test]

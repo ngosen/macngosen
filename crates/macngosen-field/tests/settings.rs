@@ -981,10 +981,10 @@ fn guessing(switches: (Option<u32>, Option<u32>)) -> Guessing {
 fn a_mistyped_word_is_fixed_only_with_the_switch_on() {
     {
         let _g = guessing((None, None));
-        assert_eq!(typed("totoi "), "totoi ");
+        assert_eq!(typed("otoi "), "otoi ");
     }
     let _g = guessing(FIX);
-    assert_eq!(typed("totoi "), "tôi ");
+    assert_eq!(typed("otoi "), "tôi ");
     // Fixing alone adds no marks to words typed without them.
     assert_eq!(typed("khong co "), "khong co ");
 }
@@ -1010,7 +1010,7 @@ fn where_answers_lag_words_typed_here_are_fixed_guessed_and_taken_back() {
     let _g = guessing((Some(1), Some(1)));
     let mut field = Box::new();
     field.lagging = true;
-    assert_eq!(field.keys("khong co totoi "), "khong có tôi ");
+    assert_eq!(field.keys("khong co otoi "), "khong có tôi ");
     let mut field = Box::new();
     field.lagging = true;
     assert_eq!(field.keys("khong co "), "khong có ");
@@ -1028,10 +1028,10 @@ fn nothing_is_guessed_in_an_address_bar_or_a_terminal() {
     };
     let plain = {
         let _g = guessing((None, None));
-        (typed_in(true, "khong co gi totoi "), typed_in(false, "khong co gi totoi "))
+        (typed_in(true, "khong co gi otoi "), typed_in(false, "khong co gi otoi "))
     };
     let _g = guessing((Some(1), Some(1)));
-    assert_eq!((typed_in(true, "khong co gi totoi "), typed_in(false, "khong co gi totoi ")), plain);
+    assert_eq!((typed_in(true, "khong co gi otoi "), typed_in(false, "khong co gi otoi ")), plain);
 }
 
 #[test]
@@ -1265,7 +1265,7 @@ fn a_composed_word_gets_no_capital_where_capitals_are_off() {
 #[test]
 fn a_composed_word_is_fixed_but_gets_no_guessed_marks() {
     let _g = guessing((Some(1), Some(1)));
-    assert_eq!(composed(&mut Console::new(), "totoi "), "tôi ");
+    assert_eq!(composed(&mut Console::new(), "otoi "), "tôi ");
     // The usual route guesses "có" here: it knows the sentence.
     assert_eq!(composed(&mut Console::new(), "khong co "), "khong co ");
 }

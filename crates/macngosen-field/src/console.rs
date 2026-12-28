@@ -3,7 +3,7 @@
 //! rewrite is sent as erase characters followed by the new tail, as
 //! wingosen does for consoles.
 
-use crate::Answer;
+use crate::{Answer, Key};
 use crate::reopen::{Reopen, retype};
 use crate::screen::Screen;
 use wingosen_typing::{ConsoleErase, ConsoleTail, RunKey, SymbolRun, Word, console_rewrite, is_word_char};
@@ -77,6 +77,7 @@ impl Console {
     pub fn key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         crate::settings::type_unicode(false);
         self.quick(false);
+        crate::abbreviations_for(&mut self.word, Key::Char(ch), false);
         self.typed(ch, hides_input)
     }
 
@@ -87,6 +88,7 @@ impl Console {
     pub fn composed_key(&mut self, ch: char) -> Sent {
         crate::settings::type_unicode(false);
         self.quick(true);
+        crate::abbreviations_for(&mut self.word, Key::Char(ch), false);
         self.typed(ch, || Answer::No)
     }
 
@@ -123,6 +125,7 @@ impl Console {
     pub fn terminal_key(&mut self, ch: char, hides_input: impl FnOnce() -> Answer) -> Sent {
         crate::settings::type_unicode(true);
         self.quick(false);
+        crate::abbreviations_for(&mut self.word, Key::Char(ch), true);
         self.typed(ch, hides_input)
     }
 

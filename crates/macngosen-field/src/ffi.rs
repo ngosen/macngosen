@@ -500,19 +500,20 @@ pub unsafe extern "C" fn mnf_console_kept(console: *const Console) -> u8 {
 }
 
 /// `mnf_console_key` for a word composed as marked text: the erase
-/// characters in `out` shorten the composed word, not the field.
+/// characters in `out` shorten the composed word, not the field. `terminal`: 1 in a terminal.
 ///
 /// # Safety
 /// As [`mnf_console_key`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, terminal: u8, out: *mut MnfText) -> i32 {
     let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
     if out.is_null() {
         return ERROR;
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.key(ch, || Answer::No) {
+        let no = || Answer::No;
+        match if terminal != 0 { console.terminal_key(ch, no) } else { console.key(ch, no) } {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 40
+#define MNF_ABI_VERSION 41
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -14,6 +14,8 @@
 // Backspace, asked only when mnf_can_take_back says 1: an edit that brings back
 // what the last word end changed, or MNF_PASS for one that erases as usual.
 #define MNF_KEY_BACKSPACE 2
+// A tap of the lock key: keeps the word, or swaps it between its marks and its keys.
+#define MNF_KEY_LOCK 3
 // UTF-16 units to read before the caret. Chromium answers nothing to a question for more than 100.
 #define MNF_READ_UTF16 96
 // How long an application gets to show an edit before it counts as lost: a busy one takes long.
@@ -77,7 +79,11 @@ void mnf_activated(MnfField *field);
 void mnf_moved(MnfField *field);
 /* A modifier went down (1) or up (0): key 1 Control, 2 Shift, else another modifier. A tap of
    the lock key alone keeps the word as it is shown. */
-void mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
+// 1 when this completes a tap of the lock key: then mnf_key with MNF_KEY_LOCK where the field is
+// edited in place, else mnf_lock.
+uint8_t mnf_modifier(MnfField *field, uint8_t key, uint8_t down, uint64_t now_ms);
+// The word stays as it is shown.
+void mnf_lock(MnfField *field, MnfConsole *console);
 void mnf_erased(MnfField *field);
 /* mnf_switch_key: whether Z with these modifiers switches the language, `stored` as for the pages.
    mnf_switch_tap: the modifiers held now (other: Control or Command) and how many key presses, clicks and scrolls

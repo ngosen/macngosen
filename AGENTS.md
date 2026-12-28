@@ -80,7 +80,9 @@ in a sheet and forgets one or all of them, with a store of its own opened for th
 read tells where the word starts, in a terminal followed by its keys the keys since a space or Enter do. In iTerm2 Enter
 brings an English word back (`end_line`), sent with it as one text, since a key that text came of does not reach the shell there. A tap of Control alone
 (`LockWordKey`: ctrl, shift or off) keeps the word as it is shown; the input method asks macOS for
-modifier events for that, and the shared tap rule decides what a tap is. The charset typed
+modifier events for that, and the shared tap rule decides what a tap is. Where the field is edited in
+place and answers at once, further taps at the same place swap the word between its marks and the keys typed
+(`lock_tap`: the field is read at the tap, since the word followed is a key behind); elsewhere a tap only keeps it. The charset typed
 (`OutputCharset`: Unicode, TCVN3 or VNI Windows, also per application in its rule) is the
 engine's; a terminal is typed in Unicode whatever is stored, so the one set of settings the
 process has is switched as keys go to a terminal and back. The input method never uses the network. Once a day

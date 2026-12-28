@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 40;
+pub const ABI_VERSION: u32 = 41;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -22,6 +22,8 @@ pub const KEY_ENTER: u8 = 1;
 /// Backspace, asked only when [`mnf_can_take_back`] says so: an edit that brings back what the
 /// last word end changed, or [`PASS`] for a Backspace that erases as usual.
 pub const KEY_BACKSPACE: u8 = 2;
+/// A tap of the lock key, which types nothing.
+pub const KEY_LOCK: u8 = 3;
 
 /// Answers are 0 for no, 1 for yes, anything else for unknown.
 #[repr(C)]
@@ -196,7 +198,7 @@ pub unsafe extern "C" fn mnf_key(
         let key = match (key_kind, char::from_u32(key)) {
             (KEY_ENTER, _) => Some(Key::Enter),
             (KEY_CHAR, Some(c)) => Some(Key::Char(c)),
-            (KEY_BACKSPACE, _) => None,
+            (KEY_BACKSPACE | KEY_LOCK, _) => None,
             _ => return ERROR,
         };
         let before = unsafe { text(r.before, r.before_len) };
@@ -224,6 +226,7 @@ pub unsafe extern "C" fn mnf_key(
         };
         let outcome = match key {
             Some(key) => field.key(key, &reading),
+            None if key_kind == KEY_LOCK => field.lock_tap(&reading),
             None => field.take_back(&reading).map_or(Outcome::Pass, Outcome::Replace),
         };
         match outcome {
@@ -1154,19 +1157,33 @@ pub unsafe extern "C" fn mnf_learned_forget(
 }
 
 /// A modifier went down (`down` 1) or up: `key` 1 is Control, 2 Shift, anything else another
-/// modifier, which only spoils a tap. A tap of the lock key alone keeps the word as shown.
+/// modifier, which only spoils a tap. 1 when this completes a tap of the lock key alone: then
+/// [`mnf_key`] with [`KEY_LOCK`] is due where the field is edited in place, else [`mnf_lock`].
 ///
 /// # Safety
 /// `field` is null or a pointer from `mnf_field_new` that was not freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_ms: u64) {
-    let Some(field) = (unsafe { field.as_mut() }) else { return };
+pub unsafe extern "C" fn mnf_modifier(field: *mut Field, key: u8, down: u8, now_ms: u64) -> u8 {
+    let Some(field) = (unsafe { field.as_mut() }) else { return 0 };
     let key = match key {
         1 => wingosen_typing::TapKey::Ctrl,
         2 => wingosen_typing::TapKey::Shift,
         _ => wingosen_typing::TapKey::Other,
     };
-    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms)));
+    catch_unwind(std::panic::AssertUnwindSafe(|| field.modifier(key, down == 1, now_ms))).unwrap_or(false) as u8
+}
+
+/// Keeps the word as it is shown, in the field and in the memory of the keys typed.
+///
+/// # Safety
+/// Each pointer is null or came from this library and was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_lock(field: *mut Field, console: *mut Console) {
+    let (field, console) = unsafe { (field.as_mut(), console.as_mut()) };
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        field.into_iter().for_each(Field::lock);
+        console.into_iter().for_each(Console::lock);
+    }));
 }
 
 /// 1 when Z with these modifiers (1 or 0 each; `other`: any but Option) is the key that switches

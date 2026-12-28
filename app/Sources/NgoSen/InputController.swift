@@ -148,16 +148,18 @@ final class InputController: IMKInputController {
     /// Tells the field which modifier went down or up; which key it was is never logged.
     private func modifiersChanged(_ event: NSEvent) {
         let now = event.modifierFlags.intersection([.control, .shift, .command, .option])
+        var locks = false
         let ms = UInt64(max(0, event.timestamp) * 1000)
         for (flag, key) in [(NSEvent.ModifierFlags.control, UInt8(1)), (.shift, 2), (.command, 0), (.option, 0)]
         where now.contains(flag) != heldModifiers.contains(flag) {
             // Another modifier going up says nothing about a tap.
             if key == 0, !now.contains(flag) { continue }
-            mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms)
+            if mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms) == 1 { locks = true }
         }
         // With Option or Command held first, a tap of Control or Shift is not that key alone.
-        if !now.subtracting(heldModifiers).isEmpty, !now.isDisjoint(with: [.option, .command]) { mnf_modifier(field, 0, 1, ms) }
+        if !now.subtracting(heldModifiers).isEmpty, !now.isDisjoint(with: [.option, .command]) { _ = mnf_modifier(field, 0, 1, ms) }
         heldModifiers = now
+        if locks { lockWord() }
         // Clicks and shortcuts the application took are not seen here, only counted by the system.
         let inputs = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
             .reduce(UInt64(0)) { $0 + UInt64(CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)) }
@@ -166,6 +168,17 @@ final class InputController: IMKInputController {
         if tapped == 1, Stored.meaning(Settings.switchKey) == "option+shift", !Settings.isOff(in: client()?.bundleIdentifier() ?? "") {
             LanguageSwitch.shared.toggle()
         }
+    }
+
+    /// The last key went to a field that is edited in place.
+    private var inPlace = false
+
+    /// The lock key was tapped: the word stays as shown, or is swapped with its keys where the
+    /// field can be read and edited at once.
+    private func lockWord() {
+        guard let client = client(), !plain, Settings.vietnamese else { return }
+        if !inPlace || Self.lagging.contains(client.bundleIdentifier() ?? "") || electron { return mnf_lock(field, console) }
+        if type(.lock, in: client) { log.notice("lock key: word swapped") }
     }
 
     /// iTerm2 sends a key on to the shell although it was taken, unless text came of it (measured,
@@ -281,6 +294,7 @@ final class InputController: IMKInputController {
         if listed { return false }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
+        inPlace = false
         if Self.consoles.contains(client.bundleIdentifier() ?? "") {
             defer { readLine() }
             return typeInConsole(event, client: client)
@@ -402,6 +416,7 @@ final class InputController: IMKInputController {
         {
             return handled
         }
+        inPlace = true
         guard let key = typedKey(event) else {
             mnf_standin_broke(standIn)
             afterLetter = false
@@ -1203,6 +1218,8 @@ final class InputController: IMKInputController {
         case enter
         /// Only where the field may bring back what the last word end changed.
         case backspace
+        /// A tap of the lock key.
+        case lock
     }
 
     /// The key as the engine sees it, nil for shortcuts and keys that type nothing.
@@ -1262,6 +1279,7 @@ final class InputController: IMKInputController {
             case .char(let scalar): (UInt8(MNF_KEY_CHAR), scalar.value)
             case .enter: (UInt8(MNF_KEY_ENTER), 0)
             case .backspace: (UInt8(MNF_KEY_BACKSPACE), 0)
+            case .lock: (UInt8(MNF_KEY_LOCK), 0)
             }
         let front = NSWorkspace.shared.frontmostApplication
         let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()

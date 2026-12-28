@@ -70,6 +70,34 @@ impl Box {
 }
 
 impl Box {
+    fn lock_tap(&mut self) {
+        let units: Vec<u16> = self.text.encode_utf16().collect();
+        let before = self.text.clone();
+        let reading = Reading {
+            secure_input: Answer::No,
+            password: if self.password { Answer::Yes } else { Answer::No },
+            document_access: Answer::Yes,
+            selection: Some((units.len() as u64, 0)),
+            before: Some(&before),
+            after: Some(None),
+            distrusted: false,
+            terminal: self.terminal,
+            hidden_input: Answer::No,
+            browser: self.lagging,
+            lagging: self.lagging,
+            idle: false,
+            keeps_old_answer: false,
+            address_bar: self.address_bar,
+            shift: false,
+        };
+        if let Outcome::Replace(edit) = self.field.lock_tap(&reading) {
+            self.text = String::from_utf16(&units[..units.len() - edit.delete_utf16]).unwrap();
+            self.text.push_str(&edit.insert);
+            let back = self.text.clone();
+            self.field.written(Some(&back), Some(back.encode_utf16().count() as u64));
+        }
+    }
+
     /// Backspace: the field may bring back what the last word end changed; else a character goes.
     fn backspace(&mut self) -> &str {
         let units: Vec<u16> = self.text.encode_utf16().collect();
@@ -1064,9 +1092,78 @@ fn what_was_typed_is_learned_listed_and_forgotten() {
 
 use wingosen_typing::TapKey;
 
+/// As the shell does: a tap is taken with what the field answers then.
 fn tap(field: &mut Box, key: TapKey) {
     field.field.modifier(key, true, 1000);
-    field.field.modifier(key, false, 1050);
+    if field.field.modifier(key, false, 1050) {
+        field.lock_tap();
+    }
+}
+
+#[test]
+fn further_taps_swap_the_word_with_its_keys() {
+    let _one = with_stored("InputMethod\tTelex\nAutoNonVnRestore\t1\n");
+    for terminal in [false, true] {
+        let mut field = Box::new();
+        field.terminal = terminal;
+        // The last letter reached the field only.
+        for (keys, marks) in [("vieejt", "việt"), ("tieesng", "tiếng")] {
+            field.text = "ok ".into();
+            field.field.moved();
+            field.keys(keys);
+            for want in [marks, keys, marks, keys] {
+                tap(&mut field, TapKey::Ctrl);
+                assert_eq!(field.text, format!("ok {want}"));
+            }
+            // The next keys start a new word, and the space leaves it.
+            assert_eq!(field.keys("s a "), format!("ok {keys}s a "));
+        }
+    }
+}
+
+#[test]
+fn a_further_tap_elsewhere_only_keeps_the_word() {
+    let _one = with("Telex", false);
+    // The same word at another place.
+    let line = "a".repeat(40);
+    let mut field = Box::new();
+    field.keys(&format!("{line} tieesng"));
+    tap(&mut field, TapKey::Ctrl);
+    let other = format!("{line}{line} tiếng");
+    field.text.clone_from(&other);
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.text, other);
+    // A click in between.
+    let mut field = Box::new();
+    field.keys("tieesng");
+    tap(&mut field, TapKey::Ctrl);
+    field.field.moved();
+    tap(&mut field, TapKey::Ctrl);
+    assert_eq!(field.text, "tiếng");
+    // After a word, in a password field, and where answers lag.
+    let mut field = Box::new();
+    field.keys("tieesng ");
+    (0..2).for_each(|_| tap(&mut field, TapKey::Ctrl));
+    assert_eq!(field.text, "tiếng ");
+    for place in 0..2 {
+        let mut field = Box::new();
+        field.lagging = place == 0;
+        field.keys("tieesng");
+        field.password = place == 1;
+        (0..3).for_each(|_| tap(&mut field, TapKey::Ctrl));
+        assert_eq!(field.text, "tiếng");
+    }
+}
+
+#[test]
+fn a_tap_keeps_a_word_remembered_from_its_keys() {
+    let _one = with("Telex", false);
+    let mut console = Console::new();
+    let mut keys = |keys: &str| keys.chars().map(|c| console.terminal_key(c, || Answer::No)).collect::<Vec<_>>();
+    assert_eq!(keys("vieet").last(), Some(&Sent::Pass));
+    console.lock();
+    assert_eq!(console.terminal_key('s', || Answer::No), Sent::Pass);
+    assert_eq!(console.terminal_key(' ', || Answer::No), Sent::Pass);
 }
 
 #[test]

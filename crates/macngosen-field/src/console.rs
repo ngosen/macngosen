@@ -84,6 +84,14 @@ impl Console {
         back.filter(|text| !text.is_empty())
     }
 
+    /// The lock key was tapped: the word stays as it is shown, and the next key starts a new one.
+    pub fn lock(&mut self) {
+        self.word.lock();
+        self.reopen.forget();
+        self.symbols.forget();
+        self.shown.clear();
+    }
+
     /// Why the last key left its word alone although it would have changed it: hidden input, or
     /// terminals that could not be asked. For the log.
     pub fn kept(&self) -> Option<Answer> {

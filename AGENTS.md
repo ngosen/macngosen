@@ -34,10 +34,20 @@ and a file with no other rules leaves the ones here alone unless a Mac wrote it)
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
-handed to the engine when it changes, not at every key. The shared code takes more than the table
-holds here (several lines, over 500 characters, a key that starts with `#` or `;`): 0.1.13 would drop
-such lines when it saves the table, so they are refused and counted (`holds`), and a restore that
-leaves some out adds to the table instead of replacing it. An abbreviation with a digit or a symbol
+handed to the engine when it changes, not at every key. Entries 0.1.13 would drop when it saves
+that table (several lines, over 500 characters, a key that starts with `#` or `;`) are kept beside it in
+`MacroTemplates` (`templates.rs`: place, key, text with `\n` and `\\`), so a downgrade loses none; one whose
+key was taken meanwhile gets a free name. A text of several lines, a template, is written in a sheet of its own
+("Soạn mẫu nhiều dòng…") and expanded by the field at a Space (`Field::template`), never by the engine. Only
+where a measured application has the focus in a box known to hold several lines (`several.rs`; `LinesBox`
+asks role and class names through Accessibility, so all three need the permission): TextEdit, Notes and
+Zalo's message box (class `rich-input`). Anywhere else the abbreviation stays as typed, since a terminal would
+run each line and a chat box may send the first. Return is never pressed and the clipboard is not used. In Zalo
+(26.12.20, measured 28/12/2026) the text goes in at once and the caret stays in its first line; Zalo draws the box
+anew some 0.1 s later and puts back a caret moved before that. So the keys typed are held (`KeyLine.hold`)
+until that is seen (`LinesBox.settled`, at most 0.5 s), then Command+Down is pressed, and the left arrow for the
+characters that stood after the caret. Shift+Return line by line lost text: the box ends the session at each new
+line. Setting the caret through Accessibility reports success and does nothing. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is

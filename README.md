@@ -32,7 +32,7 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 ### Những tiện ích đáng chú ý
 
 - **Gõ và sửa chữ:** Telex, VNI, Telex + VNI; giữ đúng từ tiếng Anh; sửa chữ gõ sai và đoán dấu nếu bạn bật.
-- **Gõ nhanh:** bảng gõ tắt, nhập tệp UniKey, chữ viết tắt khi chat, viết hoa đầu câu, hai dấu cách thành dấu chấm và hai dấu gạch ngang thành gạch dài.
+- **Gõ nhanh:** bảng gõ tắt, mẫu nhiều dòng, nhập tệp UniKey, chữ viết tắt khi chat, viết hoa đầu câu, hai dấu cách thành dấu chấm và hai dấu gạch ngang thành gạch dài.
 - **Mang cài đặt theo mình:** quy tắc riêng cho từng ứng dụng, Chữ của tôi, chuyển mã và tệp sao lưu dùng chung với Ngó Sen trên Windows và Linux.
 
 ## Mục lục
@@ -56,7 +56,7 @@ Ngó Sen dùng **InputMethodKit**, hệ thống dành cho bộ gõ của macOS. 
 - **Giữ đúng từ không phải tiếng Việt:** một từ như `issue` được trả lại đúng như đã gõ. Từ bắt đầu bằng `/`, như lệnh hay đường dẫn, cũng được giữ nguyên. Bạn có thể bật **Ưu tiên từ tiếng Anh trùng phím**.
 - **Sửa lỗi khi bấm `Space`:** Ngó Sen tự bỏ phím gõ dư sau một từ (`dduowjcd` → `được`) và tách hai từ gõ liền (`coongty` → `công ty`). Hai cách sửa này không có công tắc riêng. **Sửa lỗi hỏi, ngã** bật sẵn và có thể tắt. Bấm `Backspace` ngay sau đó để lấy lại chữ trước khi sửa. Các cách sửa này không chạy trong terminal và thanh địa chỉ.
 - **Sửa chữ gõ sai và đoán dấu** *(đều tắt sẵn):* `xem phmi` → `xem phim`, `toi di hoc` → `toi đi học`. Khi bật **Sửa chữ gõ sai**, Ngó Sen còn đưa phím gõ nhầm qua dấu cách về đúng từ (`truowc s` → `trước`). Cách sửa qua dấu cách không chạy trong trình duyệt họ Chrome, VS Code, terminal và thanh địa chỉ. Bấm `Backspace` ngay sau khi Ngó Sen đổi chữ để lấy lại dạng đã gõ. Ngó Sen có thể học từ có dấu bạn gõ và chỉ lưu trên máy này. Bạn có thể tắt việc học, quên một từ hoặc quên hết.
-- **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey và dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`. Chữ tắt có thể bung khi gõ dấu câu ngay sau, như `a1,`. Trong terminal, chữ tắt vẫn chỉ bung khi bấm `Space`.
+- **Gõ tắt:** quản lý bằng một bảng, nhập được tệp của UniKey và dùng được cả chữ tắt có chữ số hoặc ký hiệu như `a1`, `>=`. Chữ tắt có thể bung khi gõ dấu câu ngay sau, như `a1,`. Trong terminal, chữ tắt vẫn chỉ bung khi bấm `Space`. Ở trang **Gõ nhanh**, bấm **Soạn mẫu nhiều dòng…** để soạn mẫu như tin báo giá hoặc số tài khoản, tối đa 2.000 ký tự. Gõ chữ tắt rồi bấm `Space` để hiện cả mẫu. Mẫu nhiều dòng chỉ dùng được trong Zalo (bản cài trên máy, ở ô soạn tin), TextEdit và Notes. Cả ba đều cần cấp quyền Accessibility cho Ngó Sen. Ở nơi khác, chữ tắt của mẫu giữ nguyên như đã gõ. Ngó Sen chỉ điền chữ, không bao giờ tự bấm gửi và không dùng clipboard.
 - **Chữ viết tắt khi chat** *(tắt sẵn):* `ko` → `không`, `dc` → `được`. Bấm `Backspace` ngay sau khi bung để lấy lại chữ viết tắt.
 - **Gõ nhanh:** có thể bật **Tự viết hoa đầu câu**, **Tự viết hoa đầu dòng**, đổi hai lần `Space` thành dấu chấm hoặc đổi `--` thành gạch dài. Các mục này đều tắt sẵn.
 - **Chuyển mã:** đổi chữ giữa `TCVN3`, `VNI Windows` và `Unicode` trong cửa sổ cài đặt, hoặc đổi thẳng đoạn đang chọn bằng `Control+Shift+F9` hay `Control+Option+F9`. Phím tắt này tắt cho tới khi bạn chọn một tổ hợp.
@@ -165,7 +165,7 @@ Khi Ngó Sen là bàn phím đang dùng, mở biểu tượng bàn phím trên t
 Ngay trong menu nhập liệu có các lựa chọn **Gõ tiếng Việt**, **Telex**, **VNI**, **Telex + VNI**, cách đặt dấu thanh và **Tắt trong \<tên ứng dụng\>**.
 
 - **Gõ chữ:** công tắc gõ tiếng Việt, mục chọn phím chuyển Anh/Việt và kiểu gõ, cùng các mục **Sửa chữ gõ sai** và học từ.
-- **Gõ nhanh:** bảng gõ tắt, mục nhập tệp UniKey, chữ viết tắt khi chat và hai công tắc **Tự viết hoa đầu câu**, **Tự viết hoa đầu dòng**.
+- **Gõ nhanh:** bảng gõ tắt, nút **Soạn mẫu nhiều dòng…**, mục nhập tệp UniKey, chữ viết tắt khi chat và hai công tắc **Tự viết hoa đầu câu**, **Tự viết hoa đầu dòng**.
 - **Theo từng app:** tắt Ngó Sen hoặc chọn kiểu gõ riêng cho từng ứng dụng. Ứng dụng điều khiển máy từ xa và máy ảo (AnyDesk, TeamViewer, Parallels…) tắt sẵn, vì máy bên kia có bộ gõ riêng; bạn có thể bật lại.
 - **Chuyển mã:** đổi giữa Unicode, TCVN3 và VNI Windows trong cửa sổ hoặc trên đoạn chữ đang chọn.
 - **Sao lưu:** lưu và khôi phục cài đặt bằng tệp dùng chung với Ngó Sen trên Windows và Linux.

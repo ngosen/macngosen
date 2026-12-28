@@ -308,8 +308,9 @@ final class InputController: IMKInputController {
         #endif
         if untold {
             // Editor or terminal cannot be told apart: only a composed word is right in both.
+            // It follows the rules of a terminal, where a command line may be at stake.
             // No edit in place follows, which the terminal would take as added text.
-            return typeInStandIn(event, client: client, always: true) ?? false
+            return typeInStandIn(event, client: client, always: true, terminal: true) ?? false
         }
         if Self.boxes.contains(client.bundleIdentifier() ?? "") {
             let front = NSWorkspace.shared.frontmostApplication
@@ -334,7 +335,7 @@ final class InputController: IMKInputController {
                 midWord = false
             }
             // A word begun as marked text ends as marked text, whatever becomes known meanwhile.
-            if !composing.isEmpty, plain { return typeInStandIn(event, client: client, always: true) ?? false }
+            if !composing.isEmpty, plain { return typeInStandIn(event, client: client, always: true, terminal: true) ?? false }
             if kind != box {
                 // Another box: nothing remembered describes it.
                 commitComposing(in: client)
@@ -355,7 +356,7 @@ final class InputController: IMKInputController {
                     if faulted("erase-text") { return typeInConsole(event, client: client, helper: true) }
                 #endif
                 // Not known which box it is: composed, as without the permission.
-                return typeInStandIn(event, client: client, always: true) ?? false
+                return typeInStandIn(event, client: client, always: true, terminal: true) ?? false
             }
         }
         #if FAULTS

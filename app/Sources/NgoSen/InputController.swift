@@ -1005,7 +1005,8 @@ final class InputController: IMKInputController {
             // Where pressed keys were never seen to come back, each edit is pressed as it comes.
             if !pressedReturn || Date().timeIntervalSince(pressedAt) > pressedLife { mnf_pressed_forget(pressed) }
             var due = MnfText()
-            if mnf_pressed_edit(pressed, leaks ? scalar.value : 0, out.text, out.len, &due) == MNF_REPLACE { pressDue(due) }
+            // Measured: of the keys that end a word, a space taken here is not typed.
+            if mnf_pressed_edit(pressed, leaks && scalar != " " ? scalar.value : 0, out.text, out.len, &due) == MNF_REPLACE { pressDue(due) }
             return true
         }
         // Erase characters, then the new end of the word, typed as if by hand. `led`: the key itself

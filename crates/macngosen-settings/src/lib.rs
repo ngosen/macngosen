@@ -1595,10 +1595,10 @@ mod tests {
         let info = machine_info(&facts, "InputMethod\tVNI\n");
         assert!(info.starts_with("Ngó Sen 0.1 on macOS 27.3\n"), "{info}");
         assert!(info.contains("  InputMethod = VNI\n") && info.contains("  ModernStyle = 1 (default)\n"), "{info}");
-        let info = machine_info("", "AutoCapitalizeAfterPunctuation\t1\n");
-        assert!(info.contains("  CapitalizeLineStart = 1 (not stored)\n"), "{info}");
         assert!(info.contains("abbreviations: 3, own words: 2, app rules: 1\n"), "{info}");
         assert!(info.contains("accessibility: granted\n"), "{info}");
+        let info = machine_info("", "AutoCapitalizeAfterPunctuation\t1\n");
+        assert!(info.contains("  CapitalizeLineStart = 1 (not stored)\n"), "{info}");
     }
 
     const RULES: &str = "com.apple.TextEdit\toff\t\t\tTextEdit\n?\tnewer\ncom.google.chrome\t\tVNI\t\tChrome\n";

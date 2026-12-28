@@ -761,6 +761,10 @@ impl Field {
     /// Keeps the word as it is shown: ending it changes nothing, and the next key starts a new
     /// word after it.
     pub fn lock(&mut self) {
+        // The letters that only followed the word are not in the engine's yet.
+        if let Some(text) = self.behind.as_ref().and_then(Behind::whole) {
+            self.word.sync_text(&text);
+        }
         self.word.lock();
     }
 
@@ -776,7 +780,7 @@ impl Field {
             && self.behind.as_ref().is_some_and(|b| !b.missed() && shown(b));
         let read = if current { self.may_edit(reading, false).ok() } else { None };
         let Some((text, caret)) = read else {
-            self.word.lock();
+            self.lock();
             return Outcome::Pass;
         };
         settings::type_unicode(reading.terminal);

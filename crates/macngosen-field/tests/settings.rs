@@ -1204,6 +1204,67 @@ fn a_further_tap_elsewhere_only_keeps_the_word() {
     }
 }
 
+/// Keys that only follow the word, a tap (`~`), and a key that would change the word.
+const TAPPED: [(&str, &str); 4] = [("a~s ", "as "), ("vie~es ", "vieé "), ("to~o ", "too "), ("x to~o tieesng ", "x too tiếng ")];
+
+#[test]
+fn a_tap_keeps_the_whole_word_where_answers_lag_and_in_terminals() {
+    let _one = with("Telex", false);
+    for (typed, want) in TAPPED {
+        let (before, after) = typed.split_once('~').unwrap();
+        for place in 0..3 {
+            let mut field = Box::new();
+            field.lagging = place == 0;
+            field.terminal = place == 1;
+            if place == 2 {
+                let (mut console, mut line) = (Console::new(), String::new());
+                let mut type_in = |console: &mut Console, keys: &str| {
+                    for c in keys.chars() {
+                        match console.terminal_key(c, || Answer::No) {
+                            Sent::Pass => line.push(c),
+                            Sent::Text(text) => {
+                                for c in text.chars() {
+                                    if c == '\u{7f}' { line.pop().map_or((), drop) } else { line.push(c) }
+                                }
+                            }
+                        }
+                    }
+                };
+                type_in(&mut console, before);
+                console.lock();
+                type_in(&mut console, after);
+                assert_eq!(line, want, "console");
+                continue;
+            }
+            field.keys(before);
+            tap(&mut field, TapKey::Ctrl);
+            assert_eq!(field.keys(after), want, "place {place}");
+        }
+    }
+}
+
+#[test]
+fn a_composed_word_after_a_slash_is_typed_as_it_is() {
+    let _one = with("Telex", false);
+    let mut console = Console::new();
+    for (passed, word, want) in [("\n/", "aas", "aas"), (" ", "aas", "ấ"), (" ~/", "ddi", "ddi"), (" a/", "ddi", "đi")] {
+        passed.chars().for_each(|c| console.passed(c));
+        let mut shown = String::new();
+        for c in word.chars() {
+            match console.composed_key(c, false) {
+                Sent::Pass => shown.push(c),
+                Sent::Text(text) => {
+                    for c in text.chars() {
+                        if c == '\u{7f}' { shown.pop().map_or((), drop) } else { shown.push(c) }
+                    }
+                }
+            }
+        }
+        assert_eq!(shown, want, "{passed:?}");
+        console.composed_key(' ', true);
+    }
+}
+
 #[test]
 fn a_tap_keeps_a_word_remembered_from_its_keys() {
     let _one = with("Telex", false);

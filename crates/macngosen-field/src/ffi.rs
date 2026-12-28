@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 41;
+pub const ABI_VERSION: u32 = 42;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -346,6 +346,24 @@ pub unsafe extern "C" fn mnf_tty_census(app: i32, out: *mut u32) -> u8 {
         _ => 0,
     })
     .unwrap_or(0)
+}
+
+/// A key that typed this character (a line feed for Enter) went to the application, not to the
+/// words followed: they are forgotten, but not that a word started with `/`.
+///
+/// # Safety
+/// As [`mnf_console_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_console_passed(console: *mut Console, scalar: u32) {
+    if let Some(console) = unsafe { console.as_mut() } {
+        guard(|| {
+            match char::from_u32(scalar) {
+                Some(ch) => console.passed(ch),
+                None => console.forget(),
+            }
+            0
+        });
+    }
 }
 
 /// # Safety

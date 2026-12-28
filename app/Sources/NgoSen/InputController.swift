@@ -144,25 +144,31 @@ final class InputController: IMKInputController {
     }
 
     private var heldModifiers: NSEvent.ModifierFlags = []
+    /// Key presses, clicks and scrolls up to the last change of modifiers.
+    private var inputsBefore: UInt64 = 0
 
     /// Tells the field which modifier went down or up; which key it was is never logged.
     private func modifiersChanged(_ event: NSEvent) {
         let now = event.modifierFlags.intersection([.control, .shift, .command, .option])
+        // Clicks and shortcuts the application took are not seen here, only counted by the system.
+        let inputs = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            .reduce(UInt64(0)) { $0 + UInt64(CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)) }
+        let clicked = inputs != inputsBefore
+        inputsBefore = inputs
         var locks = false
         let ms = UInt64(max(0, event.timestamp) * 1000)
         for (flag, key) in [(NSEvent.ModifierFlags.control, UInt8(1)), (.shift, 2), (.command, 0), (.option, 0)]
         where now.contains(flag) != heldModifiers.contains(flag) {
             // Another modifier going up says nothing about a tap.
             if key == 0, !now.contains(flag) { continue }
+            // Control held for a click or a scroll is no tap.
+            if clicked, !now.contains(flag) { _ = mnf_modifier(field, 0, 1, ms) }
             if mnf_modifier(field, key, now.contains(flag) ? 1 : 0, ms) == 1 { locks = true }
         }
         // With Option or Command held first, a tap of Control or Shift is not that key alone.
         if !now.subtracting(heldModifiers).isEmpty, !now.isDisjoint(with: [.option, .command]) { _ = mnf_modifier(field, 0, 1, ms) }
         heldModifiers = now
         if locks { lockWord() }
-        // Clicks and shortcuts the application took are not seen here, only counted by the system.
-        let inputs = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
-            .reduce(UInt64(0)) { $0 + UInt64(CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)) }
         let tapped = mnf_switch_tap(
             now.contains(.option) ? 1 : 0, now.contains(.shift) ? 1 : 0, now.isDisjoint(with: [.control, .command]) ? 0 : 1, inputs, ms)
         if tapped == 1, Stored.meaning(Settings.switchKey) == "option+shift", !Settings.isOff(in: client()?.bundleIdentifier() ?? "") {
@@ -591,6 +597,15 @@ final class InputController: IMKInputController {
         NSAttributedString(string: "")
     }
 
+    /// A key past the composed words: of what it typed, only a `/` at a word start matters to them.
+    private func passed(_ event: NSEvent) {
+        switch typedKey(event) {
+        case .char(let scalar)?: mnf_console_passed(console, scalar.value)
+        case .enter?: mnf_console_passed(console, 0x0A)
+        default: mnf_console_forget(console)
+        }
+    }
+
     /// nil: the field describes its text, the key goes the usual way.
     /// `everywhere`: the application is composed whatever its answers say,
     /// wherever it has a caret. `always`: the same, and nothing is ever edited in place.
@@ -622,7 +637,7 @@ final class InputController: IMKInputController {
                 guard hasCaret, !closed, case .char(let scalar)? = typedKey(event),
                     scalar.properties.isAlphabetic || (!terminal && ("0"..."9").contains(scalar))
                 else {
-                    mnf_console_forget(console)
+                    if closed { mnf_console_forget(console) } else { passed(event) }
                     return false
                 }
             }
@@ -655,7 +670,7 @@ final class InputController: IMKInputController {
                 scalar.properties.isAlphabetic || ("0"..."9").contains(scalar), plainLetters <= 1
             else {
                 // A key the composed words do not follow: nothing is brought back after it.
-                mnf_console_forget(console)
+                if closed { mnf_console_forget(console) } else { passed(event) }
                 return nil
             }
             look = plainLetters == 1 ? 2 : 1
@@ -936,7 +951,9 @@ final class InputController: IMKInputController {
                 mnf_pressed_forget(pressed)
                 var back = MnfText()
                 let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-                let restores = Self.consoles.contains(client.bundleIdentifier() ?? "")
+                // Only the plain Enter can be sent as text: a program may tell it from Shift+Enter.
+                let plain = event.keyCode == 36 && !event.modifierFlags.contains(.shift)
+                let restores = plain && Self.consoles.contains(client.bundleIdentifier() ?? "")
                 if (restores ? mnf_console_enter(console, front, &back) : mnf_console_enter(console, front, nil)) == MNF_REPLACE {
                     defer { mnf_edit_free(back.text, back.len) }
                     // Measured in iTerm2: a key that text came of does not reach the shell, so Enter

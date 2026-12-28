@@ -59,6 +59,15 @@ impl Console {
         self.shown.clear();
     }
 
+    /// A key that typed `ch` past the composed words, or `\n` for Enter: only whether a word
+    /// starts with `/` is followed on.
+    pub fn passed(&mut self, ch: char) {
+        let mut slash = self.slash.clone();
+        slash.key(ch);
+        self.forget();
+        self.slash = slash;
+    }
+
     /// Enter in a terminal: nothing is remembered, and a line starts.
     pub fn new_line(&mut self) {
         self.forget();
@@ -86,6 +95,9 @@ impl Console {
 
     /// The lock key was tapped: the word stays as it is shown, and the next key starts a new one.
     pub fn lock(&mut self) {
+        // The letters that only followed the word are not in the engine's yet.
+        let word = format!("{}{}", self.lead, self.tail.word());
+        self.word.sync_text(&word);
         self.word.lock();
         self.reopen.forget();
         self.symbols.forget();

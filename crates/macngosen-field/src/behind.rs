@@ -63,6 +63,11 @@ impl Behind {
         None
     }
 
+    /// The text with every key in it, as far as they are decided.
+    pub fn whole(&self) -> Option<String> {
+        self.missed.is_none().then(|| format!("{}{}", self.base, self.keys))
+    }
+
     /// `key` starts a word behind `text`, which nothing is on its way to change.
     pub fn starting(text: &str, caret: u64, key: char) -> Option<Self> {
         let fresh = trailing_word(text).is_some_and(str::is_empty);

@@ -117,6 +117,9 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+// Enter goes to a terminal. MNF_REPLACE, only with an `out`: hand it over before the key goes
+// through, then mnf_edit_free it.
+int32_t mnf_console_enter(MnfConsole *console, int32_t app, MnfText *out);
 
 // Edits made with pressed keys, put right when keys of the user's got in between.
 typedef struct MnfPressed MnfPressed;

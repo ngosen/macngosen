@@ -33,6 +33,7 @@ pub fn apply_stored(stored: &str) -> usize {
         output_charset: value("OutputCharset").to_owned(),
         ..defaults
     };
+    wingosen_typing::set_raw_after_slash(value("RawWordAfterSlash") != "0");
     let quick = QuickOptions {
         double_space: value("DoubleSpaceToPeriod") == "1",
         double_hyphen: value("DoubleHyphenToEmDash") == "1",

@@ -45,6 +45,9 @@ pub const OFFERED: [&str; 26] = [
     "ConvertHotkey",
 ];
 
+/// Followed without a row of their own, as in the Windows window.
+const ROWLESS: [&str; 2] = ["CapitalizeMacros", "RawWordAfterSlash"];
+
 /// Settings of macOS alone, not in the shared table: each with its values, the default first.
 const OWN: [(&str, &[&str]); 2] = [("Vietnamese", &["1", "0"]), ("SwitchKey", &["option+z", "option+shift", "off"])];
 
@@ -64,7 +67,7 @@ pub fn meaning(name: &str, stored: Option<&str>) -> Option<&'static str> {
         let stored = stored.map(str::trim);
         return values.iter().find(|v| Some(**v) == stored).or(values.first()).copied();
     }
-    if !OFFERED.contains(&name) {
+    if !OFFERED.contains(&name) && !ROWLESS.contains(&name) {
         return None;
     }
     let spec = keys::spec(name)?;
@@ -1071,10 +1074,9 @@ pub fn pages_json(stored: &str) -> String {
 
 /// How each offered setting is stored: its name, a tab, and `number` or `text`, a line each.
 pub fn kinds() -> String {
-    // Followed without a row of its own, as in the Windows window.
     OFFERED
         .iter()
-        .chain(&["CapitalizeMacros"])
+        .chain(&ROWLESS)
         .filter_map(|name| keys::spec(name))
         .map(|s| format!("{}\t{}\n", s.name, if s.dword { "number" } else { "text" }))
         // Read, never offered: the second capital switch of the first versions.

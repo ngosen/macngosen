@@ -24,11 +24,13 @@ struct Box {
     password: bool,
     terminal: bool,
     shift: bool,
+    /// Every edit is dropped, the text left as it was.
+    drops_edits: bool,
 }
 
 impl Box {
     fn new() -> Self {
-        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false, shift: false }
+        Self { field: Field::new(), text: String::new(), lagging: false, address_bar: false, password: false, terminal: false, shift: false, drops_edits: false }
     }
 
     fn keys(&mut self, keys: &str) -> &str {
@@ -54,6 +56,11 @@ impl Box {
             };
             match self.field.key(if ch == '\n' { Key::Enter } else { Key::Char(ch) }, &reading) {
                 Outcome::Pass => self.text.push(ch),
+                Outcome::Replace(_) if self.drops_edits => {
+                    let caret = Some(units.len() as u64);
+                    self.field.written(Some(&before), caret);
+                    self.field.settle(self.field.edit_serial(), Some(&before), caret);
+                }
                 Outcome::Replace(edit) => {
                     self.text = String::from_utf16(&units[..units.len() - edit.delete_utf16]).unwrap();
                     self.text.push_str(&edit.insert);
@@ -1407,4 +1414,48 @@ fn a_composed_word_is_fixed_but_gets_no_guessed_marks() {
     assert_eq!(composed(&mut Console::new(), "otoi "), "tôi ");
     // The usual route guesses "có" here: it knows the sentence.
     assert_eq!(composed(&mut Console::new(), "khong co "), "khong co ");
+}
+
+#[test]
+fn a_key_typed_after_the_space_moves_back_to_its_word() {
+    let moved = [("truowc s", "trước ", "truowc s"), ("x 😀 truowc s", "x 😀 trước ", "x 😀 truowc s"), ("nguoif wddi ", "người đi ", "người wddi ")];
+    {
+        let _g = guessing((None, None));
+        assert_eq!(typed("truowc s"), "truowc s");
+    }
+    let _g = guessing(FIX);
+    for (keys, shown, back) in moved {
+        let mut field = Box::new();
+        assert_eq!(field.keys(keys), shown);
+        // Backspace right after brings back what was typed.
+        assert_eq!(field.backspace(), back);
+    }
+    // The letter turns out to start the next word.
+    assert_eq!(typed("truowc sddi "), "trước đi ");
+    assert_eq!(typed("truowc sao "), "trước sao ");
+    // Shift+Space may be a command: nothing moves over it.
+    let mut field = Box::new();
+    field.keys("truowc");
+    field.shift = true;
+    field.keys(" ");
+    field.shift = false;
+    assert_eq!(field.keys("s"), "truowc s");
+    // Not where the text read may be behind, nor where nothing is brought back.
+    for place in 0..3 {
+        let mut field = Box::new();
+        (field.lagging, field.terminal, field.address_bar) = (place != 1, place == 1, place == 2);
+        assert_eq!(field.keys("truowc s"), "truowc s", "place {place}");
+    }
+}
+
+#[test]
+fn a_key_moved_back_that_does_not_show_stops_the_edits() {
+    let _g = guessing(FIX);
+    let mut field = Box::new();
+    field.keys("truowc ");
+    field.drops_edits = true;
+    // The edit may still land: the key is not typed again.
+    assert_eq!(field.keys("s"), "truowc ");
+    field.drops_edits = false;
+    assert_eq!(field.keys("s ddi "), "truowc s ddi ");
 }

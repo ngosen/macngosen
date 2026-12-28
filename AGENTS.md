@@ -70,7 +70,8 @@ typed here from its start, and the take-back lets the key through as for a chat 
 Not in a terminal, not in the address bar. A space also drops keys typed after a finished word (`dduowjcd`), splits two words typed
 as one (`coongty`), without a switch, and puts hỏi and ngã right (`FixMisspellings`, on by default). Only a space
 without Shift, only where Backspace right after takes the change back, so not in a terminal, not in the address bar
-and not in a word written late (`Behind`). Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
+and not in a word written late (`Behind`). With `FixTypos` a key typed on the wrong side of a space moves back to its word as it is typed (`truowc s`), only where
+the field answers at once; an edit that never shows bans the field as any other, and the key is not typed again. Its table (`diacritics.timsen`, 12 MB) and names list are not in this repository:
 `tools/build.sh` copies them with their notices from the core's checkout into the bundle. The
 store is opened only once a switch is on. While it is, it learns the marked words typed
 (`LearnDiacritics`, on by default) into `learned-diacritics` beside the chat abbreviations' file:

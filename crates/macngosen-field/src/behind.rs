@@ -130,6 +130,7 @@ impl Behind {
         // Nothing written here is brought back by a Backspace.
         word.set_gives_back(false);
         word.set_drop_tail(false);
+        word.set_moves(false, false);
         let whole = self.caret == self.base.encode_utf16().count() as u64;
         let (mut done, mut cur) = (String::new(), first.to_owned());
         for ch in undecided.chars().chain(key) {

@@ -63,9 +63,10 @@ impl Behind {
         None
     }
 
-    /// The text with every key in it, as far as they are decided.
-    pub fn whole(&self) -> Option<String> {
-        self.missed.is_none().then(|| format!("{}{}", self.base, self.keys))
+    /// The word stays as it is shown: the text with every key in it, none of them left to decide.
+    pub fn keep(&mut self) -> String {
+        self.missed = None;
+        format!("{}{}", self.base, self.keys)
     }
 
     /// `key` starts a word behind `text`, which nothing is on its way to change.

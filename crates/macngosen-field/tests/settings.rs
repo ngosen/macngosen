@@ -1520,3 +1520,22 @@ fn a_key_moved_back_that_does_not_show_stops_the_edits() {
     field.drops_edits = false;
     assert_eq!(field.keys("s ddi "), "truowc s ddi ");
 }
+
+#[test]
+fn a_tap_after_the_first_letter_keeps_it_in_a_field_just_emptied() {
+    let _one = with("Telex", false);
+    for (typed, want) in [("a~s x", "as x"), ("a~sf x", "asf x"), ("as x", "á x"), ("a~ as ", "a á ")] {
+        let mut field = Box::new();
+        field.lagging = true;
+        field.keys("cu");
+        field.field.erased();
+        field.text.clear();
+        let mut parts = typed.split('~');
+        field.keys(parts.next().unwrap());
+        for part in parts {
+            tap(&mut field, TapKey::Ctrl);
+            field.keys(part);
+        }
+        assert_eq!(field.text, want, "{typed}");
+    }
+}

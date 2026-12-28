@@ -455,6 +455,48 @@ fn an_abbreviation_with_a_digit_or_a_symbol_is_replaced_at_the_space() {
     assert_eq!(field.keys("ba1 xh2o "), "ba1 xh2o ");
 }
 
+/// Keys, and what abbreviations with a digit or a symbol leave of them at punctuation.
+const AT_PUNCTUATION: [(&str, &str); 9] = [
+    ("a1, a1. a1? ", "một, một. một? "),
+    ("(a1) x", "(một) x"),
+    ("vieejt a1, vieejt ", "việt một, việt "),
+    // A longer one may still come, and does.
+    ("h2o.vn ", "trang nước "),
+    ("h2o. ", "h2o. "),
+    ("h2o, ", "nước, "),
+    // After a symbol the punctuation may go on with it.
+    (">=, ", ">=, "),
+    ("ba1, ", "ba1, "),
+    ("a1.b ", "một.b "),
+];
+
+#[test]
+fn an_abbreviation_with_a_digit_is_replaced_at_punctuation() {
+    let _table = with_macros(true, true, "a1\tmột\n>=\t≥\nh2o\tnước\nh2o.vn\ttrang nước\n");
+    for lagging in [false, true] {
+        for (keys, want) in AT_PUNCTUATION {
+            let mut field = Box::new();
+            field.lagging = lagging;
+            assert_eq!(field.keys(keys), want, "lagging {lagging}");
+        }
+    }
+    let mut bar = Box::new();
+    bar.lagging = true;
+    bar.address_bar = true;
+    assert_eq!(bar.keys("a1, "), "a1, ");
+    let mut terminal = Box::new();
+    terminal.terminal = true;
+    assert_eq!(terminal.keys("a1, a1 "), "a1, một ");
+    assert_eq!(in_terminal("a1, a1 ", Answer::No), "a1, một ");
+}
+
+#[test]
+fn punctuation_after_an_abbreviation_still_ends_a_sentence_or_makes_a_pair() {
+    let _table = with_macros(true, true, "a1\tmột\n");
+    settings::apply_stored("InputMethod\tTelex\nAutoCapitalizeAfterPunctuation\t1\nDoubleHyphenToEmDash\t1\n");
+    assert_eq!(typed("x a1. ddi a1-- "), "X một. Đi một— ");
+}
+
 #[test]
 fn an_abbreviation_with_a_symbol_is_replaced_where_answers_lag_but_not_in_an_address_bar() {
     let _table = with_macros(true, true, "a1\tmột\n>=\t≥\n");

@@ -707,9 +707,16 @@ impl Field {
             self.after_slash(text, caret);
         }
         if let Some(outcome) = self.symbol_run(key, reading).and_then(|run| self.symbol_edit(&run, key, reading)) {
-            self.quick.forget();
-            self.capital.forget();
-            self.quick_caret = None;
+            if matches!(key, Key::Char(ch) if ch != ' ') {
+                // The punctuation written may end a sentence, or be the first of a pair.
+                self.capital_key(key, reading);
+                self.quick_pair(key, reading);
+                self.quick_caret = self.pending.as_ref().map(|p| p.caret);
+            } else {
+                self.quick.forget();
+                self.capital.forget();
+                self.quick_caret = None;
+            }
             return outcome;
         }
         let capital = self.capital_key(key, reading);
@@ -803,7 +810,7 @@ impl Field {
     }
 
     /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since
-    /// a word start when Space or Enter ends them. Only where the text is read as it is.
+    /// a word start when Space, Enter or punctuation ends them. Only where the text is read as it is.
     fn symbol_run(&mut self, key: Key, reading: &Reading) -> Option<String> {
         // In a terminal Enter runs the line: it is run as typed.
         if reading.address_bar || (reading.terminal && key == Key::Enter) {
@@ -821,11 +828,27 @@ impl Field {
             let starts = reading.before.is_some_and(|before| before.chars().next_back().is_none_or(char::is_whitespace));
             self.symbols.set_starts_word(starts);
         }
-        self.symbols.key(typed, raw_after_slash_on())
+        let ended = match key {
+            // In a terminal punctuation may go on with the word. An editor that closes brackets
+            // itself steps over the one typed; VS Code does not tell what is after the caret.
+            Key::Char(ch)
+                if !reading.terminal
+                    && !(wingosen_typing::may_step_over(ch) && (reading.after == Some(Some(ch)) || reading.keeps_old_answer))
+                    && !wingosen_typing::composes_inside_words_only(ch)
+                    && !self.word.composes_with(ch) =>
+            {
+                // A longer abbreviation may still be coming (`h2o.vn`).
+                self.symbols.ended_by(ch).filter(|run| {
+                    !wingosen_typing::symbol_candidates(run).any(|k| wingosen_typing::symbol_key_starts(&format!("{k}{ch}")))
+                })
+            }
+            _ => None,
+        };
+        ended.or(self.symbols.key(typed, raw_after_slash_on()))
     }
 
     /// The edit that writes an abbreviation's text over `run`, when the run holds one and is
-    /// right before the caret at a word start. Space is written with it; Enter goes through.
+    /// right before the caret at a word start. The key is written with it; Enter goes through.
     fn symbol_edit(&mut self, run: &str, key: Key, reading: &Reading) -> Option<Outcome> {
         if self.pending.is_some() || self.settings_seen != settings::changes() {
             return None;
@@ -841,8 +864,10 @@ impl Field {
             .filter(|form| form.starts_with(&run[..lead]) && (starts_word || form == run))
             .find(|form| wingosen_typing::at_word_start(text, form))?;
         let from = &shown[lead..];
-        let space = if key == Key::Enter { "" } else { " " };
-        let insert = format!("{written}{space}");
+        let mut insert = written;
+        if let Key::Char(ch) = key {
+            insert.push(ch);
+        }
         let delete_utf16 = from.encode_utf16().count();
         let expect = format!("{}{insert}", &text[..text.len() - from.len()]);
         let edit = Edit { delete_utf16, delete_after_utf16: 0, insert: insert.clone(), read_back_utf16: expect.encode_utf16().count(), pass_key: key == Key::Enter };

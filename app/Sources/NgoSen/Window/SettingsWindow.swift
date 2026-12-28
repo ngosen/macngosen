@@ -337,7 +337,7 @@ struct SavedBar: View {
 
     var body: some View {
         HStack {
-            Text(saved.text).fixedSize(horizontal: false, vertical: true)
+            Text(saved.text)
             Spacer()
             if saved.undoes {
                 Button("Hoàn tác") { store.undo() }.keyboardShortcut("z", modifiers: .command)

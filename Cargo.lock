@@ -50,7 +50,7 @@ dependencies = [
 [[package]]
 name = "ngosen-bamboo"
 version = "0.1.0"
-source = "git+https://github.com/ngosen/ngosen?rev=1c33983c#1c33983c0ac8d8042f8e5d346a818de26bf10998"
+source = "git+https://github.com/ngosen/ngosen?rev=a1225097#a1225097a4bfc7322e5c2f33dc1b1e0d34c0d3d8"
 dependencies = [
  "bamboo-core",
  "libc",
@@ -59,8 +59,8 @@ dependencies = [
 
 [[package]]
 name = "ngosen-settings"
-version = "1.6.0"
-source = "git+https://github.com/ngosen/wingosen?rev=081fe53a01bdc2d12ecd2ce7768219d74fd9707a#081fe53a01bdc2d12ecd2ce7768219d74fd9707a"
+version = "1.8.4"
+source = "git+https://github.com/ngosen/wingosen?rev=405fb46f54924550bca5de4612e2d9fe815ed24a#405fb46f54924550bca5de4612e2d9fe815ed24a"
 dependencies = [
  "windows",
  "windows-core",
@@ -344,8 +344,8 @@ dependencies = [
 
 [[package]]
 name = "wingosen-typing"
-version = "1.6.0"
-source = "git+https://github.com/ngosen/wingosen?rev=081fe53a01bdc2d12ecd2ce7768219d74fd9707a#081fe53a01bdc2d12ecd2ce7768219d74fd9707a"
+version = "1.8.4"
+source = "git+https://github.com/ngosen/wingosen?rev=405fb46f54924550bca5de4612e2d9fe815ed24a#405fb46f54924550bca5de4612e2d9fe815ed24a"
 dependencies = [
  "ngosen-bamboo",
 ]

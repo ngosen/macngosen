@@ -476,6 +476,13 @@ fn in_a_terminal_read_in_place_an_abbreviation_with_a_symbol_is_replaced_at_a_sp
 }
 
 #[test]
+fn an_abbreviation_for_the_date_writes_the_date() {
+    let _table = with_macros(true, true, "nay\t$DATE\n");
+    let shown = typed("nay ");
+    assert!(shown.starts_with(|c: char| c.is_ascii_digit()) && shown.contains("20"), "{shown}");
+}
+
+#[test]
 fn in_a_terminal_only_a_space_replaces_an_abbreviation() {
     let _table = with_macros(true, true, "vn\tViệt Nam\n");
     assert_eq!(in_terminal("vn, vn. vn/ vn ", Answer::No), "vn, vn. vn/ Việt Nam ");
@@ -719,18 +726,18 @@ fn with_words(on: bool, words: &str) -> Mine {
 fn a_word_of_the_users_own_is_not_given_back_as_keys() {
     {
         let _one = with("Telex", true);
-        assert_eq!(typed("pawsk busc "), "pawsk busc ");
+        assert_eq!(typed("pawsl busc "), "pawsl busc ");
     }
-    let _mine = with_words(true, "pắk\nbúc\n");
-    assert_eq!(typed("pawsk busc "), "pắk búc ");
+    let _mine = with_words(true, "pắl\nbúc\n");
+    assert_eq!(typed("pawsl busc "), "pắl búc ");
     // Any other word is still given back.
     assert_eq!(typed("bluws "), "bluws ");
 }
 
 #[test]
 fn the_users_words_do_nothing_while_switched_off() {
-    let _mine = with_words(false, "pắk\n");
-    assert_eq!(typed("pawsk "), "pawsk ");
+    let _mine = with_words(false, "pắl\n");
+    assert_eq!(typed("pawsl "), "pawsl ");
 }
 
 /// The word store on the small test table of Tim Sen, opened once for the tests here.
@@ -776,7 +783,7 @@ fn a_mistyped_word_is_fixed_only_with_the_switch_on() {
     let _g = guessing(FIX);
     assert_eq!(typed("tooii "), "tôi ");
     // Fixing alone adds no marks to words typed without them.
-    assert_eq!(typed("khong co gi "), "khong co gi ");
+    assert_eq!(typed("khong co "), "khong co ");
 }
 
 #[test]
@@ -800,7 +807,7 @@ fn where_answers_lag_words_typed_here_are_fixed_guessed_and_taken_back() {
     let _g = guessing((Some(1), Some(1)));
     let mut field = Box::new();
     field.lagging = true;
-    assert_eq!(field.keys("khong co gi tooii "), "khong có gi tôi ");
+    assert_eq!(field.keys("khong co tooii "), "khong có tôi ");
     let mut field = Box::new();
     field.lagging = true;
     assert_eq!(field.keys("khong co "), "khong có ");
@@ -1057,5 +1064,5 @@ fn a_composed_word_is_fixed_but_gets_no_guessed_marks() {
     let _g = guessing((Some(1), Some(1)));
     assert_eq!(composed(&mut Console::new(), "tooii "), "tôi ");
     // The usual route guesses "có" here: it knows the sentence.
-    assert_eq!(composed(&mut Console::new(), "khong co gi "), "khong co gi ");
+    assert_eq!(composed(&mut Console::new(), "khong co "), "khong co ");
 }

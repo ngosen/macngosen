@@ -40,7 +40,7 @@ pub fn apply_stored(stored: &str) -> usize {
         double_hyphen: value("DoubleHyphenToEmDash") == "1",
     };
     *LOCK_KEY.lock().unwrap_or_else(PoisonError::into_inner) = wingosen_typing::lock_word_key(Some(value("LockWordKey"))).flatten();
-    let capitals = capital_options((value("AutoCapitalizeAfterPunctuation") == "1").then_some(1), None);
+    let capitals = capital_options((value("AutoCapitalizeAfterPunctuation") == "1").then_some(1), None, None);
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     if applied.as_ref() != Some(&(settings.clone(), quick, capitals)) {
         set_settings(in_unicode(&settings, UNICODE_ONLY.load(Ordering::Relaxed)));

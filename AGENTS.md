@@ -34,7 +34,10 @@ and a file with no other rules leaves the ones here alone unless a Mac wrote it)
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
-handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
+handed to the engine when it changes, not at every key. The shared code takes more than the table
+holds here (several lines, over 500 characters, a key that starts with `#` or `;`): 0.1.13 would drop
+such lines when it saves the table, so they are refused and counted (`holds`), and a restore that
+leaves some out adds to the table instead of replacing it. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is

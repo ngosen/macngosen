@@ -254,7 +254,7 @@ Báo lỗi tại [github.com/ngosen/macngosen/issues](https://github.com/ngosen/
 
 ## 📜 Giấy phép
 
-Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng chung với [Ngó Sen trên Linux](https://github.com/ngosen/ngosen) và [Windows](https://github.com/ngosen/wingosen), phát hành theo LGPL-2.1-or-later; lõi này được xây dựng trên [bamboo-core](https://github.com/bamboo-vi/bamboo-core), phát hành theo MIT. Bảng từ dùng để đoán dấu lấy từ [Tim Sen](https://github.com/ngosen/timsen).
+Ngó Sen cho macOS phát hành theo GPL-3.0-only. Lõi gõ `ngosen-bamboo` dùng chung với [Ngó Sen trên Linux](https://github.com/ngosen/ngosen) và [Windows](https://github.com/ngosen/wingosen), phát hành theo LGPL-2.1-or-later; lõi này được xây dựng trên [bamboo-core](https://github.com/bamboo-vi/bamboo-core), phát hành theo MIT. Bảng từ dùng để đoán dấu lấy từ [Tim Sen](https://github.com/ngosen/timsen) (Wikipedia tiếng Việt, CC BY-SA 4.0, và FineWeb-2, ODC-By 1.0). Danh sách từ tiếng Anh lập từ [Moby Words](https://en.wikipedia.org/wiki/Moby_Project) (Grady Ward, phạm vi công cộng), chọn theo số đếm từ Wikipedia, Wikiquote, Wikivoyage và Wikibooks tiếng Anh (CC BY-SA 4.0). Danh sách chính tả và chữ viết tắt do Ngó Sen lập, dựa trên số đếm từ [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) (ODC-By 1.0). Ghi công đầy đủ nằm trong các tệp `.license` của ứng dụng.
 
 <a id="english"></a>
 

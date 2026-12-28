@@ -504,6 +504,46 @@ fn in_a_terminal_read_in_place_enter_runs_the_line_shown() {
     assert_eq!(typed("vn\n"), "Việt Nam\n");
 }
 
+/// Sentences whose words are spelt by the words before them.
+const SENTENCES: [&str; 5] = ["I think this ", "the test has ", "toi di hoc roi ", "it is easy to use ", "ban cos bieets khoong "];
+
+#[test]
+fn a_word_remembered_from_its_keys_knows_the_sentence_as_one_read_in_place() {
+    let _one = with("Telex", true);
+    for keys in SENTENCES {
+        let read = typed(keys);
+        assert_eq!(in_terminal(keys, Answer::No), read);
+        assert_eq!(console_typed(keys, false), read);
+        assert_eq!(composed(&mut Console::new(), keys), read);
+    }
+    assert_eq!(typed("I think this "), "I think this ");
+}
+
+#[test]
+fn after_a_word_typed_into_hidden_input_nothing_is_remembered() {
+    let _one = with("Telex", true);
+    let line = |second: Answer| {
+        let mut console = Console::new();
+        let mut line = String::new();
+        for (i, ch) in "I think this ".chars().enumerate() {
+            // What is typed in the second word is hidden; the third word is asked anew.
+            match console.terminal_key(ch, || if (2..8).contains(&i) { second } else { Answer::No }) {
+                Sent::Pass => line.push(ch),
+                Sent::Text(text) => {
+                    for c in text.chars() {
+                        if c == '\u{7f}' { line.pop(); } else { line.push(c) }
+                    }
+                }
+            }
+        }
+        line
+    };
+    assert_eq!(line(Answer::No), "I think this ");
+    for hides in [Answer::Yes, Answer::Unknown] {
+        assert_eq!(line(hides), "I think thí ", "the word stands alone again");
+    }
+}
+
 #[test]
 fn an_abbreviation_with_a_symbol_stays_when_abbreviations_are_off() {
     let _table = with_macros(false, true, ">=\t≥\n");

@@ -91,6 +91,8 @@ final class InputController: IMKInputController {
         #endif
         if passwordSignal() == 1 {
             mnf_password_seen(field)
+            // Nor is the sentence before it kept for the word typed next.
+            if composing.isEmpty { mnf_console_forget(console) }
         }
     }
 

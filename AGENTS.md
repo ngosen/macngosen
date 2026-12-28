@@ -176,7 +176,8 @@ thread of its own, from the moment VS Code is in front): the editor is edited; i
 old end of the word is removed with pressed Backspace keys, one more than in Warp because that
 terminal lets the key that caused the edit through; any other box types as it is. Without
 the permission the boxes cannot be told apart, and all of VS Code is composed as marked text
-(measured 25/12/2026, editor and terminal): nothing is edited in place there, so chat
+(measured 25/12/2026, editor and terminal) by the rules of a terminal, so only Space writes an
+abbreviation out and an old charset is put aside: nothing is edited in place there, so chat
 abbreviations, fixes, capitals, two spaces and two hyphens do not work, and nothing is composed
 while a terminal of VS Code hides input, since marked text would show a password; a prompt drawn
 by the program itself is not recognised. A shortcut pressed while a word is marked text is lost

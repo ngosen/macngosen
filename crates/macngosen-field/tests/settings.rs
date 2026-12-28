@@ -694,6 +694,30 @@ fn a_line_starts_with_a_capital() {
 }
 
 #[test]
+fn a_sentence_and_a_line_have_a_switch_each() {
+    let keys = "xong. roi\nhai";
+    for (sentence, line, want) in [("1", "0", "xong. Roi\nhai"), ("0", "1", "Xong. roi\nHai"), ("1", "1", "Xong. Roi\nHai")] {
+        let _one = with_stored(&format!("AutoCapitalizeAfterPunctuation\t{sentence}\nCapitalizeLineStart\t{line}\n"));
+        assert_eq!(typed(keys), want);
+        // Where answers lag, Enter tells of a new line; nothing tells of an empty field.
+        let mut field = Box::new();
+        field.lagging = true;
+        assert_eq!(field.keys(keys), want.replacen("Xong", "xong", 1));
+    }
+}
+
+#[test]
+fn an_english_word_is_kept_first_when_asked() {
+    for (on, want) in [("0", "í "), ("1", "is ")] {
+        let _one = with_stored(&format!("InputMethod\tTelex\nPreferEnglish\t{on}\n"));
+        assert_eq!(typed("is "), want);
+    }
+    // VNI types its marks with digits: nothing to prefer.
+    let _one = with_stored("InputMethod\tVNI\nPreferEnglish\t1\n");
+    assert_eq!(typed("i1 "), "í ");
+}
+
+#[test]
 fn two_spaces_end_a_sentence_for_the_capital_too() {
     let _one = with_stored("InputMethod\tTelex\nAutoCapitalizeAfterPunctuation\t1\nDoubleSpaceToPeriod\t1\n");
     assert_eq!(typed("xong  roi"), "Xong. Roi");

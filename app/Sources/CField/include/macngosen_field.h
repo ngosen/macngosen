@@ -242,6 +242,10 @@ void mnf_string_free(char *text);
 // What a stored value of a setting means: one of its values, the default
 // when `stored` is null or unknown. Null when the setting is not offered.
 const char *mnf_setting_meaning(const char *name, const char *stored);
+// What to store for `name` to mean `value` among `stored`: a name, a tab and
+// the value on each line, or a name alone to remove it. Free with
+// mnf_string_free.
+char *mnf_setting_change(const char *stored, const char *name, const char *value);
 
 // The kind of box whose class list (white-space separated) this is, that
 // holds this many characters and has its caret there (negative: not said):

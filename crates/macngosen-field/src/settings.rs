@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use wingosen_typing::{CapitalOptions, QuickOptions, TypingSettings, bracket_mode, capital_options, set_settings, w2u_mode};
+use wingosen_typing::{CapitalOptions, QuickOptions, TypingSettings, bracket_mode, set_settings, w2u_mode};
 
 /// The input methods offered, by the names the engine knows them by.
 pub const METHODS: [&str; 3] = macngosen_settings::METHODS;
@@ -18,16 +18,14 @@ static APPLIED: Mutex<Option<(TypingSettings, QuickOptions, CapitalOptions)>> = 
 /// table does not know, types by its default. Returns the index in
 /// [`METHODS`] of the input method in use.
 pub fn apply_stored(stored: &str) -> usize {
-    let value = |name: &str| {
-        let found = stored.lines().filter_map(|l| l.split_once('\t')).find(|(n, _)| *n == name).map(|(_, v)| v);
-        macngosen_settings::meaning(name, found).unwrap_or("")
-    };
+    let value = |name: &str| macngosen_settings::value(stored, name).unwrap_or("");
     let method = value("InputMethod");
     let defaults = TypingSettings::default();
     let settings = TypingSettings {
         input_method: method.to_owned(),
         modern_tone_place: value("ModernStyle") == "1",
         restore_non_vietnamese: value("AutoNonVnRestore") == "1",
+        prefers_english: value("PreferEnglish") == "1",
         w2u: w2u_mode(value("W2U")).unwrap_or(defaults.w2u),
         brackets: bracket_mode(value("BracketTransform")).unwrap_or(defaults.brackets),
         short_finals: value("ShortFinals") == "1",
@@ -40,7 +38,10 @@ pub fn apply_stored(stored: &str) -> usize {
         double_hyphen: value("DoubleHyphenToEmDash") == "1",
     };
     *LOCK_KEY.lock().unwrap_or_else(PoisonError::into_inner) = wingosen_typing::lock_word_key(Some(value("LockWordKey"))).flatten();
-    let capitals = capital_options((value("AutoCapitalizeAfterPunctuation") == "1").then_some(1), None, None);
+    let capitals = CapitalOptions {
+        after_punctuation: value("AutoCapitalizeAfterPunctuation") == "1",
+        start_of_text: value("CapitalizeLineStart") == "1",
+    };
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     if applied.as_ref() != Some(&(settings.clone(), quick, capitals)) {
         set_settings(in_unicode(&settings, UNICODE_ONLY.load(Ordering::Relaxed)));

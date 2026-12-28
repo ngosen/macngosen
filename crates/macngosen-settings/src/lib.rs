@@ -8,17 +8,18 @@ use std::path::Path;
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
 use ngosen_settings::json::Json;
-use ngosen_settings::store::{Area, Registry, Value};
+use ngosen_settings::store::{self, Area, Registry, Value};
 use ngosen_settings::macros::{self, Pair};
 use ngosen_settings::{apps, chat, keys, mine, words};
 use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
 /// The settings macOS acts on so far. A setting of the table that is not here has no effect on
 /// macOS yet, so the window does not show it.
-pub const OFFERED: [&str; 24] = [
+pub const OFFERED: [&str; 26] = [
     "InputMethod",
     "ModernStyle",
     "AutoNonVnRestore",
+    "PreferEnglish",
     "W2U",
     "BracketTransform",
     "ShortFinals",
@@ -27,7 +28,8 @@ pub const OFFERED: [&str; 24] = [
     "DoubleHyphenToEmDash",
     "Macros",
     "ChatShorthand",
-    "AutoCapitalizeAfterPunctuation",
+    keys::CAPITALS,
+    keys::LINE_START,
     "EnableDictionary",
     "FixTypos",
     "GuessDiacritics",
@@ -68,6 +70,30 @@ pub fn meaning(name: &str, stored: Option<&str>) -> Option<&'static str> {
     let spec = keys::spec(name)?;
     let read = spec.read(stored.map(str::trim), true);
     Some(if name == "InputMethod" && !METHODS.contains(&read) { spec.default } else { read })
+}
+
+/// What the setting `name` means among `stored`, lines of a name, a tab and the value. The two
+/// capital switches were one before the second was stored, so each reads the other.
+pub fn value(stored: &str, name: &str) -> Option<&'static str> {
+    if [keys::CAPITALS, keys::LINE_START].contains(&name) {
+        return store::try_get(&Held::from_lines(stored), name).ok();
+    }
+    meaning(name, find(stored, name))
+}
+
+/// What to store so that `name` means `value` and no other setting changes: a line each of a name,
+/// a tab and its value, or of a name alone to remove it. Empty for a value it does not have.
+pub fn change(stored: &str, name: &str, value: &str) -> String {
+    if ![keys::CAPITALS, keys::LINE_START].contains(&name) {
+        return format!("{name}\t{value}\n");
+    }
+    let done = store::save(&mut Held::from_lines(stored), &[(name, value)]).unwrap_or_default();
+    done.iter()
+        .map(|c| match c.after.as_ref().and_then(Value::as_dword) {
+            Some(n) => format!("{}\t{n}\n", c.name),
+            None => format!("{}\n", c.name),
+        })
+        .collect()
 }
 
 /// `text` converted by the stored Convert settings, and the line under the result.
@@ -536,6 +562,17 @@ impl Held {
         Held { values, kept }
     }
 
+    /// The settings alone, from lines of a name, a tab and the value.
+    fn from_lines(stored: &str) -> Held {
+        let lines = stored.lines().filter_map(|l| l.split_once('\t'));
+        let values = lines.map(|(name, text)| {
+            let number = name == keys::OLD_LINE_START || keys::spec(name).is_some_and(|s| s.dword);
+            let value = text.trim().parse().ok().filter(|_| number).map_or_else(|| Value::text(text), Value::dword);
+            ((Area::Main, name.to_string()), value)
+        });
+        Held { values: values.collect(), kept: BTreeSet::new() }
+    }
+
     fn state(&self) -> String {
         let mut out = String::new();
         for ((area, name), value) in &self.values {
@@ -811,7 +848,7 @@ fn find<'a>(stored: &'a str, name: &str) -> Option<&'a str> {
 fn state(stored: &str) -> State {
     let mut state = State::default();
     for spec in keys::ALL.iter() {
-        state.values.insert(spec.name, meaning(spec.name, find(stored, spec.name)).unwrap_or(spec.default));
+        state.values.insert(spec.name, value(stored, spec.name).unwrap_or(spec.default));
     }
     state
 }
@@ -833,10 +870,10 @@ fn help_here(name: &str, help: &str) -> String {
         // The key reads and replaces the selection itself, with no clipboard: only where the
         // application lets an input method do that.
         "ConvertHotkey" => "Chọn chữ trong app rồi bấm phím này: Ngó Sen đổi đoạn đó theo bảng mã ở trên. ⌘Z trả lại chữ cũ. Chạy ở những ô cho bộ gõ đọc đoạn đang chọn; ở nơi khác phím không làm gì. Hàng phím F đang chỉnh nhạc, độ sáng thì giữ thêm fn.".into(),
-        // One switch for both here until macOS offers the second.
-        // Where answers lag only the keys tell where a sentence starts: not the start of a line.
-        "AutoCapitalizeAfterPunctuation" => {
-            format!("{help} Cũng viết hoa chữ đầu dòng. Trong trình duyệt họ Chrome và VS Code chỉ viết hoa sau dấu câu vừa gõ, chưa viết hoa đầu dòng. Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
+        keys::CAPITALS => format!("{help} Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh."),
+        // Where answers lag only the keys tell, and they do not say that a field is empty.
+        keys::LINE_START => {
+            format!("{help} Trong trình duyệt họ Chrome và VS Code chỉ sau phím Enter vừa bấm. Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
         }
         _ => help.into(),
     }
@@ -1040,6 +1077,8 @@ pub fn kinds() -> String {
         .chain(&["CapitalizeMacros"])
         .filter_map(|name| keys::spec(name))
         .map(|s| format!("{}\t{}\n", s.name, if s.dword { "number" } else { "text" }))
+        // Read, never offered: the second capital switch of the first versions.
+        .chain([format!("{}\tnumber\n", keys::OLD_LINE_START)])
         .chain(["Vietnamese\tnumber\n".to_string(), "SwitchKey\ttext\n".to_string()])
         .collect()
 }
@@ -1411,6 +1450,38 @@ mod tests {
         assert!(chat_set_kept(&file, "dc\nnot-one\n"));
         assert_eq!(chat_kept(&file), "dc\n");
         let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn two_capital_switches_that_were_one() {
+        let both = |stored: &str| [row(stored, 1, keys::CAPITALS).value, row(stored, 1, keys::LINE_START).value];
+        let apply = |stored: &str, change: &str| {
+            let mut all: BTreeMap<&str, &str> = stored.lines().filter_map(|l| l.split_once('\t')).collect();
+            change.lines().for_each(|l| match l.split_once('\t') {
+                Some((name, value)) => drop(all.insert(name, value)),
+                None => drop(all.remove(l)),
+            });
+            all.iter().map(|(n, v)| format!("{n}\t{v}\n")).collect::<String>()
+        };
+        assert_eq!(both(""), ["0", "0"]);
+        for old in ["AutoCapitalizeAfterPunctuation\t1\n", "CapitalizeStartOfText\t1\n"] {
+            assert_eq!(both(old), ["1", "1"], "{old}");
+            assert_eq!(both(&apply(old, &change(old, keys::CAPITALS, "0"))), ["0", "1"], "{old}");
+            assert_eq!(both(&apply(old, &change(old, keys::LINE_START, "0"))), ["1", "0"], "{old}");
+        }
+        assert_eq!(both(&apply("", &change("", keys::LINE_START, "1"))), ["0", "1"]);
+        assert_eq!(both(&apply("", &change("", keys::CAPITALS, "1"))), ["1", "0"]);
+        assert_eq!(change("", keys::CAPITALS, "7"), "");
+        assert_eq!(change("", "ModernStyle", "1"), "ModernStyle\t1\n");
+        assert!(kinds().contains("CapitalizeStartOfText\tnumber\n") && kinds().contains("CapitalizeLineStart\tnumber\n"));
+    }
+
+    #[test]
+    fn english_first_is_offered_where_a_letter_types_a_mark() {
+        assert_eq!(row("", 2, "PreferEnglish").value, "0");
+        for (stored, on) in [("", true), ("InputMethod\tTelex + VNI\n", true), ("InputMethod\tVNI\n", false), ("AutoNonVnRestore\t0\n", false)] {
+            assert_eq!(row(stored, 2, "PreferEnglish").enabled, on, "{stored}");
+        }
     }
 
     #[test]

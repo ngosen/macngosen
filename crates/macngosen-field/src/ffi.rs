@@ -723,6 +723,21 @@ pub unsafe extern "C" fn mnf_rules_json(rules: *const std::ffi::c_char) -> *mut 
     owned(catch_unwind(|| macngosen_settings::rules_json(rules.unwrap_or(""))).unwrap_or_else(|_| "[]".into()))
 }
 
+/// What to store for `name` to mean `value`: a line each of a name, a tab and the value, or of a
+/// name alone to remove it. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_setting_change(
+    stored: *const std::ffi::c_char,
+    name: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (stored, name, value) = unsafe { (c_text(stored), c_text(name), c_text(value)) };
+    owned(catch_unwind(|| macngosen_settings::change(stored.unwrap_or(""), name.unwrap_or(""), value.unwrap_or(""))).unwrap_or_default())
+}
+
 /// `text` converted by the Convert settings among `stored`: the line to show under the result, a
 /// line break, then the result. Give the string back to `mnf_string_free`.
 ///

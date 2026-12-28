@@ -429,9 +429,13 @@ final class SettingsStore: NSObject, ObservableObject {
         // What is stored now, not what was last shown.
         reload()
         guard let item = item(name), item.values?.contains(value) == true, value != item.value else { return }
-        let before = Stored.text(name)
-        Stored.write(name, value)
-        made(item.label ?? name) { Stored.write(name, before) }
+        // One switch may be stored in two values: Rust says which.
+        guard let raw = mnf_setting_change(settings, name, value) else { return }
+        defer { mnf_string_free(raw) }
+        let changes = String(cString: raw).split(separator: "\n").map { $0.split(separator: "\t", maxSplits: 1).map(String.init) }
+        let before = changes.map { ($0[0], Stored.text($0[0])) }
+        for change in changes { Stored.write(change[0], change.count > 1 ? change[1] : nil) }
+        made(item.label ?? name) { for (name, value) in before { Stored.write(name, value) } }
     }
 
     func undo() {

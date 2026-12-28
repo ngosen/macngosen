@@ -261,6 +261,9 @@ final class InputController: IMKInputController {
         if event.keyCode == 101, event.modifierFlags.contains(.control), convertSelection(event, in: client) {
             return true
         }
+        // The arrow keys that bring the caret behind a template.
+        if HeldKeys.moving { return false }
+        HeldKeys.keyArrived()
         if isOwn(event) {
             if shapes { log.notice("own key") }
             return false
@@ -298,6 +301,7 @@ final class InputController: IMKInputController {
             log.notice("plain: \(listed ? "on" : "off", privacy: .public)")
         }
         if listed { return false }
+        if case .char? = typedKey(event) { LinesBox.askSoon() } else if event.keyCode != backspace { LinesBox.moved() }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         inPlace = false
@@ -1131,7 +1135,9 @@ final class InputController: IMKInputController {
     /// Posted keys come back within a few milliseconds. Nothing must wait for one that does not.
     private static func watchLine() {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [steps = line.steps] in
-            guard !line.idle, line.steps == steps else { return }
+            guard !line.idle else { return }
+            // Keys typed meanwhile count as steps too: with this look gone, a lost key would hold them for good.
+            guard line.steps == steps else { return watchLine() }
             Logger(subsystem: "io.github.ngosen.inputmethod", category: "session").notice("line: stalled")
             line.giveUp()
         }
@@ -1258,6 +1264,12 @@ final class InputController: IMKInputController {
     }
 
     private func type(_ key: TypedKey, shift: Bool = false, in client: IMKTextInput) -> Bool {
+        var place = LinesBox.Place.none
+        if case .char(" ") = key { place = LinesBox.place(in: NSWorkspace.shared.frontmostApplication, for: client.bundleIdentifier()) }
+        // Before the questions below, which take a busy application long enough for the next key.
+        let holds = place.tail != nil && mnf_template_due(field) != 0 && HeldKeys.start()
+        var expanded = false
+        defer { if holds, !expanded { HeldKeys.release() } }
         let selection = client.selectedRange()
         let hasCaret = selection.location != NSNotFound
         let caret = hasCaret ? selection.location : 0
@@ -1330,6 +1342,10 @@ final class InputController: IMKInputController {
                 keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 address_bar: bar ? 1 : 0,
                 shift: shift ? 1 : 0)
+            if place.takesLines, writeTemplate(at: caret, &reading, tail: place.tail, holds: holds, in: client) {
+                (inWord, expanded) = (true, true)
+                return MNF_REPLACE
+            }
             if case .char(let scalar) = key {
                 let clicked = clicksTyped != DocsPage.clicks
                 clicksTyped = DocsPage.clicks
@@ -1493,6 +1509,35 @@ final class InputController: IMKInputController {
             head, selectionRange: NSRange(location: head.utf16.count, length: 0), replacementRange: NSRange(location: start, length: 0))
         client.insertText(head, replacementRange: NSRange(location: NSNotFound, length: 0))
         log.notice("tone in mid-word")
+        return true
+    }
+
+    /// A Space after the abbreviation of a template: its lines are written, the space after them.
+    /// `tail`: how many characters stand after the caret where the caret has to be brought behind the
+    /// text with pressed keys. True when the key was used up.
+    private func writeTemplate(at caret: Int, _ reading: inout MnfReading, tail: Int?, holds: Bool, in client: IMKTextInput) -> Bool {
+        // Without that, keys typed meanwhile would land in the first line: the abbreviation stays.
+        // Asked first, since the field forgets the word once it has given its text.
+        if tail != nil, !holds { return false }
+        var edit = MnfEdit()
+        guard Self.line.idle, mnf_template(field, &reading, &edit) == MNF_REPLACE else { return false }
+        defer { mnf_edit_free(edit.insert, edit.insert_len) }
+        guard edit.delete_utf16 <= caret else { return false }
+        let text = String(utf16CodeUnits: edit.insert, count: edit.insert_len) + " "
+        let place = NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16)
+        client.insertText(text, replacementRange: place)
+        log.notice("template: written, after the caret \(tail ?? -1, privacy: .public)")
+        guard let tail else { return true }
+        // Measured in Zalo 26.12.20: the caret stays in the first line. Lines written one by one, with
+        // Shift and Return between them, lose text: the box ends the session at each new line.
+        let length = text.filter { !$0.isNewline }.utf16.count
+        LinesBox.wait(length: length, tail: tail, behind: false) {
+            // Command and the arrow down: the end of the text.
+            HeldKeys.press([
+                (125, [.maskCommand, .maskSecondaryFn, .maskNumericPad], 1), (123, [.maskSecondaryFn, .maskNumericPad], tail),
+            ])
+            LinesBox.wait(length: length, tail: tail, behind: true) { HeldKeys.release() }
+        }
         return true
     }
 

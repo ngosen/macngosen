@@ -79,7 +79,7 @@ final class SettingsStore: NSObject, ObservableObject {
         for name in watched { defaults.addObserver(self, forKeyPath: name, options: [], context: nil) }
     }
 
-    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey, Stored.macrosKey, UpdateCheck.latestKey] }
+    private var watched: [String] { Stored.numbers.keys + [Stored.rulesKey, Stored.macrosKey, Stored.templatesKey, UpdateCheck.latestKey] }
 
     deinit {
         for name in watched { defaults.removeObserver(self, forKeyPath: name) }
@@ -148,11 +148,16 @@ final class SettingsStore: NSObject, ObservableObject {
         struct Row: Decodable, Identifiable {
             let key: String
             let text: String
+            /// The first line with something on it, and how many there are.
+            let line: String
+            let lines: Int
             var id: String { key }
         }
         var button = "Thêm"
         var usable = false
         var hint = ""
+        /// The abbreviation typed is that of a text of several lines, which has its own sheet.
+        var template: String?
         var count = 0
         var rows: [Row] = []
     }
@@ -177,6 +182,29 @@ final class SettingsStore: NSObject, ObservableObject {
     func putMacro(editing: String?, key: String, text: String) -> Bool {
         took(mnf_macro_put(Stored.macros(), editing, key, text))
     }
+
+    /// What the sheet of a template shows.
+    struct TemplateView: Decodable {
+        var usable = false
+        var changed = false
+        var problem = ""
+        var in_key = false
+        var size = ""
+    }
+
+    /// `opened`: the abbreviation of the template open, nil for a new one.
+    func templateView(opened: String?, key: String, text: String) -> TemplateView {
+        guard let raw = mnf_template_view(macros, opened, key, text) else { return TemplateView() }
+        defer { mnf_string_free(raw) }
+        return (try? JSONDecoder().decode(TemplateView.self, from: Data(String(cString: raw).utf8))) ?? TemplateView()
+    }
+
+    func putTemplate(opened: String?, key: String, text: String) -> Bool {
+        took(mnf_template_put(Stored.macros(), opened, key, text))
+    }
+
+    /// The input method has told that it does not hold the permission a template is written with.
+    var lacksAccessibility: Bool { Stored.defaults.object(forKey: Stored.accessibilityKey) as? Bool == false }
 
     func removeMacro(_ key: String) {
         _ = took(mnf_macro_without(Stored.macros(), key))

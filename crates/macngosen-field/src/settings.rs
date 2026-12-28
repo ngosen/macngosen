@@ -57,7 +57,7 @@ pub fn apply_stored(stored: &str) -> usize {
 /// `capitalize` gives the text the case the abbreviation was typed in.
 pub fn apply_macros(on: bool, capitalize: bool, table: &str) {
     // The shared code rebuilds only on a change and tells the words itself.
-    wingosen_typing::set_macros(on, capitalize, table.lines().map(str::to_owned).collect());
+    wingosen_typing::set_macros(on, capitalize, macngosen_settings::templates::for_engine(table));
 }
 
 /// Switches the chat abbreviations the core ships ("ko" for "không"). `kept`: the file of those

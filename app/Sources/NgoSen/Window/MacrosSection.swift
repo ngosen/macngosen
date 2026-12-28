@@ -10,6 +10,7 @@ struct MacrosSection: View {
     @State private var wanted = ""
     /// The abbreviation being changed; nil while a line is added.
     @State private var editing: String?
+    @State private var sheet: TemplateSheet.Opened?
 
     /// A form with thousands of rows is slow; a search brings any line up.
     private let most = 50
@@ -26,8 +27,14 @@ struct MacrosSection: View {
             }
             .textFieldStyle(.roundedBorder).labelsHidden()
             Text(view.hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text("Cần nhiều dòng, như tin báo giá hay số tài khoản?").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Soạn mẫu nhiều dòng…") { sheet = .init(row: nil) }
+            }
         }
         .padding(.vertical, 4)
+        .sheet(item: $sheet) { TemplateSheet(opened: $0) }
         if view.count == 0 {
             Text("Chưa có gõ tắt nào. Thêm ở trên, hoặc nhập từ tệp. Đang dùng UniKey? Nhập tệp gõ tắt của nó (ukmacro.txt).")
                 .font(.callout).foregroundStyle(.secondary)
@@ -40,9 +47,10 @@ struct MacrosSection: View {
             ForEach(view.rows.prefix(most)) { row in
                 HStack(spacing: 12) {
                     Text(row.key).fontWeight(.semibold).frame(width: 110, alignment: .leading)
-                    Text(row.text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Text(row.line).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                     Spacer()
-                    Button("Sửa") { (editing, key, text) = (row.key, row.key, row.text) }
+                    if row.lines > 1 { Text("\(row.lines) dòng").font(.callout).foregroundStyle(.secondary).fixedSize() }
+                    Button("Sửa") { change(row) }
                         .accessibilityLabel("Sửa gõ tắt \(row.key)")
                     Button { remove(row.key) } label: { Image(systemName: "trash") }
                         .accessibilityLabel("Xoá gõ tắt \(row.key)").help("Xoá")
@@ -70,7 +78,22 @@ struct MacrosSection: View {
         (editing, key, text) = (nil, "", "")
     }
 
+    private func change(_ row: SettingsStore.MacroView.Row) {
+        if row.lines > 1 {
+            clear()
+            sheet = .init(row: row)
+        } else {
+            (editing, key, text) = (row.key, row.key, row.text)
+        }
+    }
+
     private func put(_ view: SettingsStore.MacroView) {
+        if let template = view.template {
+            // One line must not take the place of several: the button opens them.
+            let all = store.macroView(editing: nil, key: "", text: "", wanted: template).rows
+            if let row = all.first(where: { $0.key == template }) { change(row) }
+            return
+        }
         if view.usable, store.putMacro(editing: editing, key: key, text: text) { clear() }
     }
 
@@ -93,6 +116,107 @@ struct MacrosSection: View {
         panel.nameFieldStringValue = unikey ? "ukmacro.txt" : "ngosen-macros.txt"
         panel.allowedContentTypes = [.plainText]
         if panel.runModal() == .OK, let file = panel.url { store.exportMacros(to: file, unikey: unikey) }
+    }
+}
+
+/// A template: a text of several lines under an abbreviation. Nothing is stored before "Lưu".
+struct TemplateSheet: View {
+    struct Opened: Identifiable {
+        /// nil for a new one.
+        let row: SettingsStore.MacroView.Row?
+        let id = UUID()
+    }
+
+    @EnvironmentObject private var store: SettingsStore
+    @Environment(\.dismiss) private var dismiss
+    private let opened: String?
+    @State private var key: String
+    @State private var text: String
+    @State private var asking = false
+    @FocusState private var typing: Bool
+
+    init(opened: Opened) {
+        self.opened = opened.row?.key
+        _key = State(initialValue: opened.row?.key ?? "")
+        _text = State(initialValue: opened.row?.text ?? "")
+    }
+
+    var body: some View {
+        let view = store.templateView(opened: opened, key: key, text: text)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(opened.map { "Sửa mẫu “\($0)”" } ?? "Mẫu mới").font(.headline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Chữ tắt").font(.callout).foregroundStyle(.secondary)
+                TextField("Chữ tắt", text: $key).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 160).focused($typing)
+                if view.in_key { problem(view.problem) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Thay bằng")
+                    Spacer()
+                    Text(view.size).monospacedDigit()
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding(6)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+                    .accessibilityLabel("Thay bằng")
+                if !view.in_key { problem(view.problem) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Dùng được trong Zalo, TextEdit và Notes. Ở nơi khác, chữ tắt giữ nguyên.")
+                Text("Ngó Sen chỉ điền chữ, bạn tự bấm gửi.")
+                if store.lacksAccessibility {
+                    HStack {
+                        Label("Mẫu nhiều dòng cần quyền Trợ năng, máy này chưa cấp.", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Button("Mở cài đặt…", action: openPermission).buttonStyle(.link)
+                    }
+                }
+            }
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if let opened {
+                    Button("Xoá mẫu", role: .destructive) {
+                        store.removeMacro(opened)
+                        dismiss()
+                    }
+                }
+                Spacer()
+                Button("Huỷ") { leave(view) }.keyboardShortcut(.cancelAction)
+                Button("Lưu") { if store.putTemplate(opened: opened, key: key, text: text) { dismiss() } }
+                    .buttonStyle(.borderedProminent).disabled(!view.usable)
+                    .keyboardShortcut(.return, modifiers: .command).help("Command+Enter")
+            }
+        }
+        .padding(20)
+        .frame(width: 500, height: 450)
+        .tint(enamel)
+        .onAppear { typing = opened == nil }
+        // Escape in the text closed the sheet by itself, whatever was typed.
+        .interactiveDismissDisabled()
+        .onExitCommand { leave(view) }
+        .confirmationDialog("Bỏ những gì vừa sửa?", isPresented: $asking) {
+            Button("Bỏ thay đổi", role: .destructive) { dismiss() }
+            Button("Sửa tiếp", role: .cancel) {}
+        } message: {
+            Text("Mẫu chưa được lưu.")
+        }
+    }
+
+    private func leave(_ view: SettingsStore.TemplateView) {
+        if view.changed { asking = true } else { dismiss() }
+    }
+
+    @ViewBuilder private func problem(_ text: String) -> some View {
+        if !text.isEmpty {
+            Label(text, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func openPermission() {
+        if let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(page) }
     }
 }
 

@@ -17,6 +17,7 @@ pub mod plain;
 pub mod pressed;
 mod reopen;
 mod screen;
+pub mod several;
 pub mod settings;
 mod switch;
 pub mod tty;
@@ -112,6 +113,14 @@ pub struct Edit {
     pub read_back_utf16: usize,
     /// The key still goes to the application after the edit (Enter).
     pub pass_key: bool,
+}
+
+/// A text of several lines to write over the end of the text before the caret.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Template {
+    /// UTF-16 units to replace, counted back from the caret.
+    pub delete_utf16: usize,
+    pub lines: String,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -670,7 +679,14 @@ impl Field {
             self.word.reset();
             return None;
         };
+        // The first key after a pause was followed, and `wait` forgets a run that missed one.
+        let followed = !self.symbols.is_empty();
+        let symbols = std::mem::take(&mut self.symbols);
         self.forget_pairs();
+        if followed {
+            self.symbols = symbols;
+            self.symbol_run(key, reading);
+        }
         self.reopen.forget();
         self.refusal = None;
         if reading.lagging {
@@ -878,6 +894,72 @@ impl Field {
         self.placed = around.retoned.is_some();
         self.retoned = around.retoned.map(|word| (word, at));
         Some(edit)
+    }
+
+    /// The template a Space writes out now. Asked before [`Field::key`] and only where several
+    /// lines may be written: the shell writes them itself, so nothing here waits for the edit.
+    /// None leaves the Space to [`Field::key`].
+    pub fn template(&mut self, reading: &Reading) -> Option<Template> {
+        if reading.terminal || reading.address_bar || reading.keeps_old_answer || reading.shift {
+            return None;
+        }
+        if self.pending.is_some() || self.settings_seen != settings::changes() {
+            return None;
+        }
+        settings::type_unicode(false);
+        let (text, caret) = self.may_edit(reading, false).ok()?;
+        // Several lines over the wrong text cannot be taken back: only an answer that shows
+        // every key typed will do.
+        if self.behind.as_ref().is_some_and(|b| b.missed() || b.shows(text, caret) != Some(true)) {
+            return None;
+        }
+        let word = trailing_word(text)?;
+        if reading.lagging {
+            let known = !self.unknown_word && word == self.typed && self.next_caret.is_none_or(|at| at == caret);
+            if !known || reading.idle || self.may_be_old {
+                return None;
+            }
+        }
+        let (gone, insert) = self.template_of_word(text, word).or_else(|| self.template_of_run(text))?;
+        self.moved();
+        if reading.lagging {
+            self.typed.clear();
+            self.new_keys("");
+            self.unknown_word = false;
+        }
+        Some(Template { delete_utf16: gone, lines: insert })
+    }
+
+    /// Whether the keys typed end in the abbreviation of a template, by what is remembered alone:
+    /// the shell asks before it reads the text.
+    pub fn template_due(&self) -> bool {
+        let lines = |key: &str| wingosen_typing::paste_text(key).is_some_and(|t| t.contains('\n'));
+        lines(&self.typed)
+            || self.symbols.clone().key(RunKey::Space, raw_after_slash_on()).is_some_and(|run| wingosen_typing::symbol_candidates(&run).any(lines))
+    }
+
+    fn template_of_word(&mut self, text: &str, word: &str) -> Option<(usize, String)> {
+        if word.is_empty() || !wingosen_typing::at_word_start(text, word) || self.after_slash(text, text.encode_utf16().count() as u64) {
+            return None;
+        }
+        abbreviations_for(&mut self.word, Key::Char(' '), false);
+        self.word.sync_text(text);
+        let lines = self.word.end_pastes().filter(|t| t.contains('\n'))?;
+        Some((word.encode_utf16().count(), lines))
+    }
+
+    /// One with a digit or a symbol, as [`Field::symbol_edit`] finds it.
+    fn template_of_run(&self, text: &str) -> Option<(usize, String)> {
+        let run = self.symbols.clone().key(RunKey::Space, raw_after_slash_on())?;
+        let (lead, lines) = wingosen_typing::symbol_candidates(&run)
+            .find_map(|k| wingosen_typing::paste_text(k).map(|t| (run.len() - k.len(), t)))
+            .filter(|(_, t)| t.contains('\n'))?;
+        let starts_word = self.symbols.starts_word();
+        let shown = wingosen_typing::symbol_run_forms(&run)
+            .into_iter()
+            .filter(|form| form.starts_with(&run[..lead]) && (starts_word || *form == run))
+            .find(|form| wingosen_typing::at_word_start(text, form))?;
+        Some((shown[lead..].encode_utf16().count(), lines))
     }
 
     /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since

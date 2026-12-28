@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+pub mod templates;
 pub mod update;
 
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
 use ngosen_settings::json::Json;
 use ngosen_settings::store::{self, Area, Registry, Value};
-use ngosen_settings::macros::{self, Pair};
+use ngosen_settings::macros;
 use ngosen_settings::{apps, chat, keys, mine, words};
 use wingosen_typing::{AppRule, app_rule, with_app_rule, without_app_rule};
 
@@ -414,32 +415,6 @@ pub fn chat_set_kept(file: &Path, keys: &str) -> bool {
     })
 }
 
-/// The table of abbreviations travels as lines: the abbreviation, a tab and its text.
-fn macro_table(table: &str) -> Vec<Pair> {
-    macros::from_lines(&table.lines().map(str::to_owned).collect::<Vec<_>>())
-}
-
-fn macro_lines(table: &[Pair]) -> String {
-    table.iter().map(|(key, text)| format!("{key}\t{text}\n")).collect()
-}
-
-/// Longest text of an abbreviation macOS takes, in characters.
-const MAX_TEXT: usize = 500;
-
-/// Whether the table can hold the line as every release so far reads it: 0.1.13 drops any other
-/// when it saves the table. The shared code takes more.
-fn holds(line: &Pair) -> bool {
-    !line.0.starts_with(['#', ';']) && !line.1.contains('\n') && line.1.chars().count() <= MAX_TEXT
-}
-
-/// Said of `count` abbreviations of a file that the table cannot hold.
-fn held_back(count: usize) -> String {
-    match count {
-        0 => String::new(),
-        n => format!(" {n} gõ tắt trong tệp chưa dùng được trên Mac: chữ thay có nhiều dòng hoặc dài trên {MAX_TEXT} ký tự, hay chữ tắt bắt đầu bằng # hoặc ;. Giữ lại tệp gốc để thêm sau."),
-    }
-}
-
 /// Whether the stored settings switch abbreviations on, and whether their text takes the case
 /// the abbreviation was typed in.
 pub fn macros_on(stored: &str) -> (bool, bool) {
@@ -448,32 +423,29 @@ pub fn macros_on(stored: &str) -> (bool, bool) {
 }
 
 /// What the fields over the table show for what is typed in them, and the lines `wanted` finds:
-/// `{button, usable, hint, count, rows: [{key, text}]}`. `editing`: the abbreviation being changed.
+/// `{button, usable, hint, template, count, rows}`. `editing`: the abbreviation being changed. `template`:
+/// the one of several lines that the button opens instead, which one line must not replace.
 pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wanted: &str) -> String {
-    let table = macro_table(table);
+    let table = templates::read(table);
     let edit = macros::edit(&table, editing, key, text);
     // Keys with digits or symbols are written over the text typed, so only where it is read as it is.
     const WHERE: &str = "không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách";
-    let (key, text) = (key.trim(), text.trim());
-    let usable = edit.usable && holds(&(key.to_owned(), text.to_owned()));
-    let hint = if edit.usable && key.starts_with(['#', ';']) {
-        "Trên Mac, chữ tắt chưa bắt đầu được bằng # hoặc ;.".into()
-    } else if edit.usable && !usable {
-        format!("Chữ thay dài {} ký tự, tối đa {MAX_TEXT}.", text.chars().count())
-    } else if usable && wingosen_typing::symbol_key(key) {
+    let template = macros::template(&table, editing, key.trim());
+    let hint = if edit.usable && template.is_none() && wingosen_typing::symbol_key(key.trim()) {
         format!("Chữ tắt có số hoặc ký hiệu đổi khi gõ dấu cách hoặc Enter; {WHERE}.")
     } else {
         edit.hint
     };
     let rows: Vec<String> = macros::search(&table, wanted)
         .into_iter()
-        .map(|i| format!("{{\"key\":{},\"text\":{}}}", quote(&table[i].0), quote(&table[i].1)))
+        .map(|i| templates::row(&table[i]))
         .collect();
     format!(
-        "{{\"button\":{},\"usable\":{},\"hint\":{},\"count\":{},\"rows\":[{}]}}",
+        "{{\"button\":{},\"usable\":{},\"hint\":{},\"template\":{},\"count\":{},\"rows\":[{}]}}",
         quote(edit.button),
-        usable,
+        edit.usable,
         quote(&hint),
+        template.map_or("null".into(), |i| quote(&table[i].0)),
         table.len(),
         rows.join(",")
     )
@@ -482,20 +454,22 @@ pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wan
 /// The table with the line added or changed, and what to say; None when the input method could
 /// not use the line.
 pub fn macro_put(table: &str, editing: Option<&str>, key: &str, text: &str) -> Option<(String, String)> {
-    let table = macro_table(table);
+    let table = templates::read(table);
     let (key, text) = (key.trim(), text.trim());
-    if !macros::edit(&table, editing, key, text).usable || !holds(&(key.to_owned(), text.to_owned())) {
+    let several = text.contains('\n') || macros::template(&table, editing, key).is_some();
+    if several || !macros::edit(&table, editing, key, text).usable {
         return None;
     }
     let (next, said) = macros::put(&table, editing, key, text);
-    Some((macro_lines(&next), said))
+    Some((templates::write(&next), said))
 }
 
 /// The table without the abbreviation `key`, and what to say.
 pub fn macro_without(table: &str, key: &str) -> (String, String) {
-    let mut table = macro_table(table);
+    let mut table = templates::read(table);
+    let what = if templates::is_template(&table, key) { "mẫu" } else { "gõ tắt" };
     let named = macros::find(&table, key).map(|i| table.remove(i).0).unwrap_or_else(|| key.to_owned());
-    (macro_lines(&table), format!("Đã xoá gõ tắt “{named}”."))
+    (templates::write(&table), format!("Đã xoá {what} “{named}”."))
 }
 
 /// The table with the abbreviations of a file added (a table of Ngó Sen or of UniKey), and what to
@@ -507,24 +481,13 @@ pub fn macro_import(table: &str, bytes: &[u8], name: &str) -> Result<(String, St
     let Some(text) = macros::decode(bytes) else {
         return Err(format!("Tệp “{name}” không phải Unicode. Trong UniKey, lưu lại bảng gõ tắt rồi thử lại. Chưa đổi gì."));
     };
-    let mut file = macros::parse_file(&text);
-    let read = file.found.len();
-    file.found.retain(holds);
-    let held = read - file.found.len();
-    if read == 0 {
+    let file = macros::parse_file(&text);
+    if file.found.is_empty() {
         return Err(for_mac(macros::nothing_in(name, &file)));
     }
-    let merged = macros::merge(&macro_table(table), &file.found);
-    let mut said = for_mac(macros::imported(name, &merged, &file.skipped, file.english));
-    if held > 0 {
-        // Untrue of a file with some left out, and a reason to throw it away.
-        said = said.replace(
-            &format!("Không có gì để thêm từ “{name}”: bạn đã có mọi gõ tắt trong tệp."),
-            &format!("Không thêm gõ tắt nào từ “{name}”."),
-        );
-        said += &held_back(held);
-    }
-    Ok((macro_lines(&merged.table), said))
+    let merged = macros::merge(&templates::read(table), &file.found);
+    let said = for_mac(macros::imported(name, &merged, &file.skipped, file.english));
+    Ok((templates::write(&merged.table), said))
 }
 
 /// What the shared code says of a file, without the name of Windows.
@@ -534,27 +497,26 @@ fn for_mac(said: String) -> String {
 
 /// The table as a file: the one UniKey reads, or a copy that keeps every line.
 pub fn macro_file(table: &str, unikey: bool) -> String {
-    let table = macro_table(table);
+    let table = templates::read(table);
     if unikey { macros::unikey_file(&table) } else { macros::tabs_file(&table) }
 }
 
 /// Everything stored, held in memory for the shared backup code. It travels as lines: `v`, name,
 /// `number` or `text`, value; `l`, name, one item of a list; `k`, a chat abbreviation kept as
-/// typed. No value holds a line break: the shared code takes none in a macro, a word or a rule.
+/// typed. No line holds a line break: those of a template are written as in [`templates`].
 struct Held {
     values: BTreeMap<(Area, String), Value>,
     kept: BTreeSet<String>,
 }
-
-/// The macro table has a key of its own on Windows and a name of its own here.
-const MACROS: &str = "MacroTable";
 
 impl Held {
     fn from(state: &str) -> Held {
         let mut values = BTreeMap::new();
         let mut lists: BTreeMap<(Area, String), Vec<String>> = BTreeMap::new();
         let mut kept = BTreeSet::new();
-        let spot = |name: &str| if name == MACROS { (Area::Macros, "Table".to_string()) } else { (Area::Main, name.to_string()) };
+        // The macro table has a key of its own on Windows and names of its own here.
+        let mut table = String::new();
+        let spot = |name: &str| (Area::Main, name.to_string());
         for line in state.lines() {
             let mut parts = line.splitn(3, '\t');
             match (parts.next(), parts.next(), parts.next()) {
@@ -566,12 +528,20 @@ impl Held {
                     };
                     values.extend(value.map(|v| (spot(name), v)));
                 }
+                (Some("l"), Some(templates::LINES), Some(item)) => table += &format!("{item}\n"),
+                (Some("l"), Some(templates::APART), Some(item)) => table += &format!("\t{item}\n"),
                 (Some("l"), Some(name), Some(item)) => lists.entry(spot(name)).or_default().push(item.to_string()),
                 (Some("k"), Some(key), None) => drop(kept.insert(key.to_lowercase())),
                 _ => {}
             }
         }
         values.extend(lists.into_iter().map(|(spot, items)| (spot, Value::list(&items))));
+        let (lines, apart) = wingosen_typing::split_table(&templates::read(&table));
+        for (name, part) in [(macros::NAME, lines), (macros::TEMPLATES, apart)] {
+            if !part.is_empty() {
+                values.insert((Area::Macros, name.to_string()), Value::list(&part));
+            }
+        }
         Held { values, kept }
     }
 
@@ -588,8 +558,11 @@ impl Held {
 
     fn state(&self) -> String {
         let mut out = String::new();
-        for ((area, name), value) in &self.values {
-            let name = if *area == Area::Macros { MACROS } else { name };
+        let (lines, apart) = templates::split(&ngosen_settings::store::macro_table(self).unwrap_or_default());
+        for (name, part) in [(templates::LINES, lines), (templates::APART, apart)] {
+            part.iter().for_each(|item| out += &format!("l\t{name}\t{item}\n"));
+        }
+        for ((_, name), value) in self.values.iter().filter(|((area, _), _)| *area != Area::Macros) {
             if let Some(n) = value.as_dword() {
                 out += &format!("v\t{name}\tnumber\t{n}\n");
             } else if let Some(text) = value.as_text() {
@@ -662,18 +635,6 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
         }
     }
     let mut held = Held::from(state);
-    let mut left_out = 0;
-    if let Some(macros) = &mut data.macros {
-        let read = macros.len();
-        macros.retain(holds);
-        left_out = read - macros.len();
-        if left_out > 0 {
-            // What remains is not the user's table of then: it joins the one here, as an import does.
-            let own = ngosen_settings::store::macro_table(&held)
-                .map_err(|_| "Không khôi phục được. Mọi thứ vẫn như trước.".to_string())?;
-            *macros = macros::merge(&own, macros).table;
-        }
-    }
     let steps = backup::restore(&mut held, &mut data, &chat::keys())
         .map_err(|_| "Không khôi phục được. Mọi thứ vẫn như trước.".to_string())?;
     let after = held.state();
@@ -686,7 +647,6 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
     if data.skipped > 0 {
         said += &format!(" Bỏ qua {} mục bản này không dùng được.", data.skipped);
     }
-    said += &held_back(left_out);
     if data.learned.is_some() {
         said += " Những chữ Ngó Sen đã học trong tệp chưa lấy sang được.";
     }
@@ -704,8 +664,10 @@ pub fn undo_restore(before: &str, restored: &str, now: &str) -> (String, String)
     let mut left = 0;
     // These mean something only together.
     let capitals = [keys::CAPITALS, keys::LINE_START, keys::OLD_LINE_START].map(|name| (Area::Main, name.to_string()));
-    let names: BTreeSet<_> = before.values.keys().chain(restored.values.keys()).filter(|n| !capitals.contains(n)).cloned().collect();
-    for group in names.into_iter().map(|name| vec![name]).chain([capitals.to_vec()]) {
+    let table = [macros::NAME, macros::TEMPLATES].map(|name| (Area::Macros, name.to_string()));
+    let alone = |n: &&(Area, String)| !capitals.contains(n) && !table.contains(n);
+    let names: BTreeSet<_> = before.values.keys().chain(restored.values.keys()).filter(alone).cloned().collect();
+    for group in names.into_iter().map(|name| vec![name]).chain([capitals.to_vec(), table.to_vec()]) {
         if group.iter().all(|n| before.values.get(n) == restored.values.get(n)) {
             continue;
         }
@@ -1298,7 +1260,7 @@ mod tests {
         assert!(said.starts_with("Cài đặt không phải đổi"), "{said}");
     }
 
-    /// Five lines of a file, of which the table holds the first two.
+    /// What a table may hold: a line, several lines, a long one and an abbreviation that starts with `#`.
     fn mixed() -> [(String, String); 5] {
         [("hn", "Ha Noi".into()), ("sg", "Sài Gòn".into()), ("mau", "một\nhai".into()), ("dai", "a".repeat(501)), ("#dc", "Số 1".into())]
             .map(|(k, t): (&str, String)| (k.to_owned(), t))
@@ -1309,48 +1271,49 @@ mod tests {
         windows_file(&format!("\"macros\":[{}]", list.join(",")))
     }
 
-    fn entries(table: &str) -> Vec<(String, String)> {
-        table.lines().filter_map(|l| l.strip_prefix("l\tMacroTable\t")?.split_once('\t')).map(|(k, t)| (k.into(), t.into())).collect()
-    }
-
-    fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
-        all.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect()
+    fn entries(state: &str) -> Vec<(String, String)> {
+        ngosen_settings::store::macro_table(&Held::from(state)).unwrap()
     }
 
     const MINE: &str = "l\tMacroTable\tvn\tViệt Nam\nl\tMacroTable\thn\tHà Nội\n";
 
     #[test]
-    fn a_restore_that_leaves_abbreviations_out_takes_none_away() {
+    fn a_restore_replaces_the_table_templates_included() {
         let (state, said) = restore_text(MINE, windows_macros(&mixed()).as_bytes(), "a.json").unwrap();
-        assert_eq!(entries(&state), pairs(&[("vn", "Việt Nam"), ("hn", "Hà Nội"), ("sg", "Sài Gòn")]));
-        assert!(said.contains("3 gõ tắt trong tệp chưa dùng được") && said.contains("Giữ lại tệp gốc"), "{said}");
-        // None it can hold: the table stays as it is.
-        let (state, said) = restore_text(MINE, windows_macros(&mixed()[2..]).as_bytes(), "a.json").unwrap();
-        assert_eq!(entries(&state), entries(MINE));
-        assert!(said.contains("3 gõ tắt trong tệp chưa dùng được"), "{said}");
-        assert!(!state.contains("Templates"), "{state}");
-    }
-
-    #[test]
-    fn a_restore_that_leaves_none_out_replaces_the_table() {
-        let (state, said) = restore_text(MINE, windows_macros(&mixed()[..2]).as_bytes(), "a.json").unwrap();
-        assert_eq!(entries(&state), pairs(&[("hn", "Ha Noi"), ("sg", "Sài Gòn")]));
-        assert!(!said.contains("chưa dùng được"), "{said}");
-        let (state, _) = restore_text(MINE, windows_macros(&[]).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), mixed());
+        assert!(state.contains("l\tMacroTemplates\t2\tmau\tmột\\nhai\n") && !state.contains("l\tMacroTable\tmau"), "{state}");
+        assert!(said.contains("5 gõ tắt"), "{said}");
+        // From here to a file and back.
+        let file = backup_text(&state, "2026-12-28T14:30:00").unwrap();
+        assert_eq!(entries(&restore_text("", file.as_bytes(), "b.json").unwrap().0), mixed());
+        let (state, _) = restore_text(&state, windows_macros(&[]).as_bytes(), "a.json").unwrap();
         assert_eq!(entries(&state), []);
     }
 
     #[test]
-    fn an_import_says_which_lines_stay_in_the_file() {
+    fn undo_puts_the_templates_back_with_the_table() {
+        let mine = MINE.to_owned() + "l\tMacroTemplates\t0\tstk\ta\\nb\n";
+        let (restored, _) = restore_text(&mine, windows_macros(&mixed()[..2]).as_bytes(), "a.json").unwrap();
+        let (state, said) = undo_restore(&mine, &restored, &restored);
+        assert_eq!(entries(&state), entries(&mine));
+        assert_eq!(said, "Đã hoàn tác khôi phục.");
+        // A template written since the restore: the whole table is left, not half of it put back.
+        let now = restored.clone() + "l\tMacroTemplates\t2\tbh\tc\\nd\n";
+        let (state, said) = undo_restore(&mine, &restored, &now);
+        assert_eq!(entries(&state), entries(&now));
+        assert!(said.contains("Giữ 1 mục"), "{said}");
+    }
+
+    #[test]
+    fn an_import_takes_every_line_of_a_file() {
         // EVKey writes a line break as U+FFFE.
         let evkey = "\u{4}<<evkey\r\nmau||một\u{fffe}hai\r\n";
         let (table, said) = macro_import(TABLE, evkey.as_bytes(), "e.txt").unwrap();
-        assert_eq!(table, TABLE);
-        assert!(said.starts_with("Không thêm gõ tắt nào từ “e.txt”. 1 gõ tắt trong tệp chưa dùng được"), "{said}");
-        let file: String = mixed().iter().filter(|p| !p.1.contains('\n')).map(|(k, t)| format!("{k}\t{t}\r\n")).collect();
-        let (table, said) = macro_import(TABLE, file.as_bytes(), "t.txt").unwrap();
-        assert_eq!(table, format!("{TABLE}sg\tSài Gòn\n"));
-        assert!(said.starts_with("Đã thêm 1 gõ tắt") && said.contains("hn") && said.contains("2 gõ tắt trong tệp chưa"), "{said}");
+        assert_eq!(table, format!("{TABLE}\t2\tmau\tmột\\nhai\n"));
+        assert_eq!(said, "Đã thêm 1 gõ tắt từ “e.txt”.");
+        // A copy with every line, read again.
+        let all = templates::write(&mixed());
+        assert_eq!(macro_import("", macro_file(&all, false).as_bytes(), "t.txt").unwrap().0, all);
         // A file with nothing in it, and one for typing English.
         assert!(macro_import(TABLE, b"abc\n", "x.txt").unwrap_err().contains("Không thấy gõ tắt nào"));
         let english = macro_import(TABLE, b";ngosen english who\nwho:World Health Organization\n", "l.txt").unwrap_err();
@@ -1358,14 +1321,24 @@ mod tests {
     }
 
     #[test]
-    fn the_fields_take_only_what_the_table_can_hold() {
-        for (key, text) in [("#dc", "x".to_owned()), (";dc", "x".to_owned()), ("dai", "a".repeat(501)), ("ab", "a\nb".to_owned())] {
-            assert_eq!(macro_put(TABLE, None, key, &text), None, "{key}");
-            let view = macro_view(TABLE, None, key, &text, "");
-            assert!(view.contains("\"usable\":false"), "{view}");
+    fn the_two_fields_never_replace_a_template() {
+        let table = "vn\tViệt Nam\n\t1\tstk\ta\\nb\n";
+        for (editing, key) in [(None, "STK"), (Some("stk"), "tk")] {
+            assert_eq!(macro_put(table, editing, key, "x"), None);
+            let view = macro_view(table, editing, key, "x", "");
+            assert!(view.contains("\"template\":\"stk\"") && view.contains("Sửa mẫu…"), "{view}");
         }
-        assert!(macro_put(TABLE, None, "dai", &"a".repeat(500)).is_some());
-        assert!(macro_view(TABLE, None, "dai", &"a".repeat(501), "").contains("dài 501 ký tự, tối đa 500"));
+        let view = macro_view(table, None, "", "", "");
+        assert!(view.contains("\"template\":null") && view.contains("\"line\":\"a\",\"lines\":2"), "{view}");
+        assert_eq!(macro_put(table, None, "ab", "a\nb"), None);
+        assert_eq!(macro_without(table, "stk"), ("vn\tViệt Nam\n".into(), "Đã xoá mẫu “stk”.".into()));
+    }
+
+    #[test]
+    fn the_fields_take_a_long_line_and_any_key_the_engine_takes() {
+        assert_eq!(macro_put("", None, "#dc", "x").unwrap().0, "\t0\t#dc\tx\n");
+        assert!(macro_put(TABLE, None, "dai", &"a".repeat(2000)).is_some());
+        assert_eq!(macro_put(TABLE, None, "dai", &"a".repeat(2001)), None);
     }
 
     const TABLE: &str = "vn\tViệt Nam\nhn\tHà Nội\n";
@@ -1402,7 +1375,7 @@ mod tests {
         assert!(view.contains("\"usable\":false"), "{view}");
         // A search shows the lines that hold it, in the key or in the text.
         let view = macro_view(TABLE, None, "", "", "nội");
-        assert!(view.contains("\"rows\":[{\"key\":\"hn\",\"text\":\"Hà Nội\"}]"), "{view}");
+        assert!(view.contains("\"rows\":[{\"key\":\"hn\",\"text\":\"Hà Nội\",\"line\":\"Hà Nội\",\"lines\":1}]"), "{view}");
     }
 
     #[test]

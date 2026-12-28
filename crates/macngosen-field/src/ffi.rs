@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 42;
+pub const ABI_VERSION: u32 = 43;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -178,6 +178,81 @@ pub unsafe extern "C" fn mnf_password_seen(field: *mut Field) {
     }
 }
 
+fn read<'a>(r: &MnfReading, before: Option<&'a str>) -> Reading<'a> {
+    let after = match r.after_state {
+        1 => Some(None),
+        2 => char::from_u32(r.after).map(Some),
+        _ => None,
+    };
+    Reading {
+        secure_input: answer(r.secure_input),
+        password: answer(r.password),
+        document_access: answer(r.document_access),
+        selection: (r.has_selection != 0).then_some((r.caret, r.selection_len)),
+        before,
+        after,
+        distrusted: r.distrusted != 0,
+        terminal: r.terminal != 0,
+        hidden_input: answer(r.hidden_input),
+        browser: r.browser != 0,
+        lagging: r.lagging != 0,
+        idle: r.idle != 0,
+        keeps_old_answer: r.keeps_old_answer != 0,
+        address_bar: r.address_bar != 0,
+        shift: r.shift != 0,
+    }
+}
+
+/// A word changed around the caret. Both texts are given back with [`mnf_edit_free`].
+#[repr(C)]
+pub struct MnfInWord {
+    pub before_utf16: usize,
+    pub after_utf16: usize,
+    pub before: MnfText,
+    pub after: MnfText,
+}
+
+/// A key typed right before a letter: [`REPLACE`] when it changes the tone of the word around the
+/// caret, else the key is for [`mnf_key`]. `after` is the text from the caret on; `clicked`:
+/// whether there was a click since the last key typed.
+///
+/// # Safety
+/// As [`mnf_key`]; `after` points to `after_len` units or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_in_word(
+    field: *mut Field,
+    key: u32,
+    reading: *const MnfReading,
+    after: *const u16,
+    after_len: usize,
+    clicked: u8,
+    out: *mut MnfInWord,
+) -> i32 {
+    let (Some(field), Some(r)) = (unsafe { field.as_mut() }, unsafe { reading.as_ref() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let (before, after) = unsafe { (text(r.before, r.before_len), text(after, after_len)) };
+        let (Some(ch), Some(after)) = (char::from_u32(key), after) else { return PASS };
+        let Some(edit) = field.in_word(ch, &read(r, before.as_deref()), &after, clicked != 0) else { return PASS };
+        let hand = |text: String| {
+            let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+            let len = units.len();
+            MnfText { text: Box::into_raw(units) as *mut u16, len }
+        };
+        unsafe {
+            out.write(MnfInWord {
+                before_utf16: edit.before_utf16,
+                after_utf16: edit.after_utf16,
+                before: hand(edit.before),
+                after: hand(edit.after),
+            })
+        };
+        REPLACE
+    })
+}
+
 /// # Safety
 /// As [`mnf_free`]. `reading.before` points to `before_len` units or is
 /// null. `out` points to an `MnfEdit`, written only when [`REPLACE`] is
@@ -202,28 +277,7 @@ pub unsafe extern "C" fn mnf_key(
             _ => return ERROR,
         };
         let before = unsafe { text(r.before, r.before_len) };
-        let after = match r.after_state {
-            1 => Some(None),
-            2 => char::from_u32(r.after).map(Some),
-            _ => None,
-        };
-        let reading = Reading {
-            secure_input: answer(r.secure_input),
-            password: answer(r.password),
-            document_access: answer(r.document_access),
-            selection: (r.has_selection != 0).then_some((r.caret, r.selection_len)),
-            before: before.as_deref(),
-            after,
-            distrusted: r.distrusted != 0,
-            terminal: r.terminal != 0,
-            hidden_input: answer(r.hidden_input),
-            browser: r.browser != 0,
-            lagging: r.lagging != 0,
-            idle: r.idle != 0,
-            keeps_old_answer: r.keeps_old_answer != 0,
-            address_bar: r.address_bar != 0,
-            shift: r.shift != 0,
-        };
+        let reading = read(r, before.as_deref());
         let outcome = match key {
             Some(key) => field.key(key, &reading),
             None if key_kind == KEY_LOCK => field.lock_tap(&reading),

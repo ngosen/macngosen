@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 42
+#define MNF_ABI_VERSION 43
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -109,6 +109,20 @@ typedef struct {
     uint16_t *text;
     size_t len;
 } MnfText;
+
+// A word changed around the caret, which stays between the two parts. Free both texts with
+// mnf_edit_free.
+typedef struct {
+    size_t before_utf16;
+    size_t after_utf16;
+    MnfText before;
+    MnfText after;
+} MnfInWord;
+
+// A key typed right before a letter: MNF_REPLACE when it changes the tone of the word around the
+// caret, else the key is for mnf_key. `after`: the text from the caret on. `clicked`: whether
+// there was a click since the last key typed.
+int32_t mnf_in_word(MnfField *field, uint32_t key, const MnfReading *reading, const uint16_t *after, size_t after_len, uint8_t clicked, MnfInWord *out);
 
 MnfConsole *mnf_console_new(void);
 void mnf_console_free(MnfConsole *console);

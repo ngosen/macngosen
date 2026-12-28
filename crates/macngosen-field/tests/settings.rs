@@ -1521,6 +1521,80 @@ fn a_key_moved_back_that_does_not_show_stops_the_edits() {
     assert_eq!(field.keys("s ddi "), "truowc s ddi ");
 }
 
+/// `|` is the caret, put there by an arrow or a click. The keys, each with what it leaves; None
+/// where the key is typed as a letter.
+fn in_word(place: &str, keys: &str, change: impl Fn(&mut Reading)) -> String {
+    let (before, after) = place.split_once('|').unwrap();
+    let (mut before, mut after) = (before.to_owned(), after.to_owned());
+    let mut field = Field::new();
+    field.moved();
+    for ch in keys.chars() {
+        let mut reading = Reading {
+            secure_input: Answer::No,
+            password: Answer::No,
+            document_access: Answer::Yes,
+            selection: Some((before.encode_utf16().count() as u64, 0)),
+            before: Some(&before),
+            after: Some(after.chars().next()),
+            distrusted: false,
+            terminal: false,
+            hidden_input: Answer::No,
+            browser: false,
+            lagging: false,
+            idle: false,
+            keeps_old_answer: false,
+            address_bar: false,
+            shift: false,
+        };
+        change(&mut reading);
+        let Some(edit) = field.in_word(ch, &reading, &after, false) else {
+            assert_eq!(field.key(Key::Char(ch), &reading), Outcome::Pass);
+            before.push(ch);
+            continue;
+        };
+        let units: Vec<u16> = before.encode_utf16().collect();
+        before = String::from_utf16(&units[..units.len() - edit.before_utf16]).unwrap() + &edit.before;
+        let units: Vec<u16> = after.encode_utf16().collect();
+        after = edit.after + &String::from_utf16(&units[edit.after_utf16..]).unwrap();
+    }
+    format!("{before}|{after}")
+}
+
+#[test]
+fn a_tone_key_in_mid_word_changes_the_tone_and_keeps_the_caret() {
+    let _one = with("Telex", false);
+    let typed = |place: &str, keys: &str| in_word(place, keys, |_| ());
+    assert_eq!(typed("x nh|anh y", "s"), "x nh|ánh y");
+    assert_eq!(typed("😀 nh|anh", "s"), "😀 nh|ánh");
+    assert_eq!(typed("hoa|n.", "f"), "hoà|n.");
+    // Another tone, and none.
+    assert_eq!(typed("nh|anh", "sf"), "nh|ành");
+    assert_eq!(typed("nh|ánh", "z"), "nh|anh");
+    // The same key again takes it back and is typed; what follows are letters.
+    assert_eq!(typed("nh|anh", "ss"), "nhs|anh");
+    assert_eq!(typed("nh|anh", "sss"), "nhss|anh");
+    // Typed on at the same spot, a letter is meant; nor is a word that takes no tone changed.
+    assert_eq!(typed("|anh", "nhs"), "nhs|anh");
+    assert_eq!(typed("str|ng", "s"), "strs|ng");
+}
+
+#[test]
+fn a_tone_key_in_mid_word_is_a_letter_where_the_text_is_not_to_be_changed() {
+    let _one = with("Telex", false);
+    let changes: [fn(&mut Reading); 6] = [
+        |r| r.terminal = true,
+        |r| r.address_bar = true,
+        |r| r.keeps_old_answer = true,
+        |r| r.password = Answer::Yes,
+        |r| r.secure_input = Answer::Yes,
+        |r| r.before = None,
+    ];
+    for (place, change) in changes.into_iter().enumerate() {
+        assert_eq!(in_word("nh|anh", "s", change), "nhs|anh", "place {place}");
+    }
+    assert_eq!(in_word("/nh|anh", "s", |_| ()), "/nhs|anh");
+}
+
 #[test]
 fn a_tap_after_the_first_letter_keeps_it_in_a_field_just_emptied() {
     let _one = with("Telex", false);

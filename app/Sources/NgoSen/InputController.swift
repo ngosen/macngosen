@@ -1308,6 +1308,7 @@ final class InputController: IMKInputController {
         let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()
         let named = browser && Self.barNamesNothing.contains(client.bundleIdentifier() ?? "")
         let bar = browser && (named ? !Self.isPage(client) : AddressBar.known(for: front?.processIdentifier ?? 0))
+        var inWord = false
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
                 secure_input: IsSecureEventInputEnabled() && !blind ? 1 : 0,
@@ -1329,8 +1330,19 @@ final class InputController: IMKInputController {
                 keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 address_bar: bar ? 1 : 0,
                 shift: shift ? 1 : 0)
+            if case .char(let scalar) = key {
+                let clicked = clicksTyped != DocsPage.clicks
+                clicksTyped = DocsPage.clicks
+                if hasCaret, selection.length == 0, after.state == 2, let next = Unicode.Scalar(after.value), next.properties.isAlphabetic,
+                    changeInWord(scalar, at: caret, &reading, clicked: clicked, in: client)
+                {
+                    inWord = true
+                    return MNF_REPLACE
+                }
+            }
             return mnf_key(field, kind, value, &reading, &edit)
         }
+        if inWord { return true }
         // A key that met a selection: a suggestion, if this is the address bar.
         if browser, !named, hasCaret, selection.length > 0, let pid = front?.processIdentifier { AddressBar.ask(pid) }
         if shapes, browser { log.notice("bar: \(bar ? 1 : 0, privacy: .public)") }
@@ -1450,6 +1462,56 @@ final class InputController: IMKInputController {
             actual.location != NSNotFound, actual.location + actual.length == caret,
             text.utf16.count == actual.length
         else { return nil }
+        return text
+    }
+
+    /// Clicks up to the last key typed into a field that is read.
+    private var clicksTyped = DocsPage.clicks
+
+    /// Measured. No browser: a page's code editor (Monaco) takes the change of the text after the
+    /// caret for typed text, and nothing tells it from an ordinary box.
+    private static let marksInWord: Set<String> = ["com.apple.TextEdit", "com.apple.Notes"]
+
+    /// A tone key typed inside a word (`nh|anh` and `s`): the word changed around the caret, which
+    /// stays where it is. True when the key was used up.
+    private func changeInWord(_ key: Unicode.Scalar, at caret: Int, _ reading: inout MnfReading, clicked: Bool, in client: IMKTextInput) -> Bool {
+        guard Self.marksInWord.contains(client.bundleIdentifier() ?? "") else { return false }
+        let after = Array(wordAfter(caret, in: client).utf16)
+        var edit = MnfInWord()
+        guard mnf_in_word(field, key.value, &reading, after, after.count, clicked ? 1 : 0, &edit) == MNF_REPLACE else { return false }
+        defer {
+            mnf_edit_free(edit.before.text, edit.before.len)
+            mnf_edit_free(edit.after.text, edit.after.len)
+        }
+        let head = String(utf16CodeUnits: edit.before.text, count: edit.before.len)
+        let tail = String(utf16CodeUnits: edit.after.text, count: edit.after.len)
+        let start = caret - edit.before_utf16
+        guard start >= 0 else { return false }
+        // The caret stays at the end of the first edit, but goes with marked text.
+        client.insertText(tail, replacementRange: NSRange(location: start, length: edit.before_utf16 + edit.after_utf16))
+        client.setMarkedText(
+            head, selectionRange: NSRange(location: head.utf16.count, length: 0), replacementRange: NSRange(location: start, length: 0))
+        client.insertText(head, replacementRange: NSRange(location: NSNotFound, length: 0))
+        log.notice("tone in mid-word")
+        return true
+    }
+
+    /// The text from the caret to the end of the word at least. Asked for more than there is, a
+    /// field may answer nothing.
+    private func wordAfter(_ caret: Int, in client: IMKTextInput) -> String {
+        func read(_ length: Int) -> String? {
+            var actual = NSRange(location: NSNotFound, length: 0)
+            guard let text = client.string(from: NSRange(location: caret, length: length), actualRange: &actual), actual.location == caret,
+                !text.isEmpty
+            else { return nil }
+            return text
+        }
+        func ends(_ text: String) -> Bool { text.unicodeScalars.contains { !$0.properties.isAlphabetic } }
+        guard var length = [32, 16, 8, 4, 2, 1].first(where: { read($0) != nil }), var text = read(length) else { return "" }
+        while !ends(text), length < 32, let more = read(length + 1), more.utf16.count > text.utf16.count {
+            length += 1
+            text = more
+        }
         return text
     }
 

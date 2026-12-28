@@ -84,7 +84,10 @@ brings an English word back (`end_line`), sent with it as one text, since a key 
 (`LockWordKey`: ctrl, shift or off) keeps the word as it is shown; the input method asks macOS for
 modifier events for that, and the shared tap rule decides what a tap is. Where the field is edited in
 place and answers at once, further taps at the same place swap the word between its marks and the keys typed
-(`lock_tap`: the field is read at the tap, since the word followed is a key behind); elsewhere a tap only keeps it. The charset typed
+(`lock_tap`: the field is read at the tap, since the word followed is a key behind); elsewhere a tap only keeps it. A tone key typed inside a word the caret was put into (`nh|anh` and `s`) changes
+that word's tone and leaves the caret; the same key again takes it back and is typed (`in_word`, with the shared rule). Only in TextEdit and Notes
+(28/12/2026): ordinary boxes of Safari, Chrome and Firefox took it, but Monaco in a page wrote the word twice (`nhánhanh`) in all three, and
+nothing tells the two apart. The charset typed
 (`OutputCharset`: Unicode, TCVN3 or VNI Windows, also per application in its rule) is the
 engine's; a terminal is typed in Unicode whatever is stored, so the one set of settings the
 process has is switched as keys go to a terminal and back. The input method never uses the network. Once a day

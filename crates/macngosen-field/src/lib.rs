@@ -33,6 +33,17 @@ pub enum Answer {
     Unknown,
 }
 
+/// A word changed around the caret, which stays between the two parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InWord {
+    /// How much of the word before and after the caret is replaced.
+    pub before_utf16: usize,
+    pub after_utf16: usize,
+    /// What replaces them.
+    pub before: String,
+    pub after: String,
+}
+
 /// What the shell read from the field for one key.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading<'a> {
@@ -237,6 +248,10 @@ pub struct Field {
     recent: String,
     /// The text since the last space: a word that starts with `/` is typed as it is.
     slash: SlashRun,
+    /// The caret was put where it is, and nothing was typed since.
+    placed: bool,
+    /// The word a tone key just changed around the caret, and the caret.
+    retoned: Option<(wingosen_typing::Retoned, u64)>,
     /// The settings changes this field has taken up.
     settings_seen: u64,
 }
@@ -281,6 +296,8 @@ impl Field {
             unseen: None,
             recent: String::new(),
             slash: SlashRun::default(),
+            placed: false,
+            retoned: None,
         }
     }
 
@@ -340,6 +357,8 @@ impl Field {
 
     /// The caret may have moved without a key this crate saw.
     pub fn moved(&mut self) {
+        self.placed = true;
+        self.retoned = None;
         self.symbols.forget();
         self.slash.moved();
         self.quick.forget();
@@ -431,6 +450,7 @@ impl Field {
     /// the shorter word; an edit still pending can no longer be checked
     /// against the text it should have left.
     pub fn erased(&mut self) {
+        self.retoned = None;
         self.symbols.key(RunKey::Back, raw_after_slash_on());
         self.slash.back();
         self.capital.key(CapitalKey::Other, settings::capitals());
@@ -478,6 +498,8 @@ impl Field {
             self.word.reload();
             self.moved();
         }
+        self.placed = false;
+        self.retoned = None;
         // A key typed while a modifier is held makes its release no tap.
         self.tap.down(wingosen_typing::TapKey::Other, 0);
         let mut outcome = match self.behind_key(key, reading) {
@@ -819,6 +841,43 @@ impl Field {
         let mut outcome = Outcome::Replace(edit);
         self.shorten_read_back(&mut outcome);
         outcome
+    }
+
+    /// A key typed with the caret inside a word: what is before and after the caret when the key
+    /// is a tone of that word (`nh|anh` and `s`), or the same key again, which takes the tone back
+    /// and is typed. `after` is the text from the caret to the end of the word at least. Only
+    /// where the caret was put there; typed on at the same spot, a letter is meant. None leaves
+    /// the key to [`Field::key`].
+    pub fn in_word(&mut self, ch: char, reading: &Reading, after: &str, clicked: bool) -> Option<InWord> {
+        let last = self.retoned.take().filter(|(_, at)| !clicked && reading.selection == Some((*at, 0)));
+        if !(self.placed || clicked) || reading.terminal || reading.address_bar || reading.keeps_old_answer {
+            return None;
+        }
+        if self.pending.is_some() || self.settings_seen != settings::changes() {
+            return None;
+        }
+        settings::type_unicode(false);
+        // That a letter follows is what is wanted here.
+        let (text, caret) = self.may_edit(&Reading { after: Some(None), ..*reading }, false).ok()?;
+        if self.after_slash(text, caret) {
+            return None;
+        }
+        let around = wingosen_typing::retone_around(text, after, ch, last.as_ref().map(|(word, _)| word))?;
+        let cut = around.new.char_indices().nth(around.caret).map_or(around.new.len(), |(at, _)| at);
+        let units = |text: &str| text.encode_utf16().count();
+        let edit = InWord {
+            before_utf16: units(&around.before),
+            after_utf16: units(&around.after),
+            before: around.new[..cut].to_owned(),
+            after: around.new[cut..].to_owned(),
+        };
+        self.tap.down(wingosen_typing::TapKey::Other, 0);
+        self.moved();
+        let at = caret - edit.before_utf16 as u64 + units(&edit.before) as u64;
+        // A tone taken back typed a letter: the next one is typed after it.
+        self.placed = around.retoned.is_some();
+        self.retoned = around.retoned.map(|word| (word, at));
+        Some(edit)
     }
 
     /// Follows the key for abbreviations with a digit or a symbol: Some with the keys typed since

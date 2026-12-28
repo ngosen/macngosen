@@ -223,7 +223,10 @@ while the page is busy drawing, cuts the end off (xtermjs/xterm.js#6275 is the o
 that place was right in 5 of 5 idle runs). Not to be worked around here: nothing an input method can ask shows
 that the page has caught up, and the caret it reads stands still while a key is held. With the Accessibility permission nothing is lost there. A key typed before the pressed Backspaces but still waiting reaches the
 terminal first and lost its letter to them (`doòg` for `dòng`, 6 of 24 words at 90 ms a key on that machine): `pressed.rs` follows the
-line shown and the line wanted, and presses the difference once the pressed keys are back. Measured there: only pressed Backspaces come
+line shown and the line wanted, and presses the difference once the pressed keys are back. xterm.js types a
+key as it goes down except a space and A to Z, which it leaves to an event that never comes for a key taken here: those are not erased (28/12/2026; until
+then a space that changed a word and every capital with a mark took one character too many). Pressed keys carry no modifiers: with Shift still held,
+Alacritty lost a character of the text. Measured there: only pressed Backspaces come
 back to the input method, no key that types text and no change of modifiers, so the last letter is typed twice and the Backspace that
 takes the second one tells that the text is in. A pressed key of several characters is sent by xterm.js from a timer, after the keys that
 follow, so each letter has a key of its own. Open: an Enter that comes right after the key with the mark, or while a word is put right,

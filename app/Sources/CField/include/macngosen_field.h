@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MNF_ABI_VERSION 43
+#define MNF_ABI_VERSION 44
 #define MNF_PASS 0
 #define MNF_REPLACE 1
 #define MNF_ERROR (-1)
@@ -124,6 +124,13 @@ typedef struct {
 // there was a click since the last key typed.
 int32_t mnf_in_word(MnfField *field, uint32_t key, const MnfReading *reading, const uint16_t *after, size_t after_len, uint8_t clicked, MnfInWord *out);
 
+// The template a Space writes out now: MNF_REPLACE with delete_utf16 and the text in `out`, else the
+// Space is for mnf_key. Free the text with mnf_edit_free.
+int32_t mnf_template(MnfField *field, const MnfReading *reading, MnfEdit *out);
+// How a text of several lines goes into the box with the focus: 0 not at all, 1 as one text, 2 as
+// one text with the caret to be brought behind it. `focused`: its role and class names.
+uint8_t mnf_lines(const char *bundle, const char *focused);
+
 MnfConsole *mnf_console_new(void);
 void mnf_console_free(MnfConsole *console);
 void mnf_console_forget(MnfConsole *console);
@@ -213,13 +220,16 @@ char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const cha
 char *mnf_undo_restore(const char *before, const char *restored, const char *now);
 
 // Takes up the table of abbreviations (a line each: abbreviation, tab, text)
-// as the stored settings switch it.
-void mnf_macros(const char *stored, const char *table);
+// as the stored settings switch it. 1 when it is on and has a text of several lines.
+uint8_t mnf_macros(const char *stored, const char *table);
 // The table's editing, in Rust. Strings returned go to mnf_string_free.
-// View: JSON {button, usable, hint, count, rows}; `editing` null when adding.
+// View: JSON {button, usable, hint, template, count, rows}; `editing` null when adding.
 char *mnf_macro_view(const char *table, const char *editing, const char *key, const char *text, const char *wanted);
 // What to say, a line break, the new table; put gives null for a line that is not usable.
 char *mnf_macro_put(const char *table, const char *editing, const char *key, const char *text);
+// The sheet of a template: JSON {usable, changed, problem, in_key, size}; `opened` null for a new one.
+char *mnf_template_view(const char *table, const char *opened, const char *key, const char *text);
+char *mnf_template_put(const char *table, const char *opened, const char *key, const char *text);
 char *mnf_macro_without(const char *table, const char *key);
 // "ok", what to say and the table on lines of their own; or "no" and why.
 char *mnf_macro_import(const char *table, const uint8_t *bytes, size_t len, const char *name);

@@ -150,16 +150,23 @@ enum Stored {
         }
     }
 
-    /// The table of abbreviations: a line each, the abbreviation, a tab and its text.
+    /// The table of abbreviations: a line each, the abbreviation, a tab and its text. What earlier
+    /// releases cannot hold has a list of its own, and travels after the others with a tab before it.
+    static let templatesKey = "MacroTemplates"
     static let macrosKey = "MacroTable"
 
     static func macros() -> String {
-        (defaults.stringArray(forKey: macrosKey) ?? []).filter { !$0.contains("\n") }.map { $0 + "\n" }.joined()
+        [(macrosKey, ""), (templatesKey, "\t")].map { key, mark in
+            (defaults.stringArray(forKey: key) ?? []).filter { !$0.contains("\n") }.map { mark + $0 + "\n" }.joined()
+        }.joined()
     }
 
     static func write(macros: String) {
         let lines = macros.split(separator: "\n").map(String.init)
-        if lines.isEmpty { defaults.removeObject(forKey: macrosKey) } else { defaults.set(lines, forKey: macrosKey) }
+        let lists = [macrosKey: lines.filter { !$0.hasPrefix("\t") }, templatesKey: lines.filter { $0.hasPrefix("\t") }.map { String($0.dropFirst()) }]
+        for (key, list) in lists {
+            if list.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(list, forKey: key) }
+        }
     }
 
     /// The user's own words, in the name Ngó Sen on Windows stores them under.
@@ -306,6 +313,7 @@ final class MacroWatch: NSObject {
     override private init() {
         super.init()
         Stored.defaults.addObserver(self, forKeyPath: Stored.macrosKey, options: [], context: nil)
+        Stored.defaults.addObserver(self, forKeyPath: Stored.templatesKey, options: [], context: nil)
         Stored.defaults.addObserver(self, forKeyPath: Stored.wordsKey, options: [], context: nil)
     }
 
@@ -320,7 +328,7 @@ final class MacroWatch: NSObject {
         // A change the notification did not bring is still seen within seconds.
         if !stale, given == lines, Date().timeIntervalSince(read) < 3 { return }
         (stale, given, read) = (false, lines, Date())
-        mnf_macros(lines, Stored.macros())
+        LinesBox.wanted = mnf_macros(lines, Stored.macros()) == 1
         mnf_chat(lines, Stored.chatFile)
         mnf_words(lines, Stored.words())
         mnf_guess(lines, Stored.shipped("diacritics.timsen"), Stored.shipped("diacritics.names"), Stored.learnedFile)

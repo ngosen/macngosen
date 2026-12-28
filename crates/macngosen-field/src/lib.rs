@@ -17,6 +17,7 @@ pub mod plain;
 pub mod pressed;
 mod reopen;
 mod screen;
+pub mod several;
 pub mod settings;
 mod switch;
 pub mod tty;

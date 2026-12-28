@@ -23,6 +23,7 @@ func store(_ state: String) {
 defaults.set("VNI", forKey: "InputMethod")
 defaults.set(1, forKey: "ShortOnsets")
 defaults.set(["vn\tViệt Nam", "a\\nb\tmột\\nhai"], forKey: "MacroTable")
+defaults.set(["1\tstk\tmột\\nhai\\\\"], forKey: "MacroTemplates")
 defaults.set(["com.apple.textedit\toff\t\t\tTextEdit"], forKey: "AppRules")
 defaults.set(["đã mã hoá\\nxuống dòng"], forKey: "ListOfALaterVersion")
 let first = stored()

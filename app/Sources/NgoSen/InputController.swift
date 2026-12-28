@@ -282,7 +282,11 @@ final class InputController: IMKInputController {
             case .pass: return false
             case .taken: return true
             case .insert(let text):
-                if !text.isEmpty { client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+                // Typed without the field that is read, if one is.
+                if !text.isEmpty {
+                    mnf_moved(field)
+                    client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+                }
                 return true
             }
         }
@@ -298,6 +302,7 @@ final class InputController: IMKInputController {
             log.notice("plain: \(listed ? "on" : "off", privacy: .public)")
         }
         if listed { return false }
+        if case .char? = typedKey(event) { LinesBox.askSoon() } else if event.keyCode != backspace { LinesBox.moved() }
         idle = Date().timeIntervalSince(lastKey) > Self.pause
         lastKey = Date()
         inPlace = false
@@ -1107,6 +1112,7 @@ final class InputController: IMKInputController {
             var held = event.modifierFlags.intersection([.capsLock, .shift, .control, .option, .command, .function, .numericPad])
             // Caps Lock changes nothing about these, and the system adds the function flag itself.
             if code == LineKey.erase.code || code == InputController.carrier.code { held.subtract([.capsLock, .function]) }
+            if code == InputController.toEnd.code || code == InputController.back.code { held.subtract(.capsLock) }
             flags = held.rawValue
             if case .char(let scalar)? = typed { char = scalar.value } else { char = nil }
         }
@@ -1116,6 +1122,10 @@ final class InputController: IMKInputController {
 
     /// F20: on no Mac keyboard, and typed by nobody.
     private static let carrier = LineKey(code: 90)
+
+    /// Command and the arrow down: the end of the text.
+    private static let toEnd = LineKey(code: 125, flags: NSEvent.ModifierFlags([.command, .function, .numericPad]).rawValue)
+    private static let back = LineKey(code: 123, flags: NSEvent.ModifierFlags([.function, .numericPad]).rawValue)
 
     /// One for the process: a key may come back to another session than the one that posted it.
     private static let line = KeyLine<LineKey>(erase: .erase, carrier: carrier) { key in
@@ -1131,7 +1141,9 @@ final class InputController: IMKInputController {
     /// Posted keys come back within a few milliseconds. Nothing must wait for one that does not.
     private static func watchLine() {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [steps = line.steps] in
-            guard !line.idle, line.steps == steps else { return }
+            guard !line.idle else { return }
+            // Keys typed meanwhile count as steps too: with this look gone, a lost key would hold them for good.
+            guard line.steps == steps else { return watchLine() }
             Logger(subsystem: "io.github.ngosen.inputmethod", category: "session").notice("line: stalled")
             line.giveUp()
         }
@@ -1308,6 +1320,8 @@ final class InputController: IMKInputController {
         let browser = Self.chromium.contains(client.bundleIdentifier() ?? "") && front?.bundleIdentifier == client.bundleIdentifier()
         let named = browser && Self.barNamesNothing.contains(client.bundleIdentifier() ?? "")
         let bar = browser && (named ? !Self.isPage(client) : AddressBar.known(for: front?.processIdentifier ?? 0))
+        var place = LinesBox.Place.none
+        if case .char(" ") = key, front?.bundleIdentifier == client.bundleIdentifier() { place = LinesBox.place(in: front?.processIdentifier ?? 0) }
         var inWord = false
         let verdict = withUnits(before) { units, count in
             var reading = MnfReading(
@@ -1330,6 +1344,10 @@ final class InputController: IMKInputController {
                 keeps_old_answer: Self.keepsOldAnswer.contains(client.bundleIdentifier() ?? "") ? 1 : 0,
                 address_bar: bar ? 1 : 0,
                 shift: shift ? 1 : 0)
+            if place.takesLines, writeTemplate(at: caret, &reading, tail: place.tail, in: client) {
+                inWord = true
+                return MNF_REPLACE
+            }
             if case .char(let scalar) = key {
                 let clicked = clicksTyped != DocsPage.clicks
                 clicksTyped = DocsPage.clicks
@@ -1493,6 +1511,29 @@ final class InputController: IMKInputController {
             head, selectionRange: NSRange(location: head.utf16.count, length: 0), replacementRange: NSRange(location: start, length: 0))
         client.insertText(head, replacementRange: NSRange(location: NSNotFound, length: 0))
         log.notice("tone in mid-word")
+        return true
+    }
+
+    /// A Space after the abbreviation of a template: its lines are written, the space after them.
+    /// `tail`: how many characters stand after the caret where the caret has to be brought behind the
+    /// text with pressed keys. True when the key was used up.
+    private func writeTemplate(at caret: Int, _ reading: inout MnfReading, tail: Int?, in client: IMKTextInput) -> Bool {
+        var edit = MnfEdit()
+        guard Self.line.idle, mnf_template(field, &reading, &edit) == MNF_REPLACE else { return false }
+        defer { mnf_edit_free(edit.insert, edit.insert_len) }
+        guard edit.delete_utf16 <= caret else { return false }
+        let text = String(utf16CodeUnits: edit.insert, count: edit.insert_len) + " "
+        let place = NSRange(location: caret - edit.delete_utf16, length: edit.delete_utf16)
+        client.insertText(text, replacementRange: place)
+        log.notice("template: written, after the caret \(tail ?? -1, privacy: .public)")
+        guard let tail else { return true }
+        // Measured in Zalo 26.12.20: the caret stays in the first line. Lines written one by one, with
+        // Shift and Return between them, lose text: the box ends the session at each new line.
+        mnf_console_forget(console)
+        Self.line.hold()
+        LinesBox.settled(length: text.filter { !$0.isNewline }.utf16.count, tail: tail) {
+            Self.line.press([(Self.toEnd, 1)] + (tail > 0 ? [(Self.back, tail)] : []))
+        }
         return true
     }
 

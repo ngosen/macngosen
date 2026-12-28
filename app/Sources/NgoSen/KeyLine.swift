@@ -39,6 +39,8 @@ final class KeyLine<Key: Equatable> {
     private var passed = 0
     private var text = ""
     private var held: [Key] = []
+    /// Keys still to be pressed before anything that waits is worked off.
+    private var more: ArraySlice<(key: Key, count: Int)> = []
     private(set) var idle = true
     /// Moves on with every step: a line that stands still is found by it.
     private(set) var steps = 0
@@ -66,6 +68,19 @@ final class KeyLine<Key: Equatable> {
     /// `erase` characters go, `text` comes.
     func replace(erase count: Int, text: String) { send(erase, count, then: text) }
 
+    /// What the user types waits until `press`.
+    func hold() {
+        idle = false
+        steps += 1
+    }
+
+    /// Presses each key so often, one kind after the other; what the user types meanwhile waits.
+    func press(_ keys: [(key: Key, count: Int)]) {
+        guard let first = keys.first else { return }
+        more = keys.dropFirst()
+        send(first.key, first.count, then: "")
+    }
+
     private func send(_ key: Key, _ count: Int, then text: String) {
         idle = false
         steps += 1
@@ -84,6 +99,10 @@ final class KeyLine<Key: Equatable> {
             }
         }
         posted = nil
+        if let next = more.popFirst() {
+            send(next.key, next.count, then: "")
+            return ""
+        }
         idle = true
         var out = text
         while !held.isEmpty {
@@ -109,6 +128,7 @@ final class KeyLine<Key: Equatable> {
     func giveUp() {
         let left = held
         held = []
+        more = []
         posted = nil
         idle = true
         steps += 1

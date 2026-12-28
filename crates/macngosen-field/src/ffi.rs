@@ -8,7 +8,7 @@ use crate::standin::StandIn;
 use crate::{Answer, Edit, Field, Key, Outcome, Reading, Written, tty};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub const ABI_VERSION: u32 = 43;
+pub const ABI_VERSION: u32 = 44;
 /// Returned by [`mnf_key`]: the key goes to the application.
 pub const PASS: i32 = 0;
 /// Returned by [`mnf_key`]: make the edit in `out`, then call [`mnf_written`].
@@ -251,6 +251,40 @@ pub unsafe extern "C" fn mnf_in_word(
         };
         REPLACE
     })
+}
+
+/// The template a Space writes out now ([`Field::template`]): [`REPLACE`] when there is one, with
+/// `delete_utf16` and the text in `out`, else the Space is for [`mnf_key`]. Nothing is read back.
+///
+/// # Safety
+/// As [`mnf_key`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_template(field: *mut Field, reading: *const MnfReading, out: *mut MnfEdit) -> i32 {
+    let (Some(field), Some(r)) = (unsafe { field.as_mut() }, unsafe { reading.as_ref() }) else { return ERROR };
+    if out.is_null() {
+        return ERROR;
+    }
+    guard(|| {
+        let before = unsafe { text(r.before, r.before_len) };
+        let Some(template) = field.template(&read(r, before.as_deref())) else { return PASS };
+        let units = template.lines.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+        let insert_len = units.len();
+        let insert = Box::into_raw(units) as *mut u16;
+        let edit = MnfEdit { delete_utf16: template.delete_utf16, delete_after_utf16: 0, insert, insert_len, read_back_utf16: 0, pass_key: 0 };
+        unsafe { out.write(edit) };
+        REPLACE
+    })
+}
+
+/// How a text of several lines goes into the box with the focus ([`crate::several::Lines`]).
+/// `focused`: its role and class names, separated by spaces.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_lines(bundle: *const std::ffi::c_char, focused: *const std::ffi::c_char) -> u8 {
+    let (bundle, focused) = unsafe { (c_text(bundle), c_text(focused)) };
+    crate::several::lines(bundle.unwrap_or(""), focused) as u8
 }
 
 /// # Safety
@@ -977,17 +1011,53 @@ pub unsafe extern "C" fn mnf_undo_restore(
 }
 
 /// Takes up the table of abbreviations (a line each: the abbreviation, a tab, its text) as the
-/// stored settings switch it.
+/// stored settings switch it. 1 when it is on and has a text of several lines.
 ///
 /// # Safety
 /// Each pointer is null or points to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_macros(stored: *const std::ffi::c_char, table: *const std::ffi::c_char) {
+pub unsafe extern "C" fn mnf_macros(stored: *const std::ffi::c_char, table: *const std::ffi::c_char) -> u8 {
     let (stored, table) = unsafe { (c_text(stored), c_text(table)) };
-    let _ = catch_unwind(|| {
+    let several = catch_unwind(|| {
         let (on, capitalize) = macngosen_settings::macros_on(stored.unwrap_or(""));
         crate::settings::apply_macros(on, capitalize, table.unwrap_or(""));
+        on && macngosen_settings::templates::any(table.unwrap_or(""))
     });
+    several.unwrap_or(false) as u8
+}
+
+/// What the sheet of a template shows, as JSON (`macngosen_settings::templates::view`). `opened`:
+/// the abbreviation of the one open, null for a new one. Give the string back to
+/// `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_template_view(
+    table: *const std::ffi::c_char,
+    opened: *const std::ffi::c_char,
+    key: *const std::ffi::c_char,
+    text: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (table, opened, key, text) = unsafe { (c_text(table), c_text(opened), c_text(key), c_text(text)) };
+    let view = catch_unwind(|| macngosen_settings::templates::view(table.unwrap_or(""), opened, key.unwrap_or(""), text.unwrap_or("")));
+    owned(view.unwrap_or_default())
+}
+
+/// The table with a template saved, as [`mnf_macro_put`] gives it.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_template_put(
+    table: *const std::ffi::c_char,
+    opened: *const std::ffi::c_char,
+    key: *const std::ffi::c_char,
+    text: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (table, opened, key, text) = unsafe { (c_text(table), c_text(opened), c_text(key), c_text(text)) };
+    let done = catch_unwind(|| macngosen_settings::templates::put(table.unwrap_or(""), opened, key.unwrap_or(""), text.unwrap_or("")));
+    done.ok().flatten().map_or(std::ptr::null_mut(), |(table, said)| owned(format!("{said}\n{table}")))
 }
 
 /// What the fields over the table of abbreviations show, as JSON

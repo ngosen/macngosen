@@ -223,38 +223,12 @@ enum Stored {
     }
 
     /// Everything stored, as the backup code in Rust takes it.
-    static func state() -> String {
-        var all = ""
-        let plain = { (text: String) in !text.contains(where: { $0 == "\n" || $0 == "\t" }) }
-        for (name, value) in domain.sorted(by: { $0.key < $1.key }) {
-            switch value {
-            case let items as [String]:
-                for item in items where !item.contains("\n") { all += "l\t\(name)\t\(item)\n" }
-            case let text as String where plain(text):
-                all += "v\t\(name)\ttext\t\(text)\n"
-            case let number as NSNumber:
-                all += "v\t\(name)\tnumber\t\(number.intValue)\n"
-            default: break
-            }
-        }
-        for key in kept().split(separator: "\n") { all += "k\t\(key)\n" }
-        return all
-    }
+    static func state() -> String { StateText.write(domain, kept: kept()) }
 
     /// Stores `state` in place of what is stored now.
     static func write(state: String) {
-        var values: [String: Any] = [:], lists: [String: [String]] = [:], kept = ""
-        for line in state.split(separator: "\n") {
-            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            if parts.count == 2, parts[0] == "k" { kept += parts[1] + "\n" }
-            guard parts.count == 3 else { continue }
-            if parts[0] == "l" { lists[parts[1], default: []].append(parts[2]) }
-            let value = parts[2].split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            guard parts[0] == "v", value.count == 2 else { continue }
-            values[parts[1]] = value[0] == "number" ? (Int(value[1]) ?? 0) as Any : value[1] as Any
-        }
-        values.merge(lists) { _, list in list }
-        for name in domain.keys where values[name] == nil { defaults.removeObject(forKey: name) }
+        let (values, kept) = StateText.read(state)
+        for name in StateText.gone(from: domain, in: values) { defaults.removeObject(forKey: name) }
         for (name, value) in values where !own.contains(name) { defaults.set(value, forKey: name) }
         _ = mnf_chat_set_kept(chatFile, kept)
     }

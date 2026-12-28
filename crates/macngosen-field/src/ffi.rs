@@ -1,6 +1,7 @@
 //! The C interface the Swift shell calls. Text crosses as UTF-16, the units
 //! macOS counts in. Every call for one field comes from one thread.
 
+use crate::pressed::Pressed;
 use crate::console::{Console, Sent};
 use crate::memory::PasswordMemory;
 use crate::standin::StandIn;
@@ -392,6 +393,83 @@ pub unsafe extern "C" fn mnf_console_key(console: *mut Console, key: u32, app: i
     })
 }
 
+/// Follows the keys pressed for the user in a terminal: see [`Pressed`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mnf_pressed_new() -> *mut Pressed {
+    catch_unwind(|| Box::into_raw(Box::new(Pressed::default()))).unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `pressed` is null or came from [`mnf_pressed_new`] and was not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_free(pressed: *mut Pressed) {
+    if !pressed.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(pressed) })));
+    }
+}
+
+/// # Safety
+/// As [`mnf_pressed_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_forget(pressed: *mut Pressed) {
+    if let Some(pressed) = unsafe { pressed.as_mut() } {
+        let _ = catch_unwind(AssertUnwindSafe(|| pressed.forget()));
+    }
+}
+
+/// A character of the user's went to the terminal as it is; 0 for a Backspace.
+///
+/// # Safety
+/// As [`mnf_pressed_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_typed(pressed: *mut Pressed, key: u32) {
+    if let Some(pressed) = unsafe { pressed.as_mut() } {
+        let _ = catch_unwind(AssertUnwindSafe(|| match (key, char::from_u32(key)) {
+            (0, _) => pressed.erased(),
+            (_, Some(c)) => pressed.typed(c),
+            _ => pressed.forget(),
+        }));
+    }
+}
+
+/// An edit of [`mnf_console_key`]. `leaked`: the character the terminal types for its key all the
+/// same, or 0. [`REPLACE`]: press `out` now; [`PASS`]: it follows once the keys due are back.
+///
+/// # Safety
+/// As [`mnf_pressed_free`]. `text` is null or points to `len` readable units, `out` to an `MnfText`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_edit(pressed: *mut Pressed, leaked: u32, text: *const u16, len: usize, out: *mut MnfText) -> i32 {
+    let (Some(pressed), false, Some(text)) = (unsafe { pressed.as_mut() }, out.is_null(), unsafe { units(text, len) }) else {
+        return ERROR;
+    };
+    guard(|| {
+        let leaked = if leaked == 0 { None } else { char::from_u32(leaked) };
+        unsafe { hand_over(pressed.edit(leaked, &String::from_utf16_lossy(text)), out) }
+    })
+}
+
+/// A pressed Backspace is back. [`REPLACE`]: it was the last and keys got in between, press `out`.
+///
+/// # Safety
+/// As [`mnf_pressed_free`]. `out` points to an `MnfText`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_pressed_back(pressed: *mut Pressed, out: *mut MnfText) -> i32 {
+    let (Some(pressed), false) = (unsafe { pressed.as_mut() }, out.is_null()) else { return ERROR };
+    guard(|| unsafe { hand_over(pressed.back(), out) })
+}
+
+unsafe fn units<'a>(text: *const u16, len: usize) -> Option<&'a [u16]> {
+    (!text.is_null()).then(|| unsafe { std::slice::from_raw_parts(text, len) })
+}
+
+unsafe fn hand_over(text: Option<String>, out: *mut MnfText) -> i32 {
+    let Some(text) = text else { return PASS };
+    let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
+    let len = units.len();
+    unsafe { out.write(MnfText { text: Box::into_raw(units) as *mut u16, len }) };
+    REPLACE
+}
+
 /// The line up to the caret as the terminal shows it after the last key, `len` UTF-16 units;
 /// null when it could not be read.
 ///
@@ -422,19 +500,20 @@ pub unsafe extern "C" fn mnf_console_kept(console: *const Console) -> u8 {
 }
 
 /// `mnf_console_key` for a word composed as marked text: the erase
-/// characters in `out` shorten the composed word, not the field.
+/// characters in `out` shorten the composed word, not the field. `terminal`: 1 in a terminal.
 ///
 /// # Safety
 /// As [`mnf_console_key`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, out: *mut MnfText) -> i32 {
+pub unsafe extern "C" fn mnf_word_key(console: *mut Console, key: u32, terminal: u8, out: *mut MnfText) -> i32 {
     let Some(console) = (unsafe { console.as_mut() }) else { return ERROR };
     if out.is_null() {
         return ERROR;
     }
     guard(|| {
         let Some(ch) = char::from_u32(key) else { return ERROR };
-        match console.key(ch, || Answer::No) {
+        let no = || Answer::No;
+        match if terminal != 0 { console.terminal_key(ch, no) } else { console.key(ch, no) } {
             Sent::Pass => PASS,
             Sent::Text(text) => {
                 let units = text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice();
@@ -714,6 +793,26 @@ pub unsafe extern "C" fn mnf_restore(
         Ok(Err(why)) => format!("no\n{why}"),
         Err(_) => "no\nKhông khôi phục được. Mọi thứ vẫn như trước.".into(),
     })
+}
+
+/// A restore taken back (`macngosen_settings::undo_restore`): what to tell the user, a line break
+/// and the new state. Null when it failed. Give the string back to `mnf_string_free`.
+///
+/// # Safety
+/// Each pointer is null or points to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_undo_restore(
+    before: *const std::ffi::c_char,
+    restored: *const std::ffi::c_char,
+    now: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    let (Some(before), Some(restored), Some(now)) = (unsafe { (c_text(before), c_text(restored), c_text(now)) }) else {
+        return std::ptr::null_mut();
+    };
+    match catch_unwind(|| macngosen_settings::undo_restore(before, restored, now)) {
+        Ok((state, said)) => owned(format!("{said}\n{state}")),
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 /// Takes up the table of abbreviations (a line each: the abbreviation, a tab, its text) as the
@@ -1239,6 +1338,34 @@ pub unsafe extern "C" fn mnf_composed_letter(field: *mut Field, key: u32) -> u32
     let Some(field) = (unsafe { field.as_mut() }) else { return 0 };
     let Some(ch) = char::from_u32(key) else { return 0 };
     catch_unwind(AssertUnwindSafe(|| field.composed_letter(ch))).ok().flatten().map_or(0, |c| c as u32)
+}
+
+/// 1 when the bundle at `path` is an Electron application. Quick.
+///
+/// # Safety
+/// `path` is null or a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_is_electron(path: *const std::ffi::c_char) -> u8 {
+    unsafe { bundle_path(path) }.is_some_and(|p| crate::bundle::is_electron(&p)) as u8
+}
+
+/// 1 when the application at `path` is typed into by the rules of Chrome. Reads the whole bundle:
+/// not for the thread that handles keys.
+///
+/// # Safety
+/// As [`mnf_is_electron`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mnf_types_like_chrome(path: *const std::ffi::c_char) -> u8 {
+    let Some(path) = (unsafe { bundle_path(path) }) else { return 0 };
+    catch_unwind(|| crate::bundle::types_like_chrome(&path)).unwrap_or(false) as u8
+}
+
+/// # Safety
+/// As [`mnf_is_electron`].
+unsafe fn bundle_path(path: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = (!path.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(path) })?;
+    Some(std::ffi::OsStr::from_bytes(path.to_bytes()).into())
 }
 
 /// 1 when every word in the application is composed as marked text.

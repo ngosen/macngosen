@@ -203,7 +203,7 @@ struct CheckPage: View {
             Section("Gửi lỗi") {
                 SettingRow(
                     title: "Lưu nhật ký gõ",
-                    help: "Bấm ngay sau khi gõ bị lỗi, rồi gửi tệp đó. Tệp ghi việc bộ gõ làm trong 5 phút vừa qua, không có chữ đã gõ."
+                    help: "Bấm ngay sau khi gõ bị lỗi, rồi gửi tệp đó. Tệp ghi việc bộ gõ làm trong 15 phút vừa qua kèm thông tin máy, không có chữ đã gõ."
                 ) {
                     Button("Lưu nhật ký gõ…", action: saveLog)
                 }
@@ -309,6 +309,8 @@ struct AboutPage: View {
             }
             Section("Ghi công") {
                 Text("Lõi gõ ngosen-bamboo của Ngó Sen trên Linux (LGPL-2.1), dựa trên bamboo-core (MIT).")
+                Text("Danh sách từ tiếng Anh: Moby Words (phạm vi công cộng), Wikipedia và các dự án cùng nhà (CC BY-SA 4.0).")
+                Text("Bảng đoán dấu Tim Sen và danh sách chính tả: Wikipedia tiếng Việt (CC BY-SA 4.0), FineWeb-2 (ODC-By 1.0).")
                 Text("Ngó Sen phát hành theo giấy phép GNU GPL phiên bản 3.")
             }
         }

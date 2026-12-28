@@ -14,10 +14,10 @@
 // Backspace, asked only when mnf_can_take_back says 1: an edit that brings back
 // what the last word end changed, or MNF_PASS for one that erases as usual.
 #define MNF_KEY_BACKSPACE 2
-// UTF-16 units to read before the caret.
-#define MNF_READ_UTF16 128
-// How long an application gets to show an edit before it counts as lost.
-#define MNF_SETTLE_MS 200
+// UTF-16 units to read before the caret. Chromium answers nothing to a question for more than 100.
+#define MNF_READ_UTF16 96
+// How long an application gets to show an edit before it counts as lost: a busy one takes long.
+#define MNF_SETTLE_MS 2000
 
 typedef struct MnfField MnfField;
 
@@ -117,6 +117,20 @@ uint8_t mnf_app_hides_input(int32_t app);
 void mnf_console_erased(MnfConsole *console);
 // MNF_REPLACE: swallow the key and hand `out` to the terminal, then mnf_edit_free it.
 int32_t mnf_console_key(MnfConsole *console, uint32_t key, int32_t app, MnfText *out);
+
+// Edits made with pressed keys, put right when keys of the user's got in between.
+typedef struct MnfPressed MnfPressed;
+MnfPressed *mnf_pressed_new(void);
+void mnf_pressed_free(MnfPressed *pressed);
+void mnf_pressed_forget(MnfPressed *pressed);
+// A character that went to the terminal as it is; 0 for a Backspace.
+void mnf_pressed_typed(MnfPressed *pressed, uint32_t key);
+// An edit of mnf_console_key; `leaked`: the character its key types all the same, or 0.
+// MNF_REPLACE: press `out` now, then mnf_edit_free it. MNF_PASS: it follows by itself.
+int32_t mnf_pressed_edit(MnfPressed *pressed, uint32_t leaked, const uint16_t *text, size_t len, MnfText *out);
+// A pressed Backspace is back. MNF_REPLACE: the last one, and keys got in between: press `out`.
+int32_t mnf_pressed_back(MnfPressed *pressed, MnfText *out);
+
 // The line up to the caret as the terminal shows it after the last key; null when unreadable.
 void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 // What kept the last key from rewriting its word: 0 nothing, 1 hidden input, 2 the
@@ -124,7 +138,8 @@ void mnf_console_screen(MnfConsole *console, const uint16_t *line, size_t len);
 uint8_t mnf_console_kept(const MnfConsole *console);
 // The same for a word composed as marked text: the erase characters in
 // `out` shorten the composed word, not the field.
-int32_t mnf_word_key(MnfConsole *console, uint32_t key, MnfText *out);
+// `terminal`: 1 where the application is a terminal, with the rules of mnf_console_key.
+int32_t mnf_word_key(MnfConsole *console, uint32_t key, uint8_t terminal, MnfText *out);
 // 1 when rewriting is banned for the session.
 uint8_t mnf_banned(const MnfField *field);
 
@@ -165,6 +180,9 @@ char *mnf_backup(const char *state, const char *made);
 // A backup file restored over `state`: "ok", what to say and the new state on
 // lines of their own, or "no" and why. Give it to mnf_string_free.
 char *mnf_restore(const char *state, const uint8_t *bytes, size_t len, const char *name);
+// A restore taken back, from the states before it, after it and now: what to
+// say and the new state on lines of their own, or null. Give it to mnf_string_free.
+char *mnf_undo_restore(const char *before, const char *restored, const char *now);
 
 // Takes up the table of abbreviations (a line each: abbreviation, tab, text)
 // as the stored settings switch it.
@@ -261,6 +279,11 @@ uint8_t mnf_composed_can_take_back(const MnfConsole *console);
 int32_t mnf_composed_take_back(MnfConsole *console, const uint16_t *before, size_t before_len, size_t *del, MnfText *out);
 // A letter or digit that goes into a composed word: the capital to compose in its place, or 0.
 uint32_t mnf_composed_letter(MnfField *field, uint32_t key);
+// 1 when the application bundle at path is built on Electron. Quick.
+uint8_t mnf_is_electron(const char *path);
+// 1 when it is typed into by the rules of Chrome. Reads the whole bundle: not for the thread that
+// handles keys.
+uint8_t mnf_types_like_chrome(const char *path);
 // 1 when every word in the application is composed as marked text.
 uint8_t mnf_composes_everywhere(uint8_t chromium, uint8_t accessibility);
 // After a key typed as it is; starts_word for a letter after a non-letter.

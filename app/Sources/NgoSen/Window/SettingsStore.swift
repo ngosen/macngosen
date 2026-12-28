@@ -58,6 +58,8 @@ final class SettingsStore: NSObject, ObservableObject {
     private var settings = ""
     /// Puts back what the last change replaced.
     private var undoLast: (() -> Void)?
+    /// What the undo just made has to say.
+    private var undone: String?
     /// Counts the reloads that found something changed.
     @Published private(set) var stamp = 0
 
@@ -261,7 +263,7 @@ final class SettingsStore: NSObject, ObservableObject {
             "vietnamese\t\(Settings.vietnamese ? 1 : 0)",
             "accessibility\t\(granted.map { $0 ? "1" : "0" } ?? "")",
             "secure\t\(IsSecureEventInputEnabled() ? 1 : 0)",
-            "version\t\(version)", "macos\t\(ProcessInfo.processInfo.operatingSystemVersionString)",
+            "version\t\(version)", "macos\t\(ProcessInfo.processInfo.operatingSystemVersionString), \(Self.chip)",
             "macros\t\(count(Stored.macros()))", "words\t\(count(Stored.words()))", "rules\t\(count(Stored.rules()))",
         ].joined(separator: "\n") + "\n"
     }
@@ -272,6 +274,12 @@ final class SettingsStore: NSObject, ObservableObject {
         "com.trankynam.GoTiengViet": "GoTiengViet", "com.khaphan.gonhanh": "GoNhanh", "org.gonhanh.GoNhanh": "GoNhanh",
         "com.xkey.XKey": "XKey", "com.viettelex.VietTelex": "VietTelex", "com.vielotus.inputmethod.VieLotus": "VieLotus",
     ]
+
+    #if arch(x86_64)
+        private static let chip = "Intel"
+    #else
+        private static let chip = "Apple silicon"
+    #endif
 
     func checks() -> Checks {
         guard let raw = mnf_checks(facts()) else { return Checks() }
@@ -287,14 +295,18 @@ final class SettingsStore: NSObject, ObservableObject {
         say("Đã chép thông tin máy. Dán vào thư hoặc báo lỗi gửi Ngó Sen.", stays: 5)
     }
 
-    /// Saves what the input method logged in the last minutes: events, never text typed.
+    /// Saves what the input method logged in the last minutes: events, never text typed. The
+    /// machine and the settings come first, so that one file is enough for a report.
     func saveLog(to file: URL) {
+        let raw = mnf_machine_info(facts(), Stored.lines())
+        let machine = raw.map { String(cString: $0) } ?? ""
+        mnf_string_free(raw)
         DispatchQueue.global(qos: .userInitiated).async {
             let show = Process()
             show.executableURL = URL(fileURLWithPath: "/usr/bin/log")
             // Only what the input method logs itself: lines of macOS about it are not ours to vouch for.
             let ours = "process == \"NgoSen\" AND subsystem == \"io.github.ngosen.inputmethod\""
-            show.arguments = ["show", "--last", "5m", "--style", "compact", "--predicate", ours]
+            show.arguments = ["show", "--last", "15m", "--style", "compact", "--predicate", ours]
             let pipe = Pipe()
             show.standardOutput = pipe
             show.standardError = FileHandle.nullDevice
@@ -302,7 +314,7 @@ final class SettingsStore: NSObject, ObservableObject {
             if (try? show.run()) != nil {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 show.waitUntilExit()
-                wrote = show.terminationStatus == 0 && (try? data.write(to: file)) != nil
+                wrote = show.terminationStatus == 0 && (try? (Data((machine + "\n\n").utf8) + data).write(to: file)) != nil
             }
             DispatchQueue.main.async {
                 self.say(wrote ? "Đã lưu nhật ký gõ vào “\(file.lastPathComponent)”." : "Không lưu được nhật ký gõ.", stays: 5)
@@ -394,7 +406,19 @@ final class SettingsStore: NSObject, ObservableObject {
         guard parts.count == 3, parts[0] == "ok" else { return say(parts.count > 1 ? parts[1] : "Không khôi phục được.") }
         if parts[2] == before { return say(parts[1]) }
         Stored.write(state: parts[2])
-        say(parts[1], stays: nil) { Stored.write(state: before) }
+        say(parts[1], stays: nil) { [weak self] in self?.undoRestore(before: before, restored: parts[2]) }
+    }
+
+    /// Settings changed since the restore stay as they are.
+    private func undoRestore(before: String, restored: String) {
+        guard let raw = mnf_undo_restore(before, restored, Stored.state()) else {
+            return undone = "Chưa hoàn tác được. Mọi thứ vẫn như trước."
+        }
+        defer { mnf_string_free(raw) }
+        let parts = String(cString: raw).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else { return }
+        Stored.write(state: parts[1])
+        undone = parts[0]
     }
 
     private func item(_ name: String) -> PageItem? {
@@ -415,6 +439,8 @@ final class SettingsStore: NSObject, ObservableObject {
         undoLast = nil
         reload()
         saved = nil
+        if let text = undone { say(text, stays: 5) }
+        undone = nil
     }
 
     /// The message leaves by itself; a newer one is not taken away by an older timer.

@@ -29,11 +29,15 @@ an application gives no selection to an input method the key does nothing and th
 step failed, never the text. The settings window has a main menu so that Command+A, C, V, X and Z
 work in its fields. The page "Sao lưu" writes everything
 stored to a file and restores one, with the backup code of the Windows window, so a file of Ngó
-Sen on Windows or Linux is read too (rules of Windows programs are left out) and lists macOS does
+Sen on Windows or Linux is read too (rules of Windows programs are left out,
+and a file with no other rules leaves the ones here alone unless a Mac wrote it) and lists macOS does
 not use yet (macros, own words, kept abbreviations) are carried along. Abbreviations (`MacroTable`, a line
 each: the abbreviation, a tab, its text) are expanded by the engine when the word ends; the table
 is edited under "Gõ tắt" on the page "Gõ nhanh" with the shared code, files of UniKey included, and
-handed to the engine when it changes, not at every key. An abbreviation with a digit or a symbol
+handed to the engine when it changes, not at every key. The shared code takes more than the table
+holds here (several lines, over 500 characters, a key that starts with `#` or `;`): 0.1.13 would drop
+such lines when it saves the table, so they are refused and counted (`holds`), and a restore that
+leaves some out adds to the table instead of replacing it. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
 over the keys when they are right before the caret at a word start, which where answers lag is
@@ -76,8 +80,8 @@ process has is switched as keys go to a terminal and back. The page "Kiểm tra 
 what the input method needs on the Mac: the window gathers the facts, Rust judges and words them
 (a fault is counted, a note is not). The input method writes whether it holds the Accessibility
 permission to `StatusAccessibility`, since the window is another program. The page saves the
-input method's own log lines of the last minutes and copies a report with settings and counts,
-neither with typed text. The stored settings go to Rust as lines of name and value at every key, with the rules of single
+input method's own log lines of the last 15 minutes under the same report it can copy (machine,
+settings and counts), neither with typed text. The stored settings go to Rust as lines of name and value at every key, with the rules of single
 apps (`AppRules`, a line each in the format of Ngó Sen on Windows, the bundle identifier where
 Windows has the program's file name) and the application in front: a rule switches an
 application off or gives it an input method of its own. The page "Theo từng app" edits the rules;
@@ -112,6 +116,14 @@ from its start in this session and the answer ends with exactly that word; the f
 pause of more than a second never edits. Enter and a key that may move the caret count as such a
 pause. A word given back as its keys at the word end (`vieet `) takes its mark after Backspace (`Reopen` in
 `macngosen-field`), when the keys then make a Vietnamese word; not in a composed word and not with VNI digits.
+An application that shows keys and edits late is followed (`Behind` in `macngosen-field`): keys typed
+meanwhile go through as they are, and once the text shows them all their word is written once. A
+busy Chrome answers wrongly for a moment (measured on an Intel Mac, 27/12/2026): the newest key stands
+before the last letter with the caret where it was, or the keys typed after an edit are there and the
+edit is not. Both are waited out; taking such an answer for the text puts an edit in the wrong place.
+An application that is behind at every key for more than 40 characters gets no marks until it catches up.
+Chromium hands out only 100 UTF-16 units before the caret and nothing when asked for more, so no
+question asks for more than `MNF_READ_UTF16`.
 Backspace into text that was not typed here, and an answer that does not end with the word
 remembered, are followed the same way: the key goes through and the next answer tells whether it
 started a word (an address bar emptied and typed into). Enter puts an English word back only when
@@ -155,8 +167,9 @@ Chrome with the real table (not reproduced with the test table), and a word the 
 again with the next one. `omnibox … --composed` judges it; the missing permission is stood in for
 by the fault `no-accessibility`. VS Code takes the Chrome rule with two measured differences: its answer about text after
 the caret is wrong and is not asked for, and after an edit it answers with the old text until a
-key goes through, so the edit's own result stands in meanwhile; a renewed answer without those
-edits bans the session. VS Code's terminal answers like its editor but takes an edit as added
+key goes through, so the edit's own result stands in meanwhile. A slow VS Code shows the next key before the edit: keys
+are waited for as in Chrome, and only an answer still without the edit after a dozen keys bans the session
+(the ban lasts for the whole window: measured, it left every later word plain). VS Code's terminal answers like its editor but takes an edit as added
 text, so which box has the focus is asked through Accessibility (the element's class names, on a
 thread of its own, from the moment VS Code is in front): the editor is edited; in the terminal the
 old end of the word is removed with pressed Backspace keys, one more than in Warp because that
@@ -174,12 +187,28 @@ remembered for a terminal is forgotten when the keyboard is switched away, and a
 marked text is committed then. The user's list `PlainApps` (bundle identifiers, a trailing `*`
 for a beginning) names applications to type in without marks; the rule is in Rust and is applied
 before any route is chosen. Firefox is edited in place like Safari but shows an edit some
-milliseconds late: a late edit is looked for at 5, 20 and 60 ms and judged at 200, since a page may
-empty its field in between. Google Docs in Firefox is typed with pressed keys as in Chrome, and composed when the
+milliseconds late: a late edit is looked for from 5 ms on and judged at 2 s, since a page may
+empty its field in between and a busy machine shows an edit late. Google Docs in Firefox is typed with pressed keys as in Chrome, and composed when the
 permission is missing (four runs lost no letter; the first word of a document stays plain). Applications on the same engine as a measured one take its rule without having been measured
 themselves: other WebKit browsers Safari's, Firefox's family Firefox's, other Chromium browsers Chrome's, and VS Code's variants
 and Cursor VS Code's (the names
-follow XKey's lists). On macOS 27.3 the
+follow XKey's lists). An Electron application without a rule of its own
+is typed into as Chrome is, unless its bundle holds a terminal (`bundle.rs` in `macngosen-field`; the running
+bundle, as Discord's in /Applications only starts another): a plain field gives no answer about the text after
+the caret (measured on an Intel Mac, 27/12/2026, in Zalo, Discord and Obsidian's search field, sign-in pages only for the first two). One with a
+terminal is left as any unknown application: with either rule its terminal gets one added letter when the focus
+comes to it (`dđdaay`), then no marks (measured in VS Code under another identifier), and composing is no way
+out, as in VS Code's terminal it lost characters at 90 ms a key on that machine (not at 200 ms, one run). Both
+faults are open. The lost characters are xterm.js's: it sends composed text from a timer, and a plain key that comes first,
+while the page is busy drawing, cuts the end off (xtermjs/xterm.js#6275 is the open fix; a copy of VS Code patched at
+that place was right in 5 of 5 idle runs). Not to be worked around here: nothing an input method can ask shows
+that the page has caught up, and the caret it reads stands still while a key is held. With the Accessibility permission nothing is lost there. A key typed before the pressed Backspaces but still waiting reaches the
+terminal first and lost its letter to them (`doòg` for `dòng`, 6 of 24 words at 90 ms a key on that machine): `pressed.rs` follows the
+line shown and the line wanted, and presses the difference once the pressed keys are back. Measured there: only pressed Backspaces come
+back to the input method, no key that types text and no change of modifiers, so the last letter is typed twice and the Backspace that
+takes the second one tells that the text is in. A pressed key of several characters is sent by xterm.js from a timer, after the keys that
+follow, so each letter has a key of its own. Open: an Enter that comes right after the key with the mark, or while a word is put right,
+sends the line as it is, and the rest is typed into the next one. On macOS 27.3 the
 permission is granted on the "System & App Protection Override" page. `MACNGOSEN_SIGN_IDENTITY`
 names a keychain identity for `tools/build.sh`; with the ad hoc default the permission is lost at
 every rebuild. The plan is in the notes repository
@@ -241,8 +270,8 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   allow the installer in System Settings. It signs with
   `MACNGOSEN_INSTALLER_IDENTITY` and notarizes with the keychain profile `MACNGOSEN_NOTARY_PROFILE`
   only when they are set. `sudo RELEASE=1 tools/uninstall.sh` removes that install and the
-  installer's record, and leaves the user's settings. The installer was run on the maintainer's Mac only
-  (25/12/2026). Programs of macOS that were
+  installer's record, and leaves the user's settings. The installer was run on the maintainer's Mac
+(25/12/2026) and, for 0.1.13, in the Intel macOS 26 VM (27/12/2026), with `installer` and not by double-clicking. Programs of macOS that were
   running before an install keep what they knew (found 25/12/2026, each step confirmed on that
   Mac without a logout): the Keyboard pane and the input menu each read a per-user cache of input
   sources (`com.apple.IntlDataCache.le*` under the user's cache folder, one per program), and the
@@ -262,8 +291,9 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   Developer ID or notarized: this Mac has a development certificate only.
 - Rust comes from Homebrew's `rustup` (keg-only): `/opt/homebrew/opt/rustup/bin` must be on `PATH`.
 - `UNIVERSAL=1 tools/build.sh` builds for Intel too and joins the two; it needs the
-  `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half has not been run:
-  this Mac has no Rosetta.
+  `aarch64-apple-darwin` and `x86_64-apple-darwin` targets. The Intel half cannot
+  run on this Mac, which has no Rosetta; it was typed with in a macOS 26 VM on an Intel host
+  (27/12/2026).
 
 ## Boundaries
 

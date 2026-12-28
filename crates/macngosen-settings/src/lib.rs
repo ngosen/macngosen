@@ -7,6 +7,7 @@ use std::path::Path;
 
 use ngosen_settings::pages::{self, Block, Side, State};
 use ngosen_settings::backup::{self, Backup, Place};
+use ngosen_settings::json::Json;
 use ngosen_settings::store::{Area, Registry, Value};
 use ngosen_settings::macros::{self, Pair};
 use ngosen_settings::{apps, chat, keys, mine, words};
@@ -380,7 +381,24 @@ fn macro_table(table: &str) -> Vec<Pair> {
 }
 
 fn macro_lines(table: &[Pair]) -> String {
-    macros::to_lines(table).iter().map(|l| format!("{l}\n")).collect()
+    table.iter().map(|(key, text)| format!("{key}\t{text}\n")).collect()
+}
+
+/// Longest text of an abbreviation macOS takes, in characters.
+const MAX_TEXT: usize = 500;
+
+/// Whether the table can hold the line as every release so far reads it: 0.1.13 drops any other
+/// when it saves the table. The shared code takes more.
+fn holds(line: &Pair) -> bool {
+    !line.0.starts_with(['#', ';']) && !line.1.contains('\n') && line.1.chars().count() <= MAX_TEXT
+}
+
+/// Said of `count` abbreviations of a file that the table cannot hold.
+fn held_back(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        n => format!(" {n} gõ tắt trong tệp chưa dùng được trên Mac: chữ thay có nhiều dòng hoặc dài trên {MAX_TEXT} ký tự, hay chữ tắt bắt đầu bằng # hoặc ;. Giữ lại tệp gốc để thêm sau."),
+    }
 }
 
 /// Whether the stored settings switch abbreviations on, and whether their text takes the case
@@ -397,7 +415,13 @@ pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wan
     let edit = macros::edit(&table, editing, key, text);
     // Keys with digits or symbols are written over the text typed, so only where it is read as it is.
     const WHERE: &str = "không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách";
-    let hint = if edit.usable && wingosen_typing::symbol_key(key) {
+    let (key, text) = (key.trim(), text.trim());
+    let usable = edit.usable && holds(&(key.to_owned(), text.to_owned()));
+    let hint = if edit.usable && key.starts_with(['#', ';']) {
+        "Trên Mac, chữ tắt chưa bắt đầu được bằng # hoặc ;.".into()
+    } else if edit.usable && !usable {
+        format!("Chữ thay dài {} ký tự, tối đa {MAX_TEXT}.", text.chars().count())
+    } else if usable && wingosen_typing::symbol_key(key) {
         format!("Chữ tắt có số hoặc ký hiệu đổi khi gõ dấu cách hoặc Enter; {WHERE}.")
     } else {
         edit.hint
@@ -409,7 +433,7 @@ pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wan
     format!(
         "{{\"button\":{},\"usable\":{},\"hint\":{},\"count\":{},\"rows\":[{}]}}",
         quote(edit.button),
-        edit.usable,
+        usable,
         quote(&hint),
         table.len(),
         rows.join(",")
@@ -421,7 +445,7 @@ pub fn macro_view(table: &str, editing: Option<&str>, key: &str, text: &str, wan
 pub fn macro_put(table: &str, editing: Option<&str>, key: &str, text: &str) -> Option<(String, String)> {
     let table = macro_table(table);
     let (key, text) = (key.trim(), text.trim());
-    if !macros::edit(&table, editing, key, text).usable {
+    if !macros::edit(&table, editing, key, text).usable || !holds(&(key.to_owned(), text.to_owned())) {
         return None;
     }
     let (next, said) = macros::put(&table, editing, key, text);
@@ -444,10 +468,29 @@ pub fn macro_import(table: &str, bytes: &[u8], name: &str) -> Result<(String, St
     let Some(text) = macros::decode(bytes) else {
         return Err(format!("Tệp “{name}” không phải Unicode. Trong UniKey, lưu lại bảng gõ tắt rồi thử lại. Chưa đổi gì."));
     };
-    let (found, skipped) = macros::parse_file(&text);
-    let merged = macros::merge(&macro_table(table), &found);
-    let said = macros::imported(name, &merged, &skipped).replace(" chưa đổi trong Excel.", " không đổi trong thanh địa chỉ; trong cửa sổ dòng lệnh chỉ đổi khi gõ dấu cách.");
+    let mut file = macros::parse_file(&text);
+    let read = file.found.len();
+    file.found.retain(holds);
+    let held = read - file.found.len();
+    if read == 0 {
+        return Err(for_mac(macros::nothing_in(name, &file)));
+    }
+    let merged = macros::merge(&macro_table(table), &file.found);
+    let mut said = for_mac(macros::imported(name, &merged, &file.skipped, file.english));
+    if held > 0 {
+        // Untrue of a file with some left out, and a reason to throw it away.
+        said = said.replace(
+            &format!("Không có gì để thêm từ “{name}”: bạn đã có mọi gõ tắt trong tệp."),
+            &format!("Không thêm gõ tắt nào từ “{name}”."),
+        );
+        said += &held_back(held);
+    }
     Ok((macro_lines(&merged.table), said))
+}
+
+/// What the shared code says of a file, without the name of Windows.
+fn for_mac(said: String) -> String {
+    said.replace("trên Windows, gõ tắt", "trên Mac, gõ tắt")
 }
 
 /// The table as a file: the one UniKey reads, or a copy that keeps every line.
@@ -539,10 +582,19 @@ impl Place for Held {
     }
 }
 
+/// After the version in the "program" of a backup file: written on a Mac.
+const MADE_HERE: &str = " (macOS)";
+
 /// The backup file of everything in `state`. `made`: the local time, as 2026-12-20T09:05:07.
 pub fn backup_text(state: &str, made: &str) -> Option<String> {
     let data = Backup::take(&Held::from(state), &chat::keys()).ok()?;
-    Some(data.write(env!("CARGO_PKG_VERSION"), made))
+    Some(data.write(&format!("{}{MADE_HERE}", env!("CARGO_PKG_VERSION")), made))
+}
+
+fn made_on_a_mac(bytes: &[u8]) -> bool {
+    let root = std::str::from_utf8(bytes).ok().and_then(Json::read);
+    let program = root.as_ref().and_then(|r| r.get("meta")?.get("program")?.scalar());
+    program.is_some_and(|p| p.ends_with(MADE_HERE))
 }
 
 /// What is stored once the backup file `bytes` is restored over `state`, and what to tell the
@@ -554,8 +606,24 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
         let before = rules.len();
         rules.retain(|rule| !rule.exe.ends_with(".exe"));
         data.skipped += before - rules.len();
+        // An empty list clears what is stored: only a file from a Mac knows of no rules here.
+        if rules.is_empty() && !made_on_a_mac(bytes) {
+            data.apps = None;
+        }
     }
     let mut held = Held::from(state);
+    let mut left_out = 0;
+    if let Some(macros) = &mut data.macros {
+        let read = macros.len();
+        macros.retain(holds);
+        left_out = read - macros.len();
+        if left_out > 0 {
+            // What remains is not the user's table of then: it joins the one here, as an import does.
+            let own = ngosen_settings::store::macro_table(&held)
+                .map_err(|_| "Không khôi phục được. Mọi thứ vẫn như trước.".to_string())?;
+            *macros = macros::merge(&own, macros).table;
+        }
+    }
     let steps = backup::restore(&mut held, &mut data, &chat::keys())
         .map_err(|_| "Không khôi phục được. Mọi thứ vẫn như trước.".to_string())?;
     let after = held.state();
@@ -568,10 +636,45 @@ pub fn restore_text(state: &str, bytes: &[u8], name: &str) -> Result<(String, St
     if data.skipped > 0 {
         said += &format!(" Bỏ qua {} mục bản này không dùng được.", data.skipped);
     }
+    said += &held_back(left_out);
+    if data.learned.is_some() {
+        said += " Những chữ Ngó Sen đã học trong tệp chưa lấy sang được.";
+    }
     if data.from_linux {
         said += " Chế độ từng app, emoji, cách gõ tự đặt và phím tắt của Linux không chuyển sang được.";
     }
     Ok((after, said))
+}
+
+/// Takes a restore back: `before` and `restored` are the states around it, `now` the state at the
+/// undo. Returns the new state and what to tell the user. What was changed again since stays, as
+/// with the shared `backup::undo`, whose steps would not outlive the call that restored.
+pub fn undo_restore(before: &str, restored: &str, now: &str) -> (String, String) {
+    let (before, restored, mut now) = (Held::from(before), Held::from(restored), Held::from(now));
+    let mut left = 0;
+    // These two mean something only together.
+    let capitals = [keys::CAPITALS, keys::OLD_LINE_START].map(|name| (Area::Main, name.to_string()));
+    let names: BTreeSet<_> = before.values.keys().chain(restored.values.keys()).filter(|n| !capitals.contains(n)).cloned().collect();
+    for group in names.into_iter().map(|name| vec![name]).chain([capitals.to_vec()]) {
+        if group.iter().all(|n| before.values.get(n) == restored.values.get(n)) {
+            continue;
+        }
+        if group.iter().any(|n| now.values.get(n) != restored.values.get(n)) {
+            left += 1;
+            continue;
+        }
+        for name in group {
+            match before.values.get(&name) {
+                Some(value) => drop(now.values.insert(name, value.clone())),
+                None => drop(now.values.remove(&name)),
+            }
+        }
+    }
+    for key in before.kept.symmetric_difference(&restored.kept) {
+        if before.kept.contains(key) { now.kept.insert(key.clone()) } else { now.kept.remove(key) };
+    }
+    let kept = if left > 0 { format!(" Giữ {left} mục bạn đã đổi sau đó.") } else { String::new() };
+    (now.state(), format!("Đã hoàn tác khôi phục.{kept}"))
 }
 
 /// How one application types.
@@ -730,9 +833,10 @@ fn help_here(name: &str, help: &str) -> String {
         // The key reads and replaces the selection itself, with no clipboard: only where the
         // application lets an input method do that.
         "ConvertHotkey" => "Chọn chữ trong app rồi bấm phím này: Ngó Sen đổi đoạn đó theo bảng mã ở trên. ⌘Z trả lại chữ cũ. Chạy ở những ô cho bộ gõ đọc đoạn đang chọn; ở nơi khác phím không làm gì. Hàng phím F đang chỉnh nhạc, độ sáng thì giữ thêm fn.".into(),
+        // One switch for both here until macOS offers the second.
         // Where answers lag only the keys tell where a sentence starts: not the start of a line.
         "AutoCapitalizeAfterPunctuation" => {
-            format!("{help} Trong trình duyệt họ Chrome và VS Code chỉ viết hoa sau dấu câu vừa gõ, chưa viết hoa đầu dòng. Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
+            format!("{help} Cũng viết hoa chữ đầu dòng. Trong trình duyệt họ Chrome và VS Code chỉ viết hoa sau dấu câu vừa gõ, chưa viết hoa đầu dòng. Không chạy trong thanh địa chỉ và cửa sổ dòng lệnh.")
         }
         _ => help.into(),
     }
@@ -1053,6 +1157,83 @@ mod tests {
         assert!(said.contains("Bỏ qua 1 mục"), "{said}");
     }
 
+    const HERE: &str = "l\tAppRules\tcom.apple.textedit\toff\t\t\tTextEdit\n";
+
+    /// A backup file as Ngó Sen on Windows writes it, with `inside` next to its settings.
+    fn windows_file(inside: &str) -> String {
+        format!(r#"{{"meta":{{"app":"ngosen","edition":"windows","version":1,"program":"1.8.4"}},"windows":{{"settings":{{"InputMethod":"VNI"}},{inside}}}}}"#)
+    }
+
+    #[test]
+    fn a_windows_file_leaves_the_rules_of_mac_applications() {
+        let chrome = r#""apps":[{"exe":"chrome.exe","name":"Chrome","vietnamese":"off","inputMethod":null,"charset":null}]"#;
+        for inside in [chrome, r#""apps":[]"#] {
+            let (state, _) = restore_text(HERE, windows_file(inside).as_bytes(), "a.json").unwrap();
+            assert!(state.contains(HERE) && state.contains("VNI"), "{inside}: {state}");
+        }
+    }
+
+    #[test]
+    fn a_mac_file_without_rules_clears_them() {
+        let file = backup_text("", "2026-12-24T14:30:00").unwrap();
+        let (state, _) = restore_text(HERE, file.as_bytes(), "a.json").unwrap();
+        assert!(!state.contains("AppRules"), "{state}");
+        // One written before the mark says nothing about where its empty list is from.
+        let old = file.replace(MADE_HERE, "");
+        assert_ne!(old, file);
+        let (state, _) = restore_text(HERE, old.as_bytes(), "a.json").unwrap();
+        assert!(state.contains(HERE), "{state}");
+    }
+
+    #[test]
+    fn learned_words_in_a_file_are_said_to_stay_out() {
+        let file = windows_file(r#""learned":"timsen-personal 1\n1\t3\tđược\n""#);
+        let (_, said) = restore_text("", file.as_bytes(), "a.json").unwrap();
+        assert!(said.contains("đã học"), "{said}");
+        let (_, said) = restore_text("", windows_file(r#""apps":[]"#).as_bytes(), "a.json").unwrap();
+        assert!(!said.contains("đã học"), "{said}");
+    }
+
+    const RESTORED: &str = "v\tInputMethod\ttext\tVNI\nv\tShortOnsets\tnumber\t1\nl\tMacroTable\thn\tHà Nội\n";
+    const BEFORE: &str = "v\tInputMethod\ttext\tTelex\nl\tAppRules\ta.b\toff\t\t\tA\nk\tko\n";
+
+    fn same(a: &str, b: &str) {
+        let sorted = |s: &str| s.lines().map(String::from).collect::<BTreeSet<_>>();
+        assert_eq!(sorted(a), sorted(b));
+    }
+
+    #[test]
+    fn an_undone_restore_leaves_everything_as_before() {
+        let (state, said) = undo_restore(BEFORE, RESTORED, RESTORED);
+        same(&state, BEFORE);
+        assert_eq!(said, "Đã hoàn tác khôi phục.");
+    }
+
+    #[test]
+    fn undo_keeps_what_was_changed_since_the_restore() {
+        // Another tone placement, not touched by the restore, and another abbreviation in the list it wrote.
+        let now = RESTORED.replace("Hà Nội", "Hải Ngoại") + "v\tModernStyle\tnumber\t1\n";
+        let (state, said) = undo_restore(BEFORE, RESTORED, &now);
+        same(&state, &(BEFORE.to_owned() + "l\tMacroTable\thn\tHải Ngoại\nv\tModernStyle\tnumber\t1\n"));
+        assert_eq!(said, "Đã hoàn tác khôi phục. Giữ 1 mục bạn đã đổi sau đó.");
+    }
+
+    #[test]
+    fn undo_does_not_bring_back_a_list_taken_away_and_written_anew() {
+        let now = RESTORED.to_owned() + "l\tAppRules\tc.d\toff\t\t\tC\n";
+        let (state, said) = undo_restore(BEFORE, RESTORED, &now);
+        assert!(state.contains("c.d") && !state.contains("a.b"), "{state}");
+        assert!(said.contains("Giữ 1 mục"), "{said}");
+    }
+
+    #[test]
+    fn undo_treats_the_two_settings_of_capitals_as_one() {
+        let line = |name: &str, n| format!("v\t{name}\tnumber\t{n}\n");
+        let now = line(keys::CAPITALS, 0);
+        let (state, _) = undo_restore(&line(keys::OLD_LINE_START, 1), &line(keys::CAPITALS, 1), &now);
+        same(&state, &now);
+    }
+
     #[test]
     fn a_kept_abbreviation_and_a_macro_come_back() {
         let there = "l\tMacroTable\tdc\tSố 1 Phố Huế\nk\tko\n";
@@ -1064,6 +1245,76 @@ mod tests {
         let (again, said) = restore_text(&state, file.as_bytes(), "a.json").unwrap();
         assert_eq!(again, state);
         assert!(said.starts_with("Cài đặt không phải đổi"), "{said}");
+    }
+
+    /// Five lines of a file, of which the table holds the first two.
+    fn mixed() -> [(String, String); 5] {
+        [("hn", "Ha Noi".into()), ("sg", "Sài Gòn".into()), ("mau", "một\nhai".into()), ("dai", "a".repeat(501)), ("#dc", "Số 1".into())]
+            .map(|(k, t): (&str, String)| (k.to_owned(), t))
+    }
+
+    fn windows_macros(pairs: &[(String, String)]) -> String {
+        let list: Vec<_> = pairs.iter().map(|(k, t)| format!("{{\"key\":{},\"text\":{}}}", quote(k), quote(t))).collect();
+        windows_file(&format!("\"macros\":[{}]", list.join(",")))
+    }
+
+    fn entries(table: &str) -> Vec<(String, String)> {
+        table.lines().filter_map(|l| l.strip_prefix("l\tMacroTable\t")?.split_once('\t')).map(|(k, t)| (k.into(), t.into())).collect()
+    }
+
+    fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
+        all.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect()
+    }
+
+    const OWN: &str = "l\tMacroTable\tvn\tViệt Nam\nl\tMacroTable\thn\tHà Nội\n";
+
+    #[test]
+    fn a_restore_that_leaves_abbreviations_out_takes_none_away() {
+        let (state, said) = restore_text(OWN, windows_macros(&mixed()).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), pairs(&[("vn", "Việt Nam"), ("hn", "Hà Nội"), ("sg", "Sài Gòn")]));
+        assert!(said.contains("3 gõ tắt trong tệp chưa dùng được") && said.contains("Giữ lại tệp gốc"), "{said}");
+        // None it can hold: the table stays as it is.
+        let (state, said) = restore_text(OWN, windows_macros(&mixed()[2..]).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), entries(OWN));
+        assert!(said.contains("3 gõ tắt trong tệp chưa dùng được"), "{said}");
+        assert!(!state.contains("Templates"), "{state}");
+    }
+
+    #[test]
+    fn a_restore_that_leaves_none_out_replaces_the_table() {
+        let (state, said) = restore_text(OWN, windows_macros(&mixed()[..2]).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), pairs(&[("hn", "Ha Noi"), ("sg", "Sài Gòn")]));
+        assert!(!said.contains("chưa dùng được"), "{said}");
+        let (state, _) = restore_text(OWN, windows_macros(&[]).as_bytes(), "a.json").unwrap();
+        assert_eq!(entries(&state), []);
+    }
+
+    #[test]
+    fn an_import_says_which_lines_stay_in_the_file() {
+        // EVKey writes a line break as U+FFFE.
+        let evkey = "\u{4}<<evkey\r\nmau||một\u{fffe}hai\r\n";
+        let (table, said) = macro_import(TABLE, evkey.as_bytes(), "e.txt").unwrap();
+        assert_eq!(table, TABLE);
+        assert!(said.starts_with("Không thêm gõ tắt nào từ “e.txt”. 1 gõ tắt trong tệp chưa dùng được"), "{said}");
+        let file: String = mixed().iter().filter(|p| !p.1.contains('\n')).map(|(k, t)| format!("{k}\t{t}\r\n")).collect();
+        let (table, said) = macro_import(TABLE, file.as_bytes(), "t.txt").unwrap();
+        assert_eq!(table, format!("{TABLE}sg\tSài Gòn\n"));
+        assert!(said.starts_with("Đã thêm 1 gõ tắt") && said.contains("hn") && said.contains("2 gõ tắt trong tệp chưa"), "{said}");
+        // A file with nothing in it, and one for typing English.
+        assert!(macro_import(TABLE, b"abc\n", "x.txt").unwrap_err().contains("Không thấy gõ tắt nào"));
+        let english = macro_import(TABLE, b";ngosen english who\nwho:World Health Organization\n", "l.txt").unwrap_err();
+        assert!(english.contains("trên Mac") && !english.contains("Windows"), "{english}");
+    }
+
+    #[test]
+    fn the_fields_take_only_what_the_table_can_hold() {
+        for (key, text) in [("#dc", "x".to_owned()), (";dc", "x".to_owned()), ("dai", "a".repeat(501)), ("ab", "a\nb".to_owned())] {
+            assert_eq!(macro_put(TABLE, None, key, &text), None, "{key}");
+            let view = macro_view(TABLE, None, key, &text, "");
+            assert!(view.contains("\"usable\":false"), "{view}");
+        }
+        assert!(macro_put(TABLE, None, "dai", &"a".repeat(500)).is_some());
+        assert!(macro_view(TABLE, None, "dai", &"a".repeat(501), "").contains("dài 501 ký tự, tối đa 500"));
     }
 
     const TABLE: &str = "vn\tViệt Nam\nhn\tHà Nội\n";

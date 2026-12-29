@@ -260,7 +260,7 @@ fn checks(facts: &str) -> Vec<Check> {
         detail: if table {
             "Có trong bản cài.".into()
         } else {
-            "Thiếu trong bản cài: Sửa chữ gõ sai và Đoán dấu không chạy. Cài lại Ngó Sen.".into()
+            "Thiếu trong bản cài: Sửa lỗi trượt phím và Đoán dấu không chạy. Cài lại Ngó Sen.".into()
         },
         report: format!("word table in the bundle: {}", if table { "yes" } else { "NO" }),
     });

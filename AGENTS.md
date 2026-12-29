@@ -52,8 +52,9 @@ The tap must not be switched off while an event is with it, nor a release be hel
 for still pressed and drops the next one. A key pressed before the tap was on is with Zalo already and lands in the text, so
 the keyboard's own count of keys is compared with the keys that arrived, and the abbreviation stays as typed when one is on its
 way (the time stamp of an event tells when it was handed over, not pressed). On a busy machine that is often. An abbreviation
-also stays right after the box was emptied, until Zalo has described it. Zalo at times calls no input method after a change of
-keyboard, with or without templates, until the next change. Shift+Return line by line lost text: the box ends the session at each new
+also stays right after the box was emptied, until Zalo has described it. Zalo and Chrome at times call no input method after
+a program changed the keyboard (`TISSelectInputSource`), until the next change; Apple's Telex is hit more often than this one. Changed with
+Control+Space or in the input menu it never happened (29/12/2026, 58 of 58 right), so a tool that changes it by the call must check that marks come. Shift+Return line by line lost text: the box ends the session at each new
 line. Setting the caret through Accessibility reports success and does nothing. An abbreviation with a digit or a symbol
 (`a1`, `>=`, `h2o`) is not the engine's, which ends a word at each of them: the field follows
 the keys typed since a word start with the shared rule and, at Space or Enter, writes the text
@@ -270,8 +271,7 @@ InputMethodKit, decisions in Rust, a thin Swift shell.
   (an online spreadsheet tab the maintainer keeps for tests: it must be empty, is read back as CSV
   and is left empty) or `docs <bundle id> <address>` (an online document kept for tests: typed at
   its end with a pasted table, read back as text, own typing undone, clipboard restored; `--burst` types about 3 ms apart, `--no-switch` leaves out
-  the change of keyboard, after which Chrome at times sends the input method no more keys, whichever
-  way it types) or
+  the change of keyboard, which the tool makes by the call and after which Chrome at times sends the input method no more keys) or
   `omnibox <bundle id>` (the address bar: for a Chromium browser a second instance with a profile
   of its own whose traffic all ends in a proxy inside the tool, each case judged, and a case that
   needs a suggestion and met none not concluded. For Safari the user's own bar, only reported: Return is never pressed

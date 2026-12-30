@@ -854,6 +854,19 @@ fn help_here(name: &str, help: &str) -> String {
     }
 }
 
+/// Two names all editions changed after the pinned commit of ngosen/wingosen. Goes once a later one is
+/// pinned.
+const RENAMED: [(&str, &str); 2] =
+    [("Sửa chữ gõ sai", "Sửa lỗi trượt phím"), ("Tự khôi phục từ gõ sai", "Giữ nguyên từ không phải tiếng Việt")];
+
+fn renamed(label: &'static str) -> &'static str {
+    RENAMED.iter().find(|(old, _)| *old == label).map_or(label, |(_, new)| new)
+}
+
+fn renamed_in(help: String) -> String {
+    RENAMED.iter().fold(help, |help, (old, new)| help.replace(old, &format!("“{new}”")))
+}
+
 /// One row with a control.
 struct Row {
     name: &'static str,
@@ -942,8 +955,8 @@ fn sections(stored: &str, page: usize) -> Vec<Section> {
                 }
                 let row = Row {
                     name,
-                    label,
-                    help: help_here(name, &help),
+                    label: renamed(label),
+                    help: renamed_in(help_here(name, &help)),
                     example,
                     toggle,
                     enabled: state.enabled(name),
@@ -1730,6 +1743,16 @@ mod tests {
         assert!(row("", 1, "ShortFinals").enabled);
         let both = row("InputMethod\tTelex + VNI\n", 1, "ShortFinals");
         assert_eq!(both.enabled, ngosen_settings::savings::has_short_typing("Telex + VNI"));
+    }
+
+    #[test]
+    fn rows_have_the_names_of_the_other_editions() {
+        assert_eq!(row("", 0, "FixTypos").label, "Sửa lỗi trượt phím");
+        assert_eq!(row("", 2, "AutoNonVnRestore").label, "Giữ nguyên từ không phải tiếng Việt");
+        let shown: String = ["", "FixTypos\t0\nGuessDiacritics\t0\nAutoNonVnRestore\t0\n"].map(pages_json).concat();
+        for (old, new) in RENAMED {
+            assert!(!shown.contains(old) && shown.contains(&format!("“{new}”")), "{old}");
+        }
     }
 
     #[test]
